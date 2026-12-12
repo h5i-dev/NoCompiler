@@ -17,6 +17,7 @@ pub mod emu;
 pub mod equiv_cli;
 pub mod equivalence;
 pub mod infer;
+pub(crate) mod rowquery;
 /// `safe prove` moved to `nocompiler_typed::safe_prove`; this path stays.
 pub mod kernel {
     pub use nocompiler_typed::safe_prove::*;

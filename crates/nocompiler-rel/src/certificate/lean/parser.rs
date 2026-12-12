@@ -21,25 +21,25 @@ impl LVal {
             _ => None,
         }
     }
-    pub(in crate::certificate) fn int(&self) -> Result<i128, String> {
+    pub(crate) fn int(&self) -> Result<i128, String> {
         match self {
             LVal::Int(i) => Ok(*i),
             v => Err(format!("integer expected, got {v:?}")),
         }
     }
-    pub(in crate::certificate) fn list(&self) -> &[LVal] {
+    pub(crate) fn list(&self) -> &[LVal] {
         match self {
             LVal::List(xs) | LVal::Tuple(xs) => xs,
             _ => &[],
         }
     }
-    pub(in crate::certificate) fn name(&self) -> Result<&str, String> {
+    pub(crate) fn name(&self) -> Result<&str, String> {
         match self {
             LVal::Name(n) => Ok(n),
             v => Err(format!("name expected, got {v:?}")),
         }
     }
-    pub(in crate::certificate) fn boolean(&self) -> Option<bool> {
+    pub(crate) fn boolean(&self) -> Option<bool> {
         match self {
             LVal::Bool(b) => Some(*b),
             _ => None,
@@ -99,13 +99,13 @@ pub(in crate::certificate) fn lean_tokens(s: &str) -> Vec<String> {
     out
 }
 
-pub(in crate::certificate) struct LeanParser {
+pub(crate) struct LeanParser {
     pub(in crate::certificate) toks: Vec<String>,
     pub(in crate::certificate) i: usize,
 }
 
 impl LeanParser {
-    pub(in crate::certificate) fn new(s: &str) -> Self {
+    pub(crate) fn new(s: &str) -> Self {
         LeanParser {
             toks: lean_tokens(s),
             i: 0,
@@ -124,7 +124,7 @@ impl LeanParser {
         self.i += 1;
         Ok(tok)
     }
-    pub(in crate::certificate) fn value(&mut self) -> Result<LVal, String> {
+    pub(crate) fn value(&mut self) -> Result<LVal, String> {
         let t = self.peek().ok_or("unexpected end")?.to_string();
         match t.as_str() {
             "some" => {

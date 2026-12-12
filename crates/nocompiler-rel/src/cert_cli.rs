@@ -6,6 +6,7 @@
 //! cert explain FILE
 //! cert explore CERT --elf ELF --side L|R [--block N] [--budget N]
 //!              [--emit values|replay] [--exit-cert CERT2 [--exit-side L|R] [--exit-block N]]
+//! cert queries FILE.lean [--def NAME…] [--refute]
 //! cert refute ROWS
 //! cert infer --left FILE:ENTRY:SIZE --right FILE:ENTRY:SIZE …
 //! cert replay --plans PLANS.toml --elf ELF --out DIR | --recheck --out DIR
@@ -53,7 +54,10 @@ pub enum CertCommand {
     Explain(FileArgs),
     /// Convert a certificate between the text notation and the Lean `Cert` term.
     Convert(ConvertArgs),
-    /// Read Lean's `rowQueries` output and print a `RowCert` per row (cutting-plane
+    /// Print the refutation queries of a table's rows, as Lean's `rowQueries` (plain, then
+    /// extended); with `--refute`, the `RowCert` list `refute` makes of them.
+    Queries(QueriesArgs),
+    /// Read `rowQueries` output (`queries`) and print a `RowCert` per row (cutting-plane
     /// certificates found by Fourier–Motzkin, for Lean's `certRowsOk`).
     Refute(FileArgs),
     /// Rewrite a replay data file in the shared form (`NoCompiler.Rel.Symbolic.TermTable`):
@@ -87,6 +91,19 @@ pub struct PackArgs {
 #[derive(Args)]
 pub struct FileArgs {
     file: String,
+}
+
+#[derive(Args)]
+pub struct QueriesArgs {
+    /// A Lean file with the table (`cert explore --emit replay` output).
+    file: String,
+    /// The table's definitions, concatenated in order: each a `TabN` or a
+    /// `List (Word × TabN)`.
+    #[arg(long = "def", default_value = "replayFacts", num_args = 1..)]
+    def: Vec<String>,
+    /// Print the rows' certificates (`List (Option RowCert)`, one per row) instead.
+    #[arg(long)]
+    refute: bool,
 }
 
 /// The format `convert` writes.
@@ -211,15 +228,23 @@ impl CertCommand {
             Self::Pack(args) => print(args.run()),
             Self::Relocate(args) => print(args.run()),
             Self::Splice(args) => print(args.run()),
-            Self::Refute(FileArgs { file }) => print(read(&file).and_then(|src| {
-                let (lean, failed) = crate::cutplane::certify(&src)?;
-                if !failed.is_empty() {
-                    eprintln!("refute: no certificate for rows {failed:?}");
-                }
-                Ok(lean + "\n")
+            Self::Refute(FileArgs { file }) => print(read(&file).and_then(|src| refute(&src))),
+            Self::Queries(a) => print(read(&a.file).and_then(|src| {
+                let rows = crate::rowquery::rows_of(&src, &a.def)?;
+                let q = crate::rowquery::row_queries(&rows);
+                if a.refute { refute(&q) } else { Ok(q) }
             })),
         }
     }
+}
+
+/// `RowCert`s for `rowQueries` text; the rows without one are reported.
+fn refute(queries: &str) -> Result<String, String> {
+    let (lean, failed) = crate::cutplane::certify(queries)?;
+    if !failed.is_empty() {
+        eprintln!("refute: no certificate for rows {failed:?}");
+    }
+    Ok(lean + "\n")
 }
 
 impl PackArgs {
