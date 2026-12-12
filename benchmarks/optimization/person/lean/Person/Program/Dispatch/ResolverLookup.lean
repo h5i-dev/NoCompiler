@@ -202,14 +202,14 @@ private theorem copy_replay {site : AddSite} {s t : State}
   exact proved
 
 theorem binding {img : RV64Mixed.Image} (site : AddSite)
-    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR) : bindB img (codeAt site) = true := by
-  have left : bindB Person.Orig.imgL (codeAt site) = true := by
-    rw [bindB_eq, Person.Orig.fetchL]
+    (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR) : bindB img (codeAt site) = true := by
+  have left : bindB Person.Program.Original.imgL (codeAt site) = true := by
+    rw [bindB_eq, Person.Program.Original.fetchL]
     cases site <;> decide +kernel
   rcases image with rfl | rfl
   · exact left
   · rw [bindB_eq] at left ⊢
-    rw [bindF_congr (g := Person.Orig.imgL.fetch), left]
+    rw [bindF_congr (g := Person.Program.Original.imgL.fetch), left]
     intro k hk
     have unchanged : (List.range (codeAt site).words.size).all (fun k =>
       let p := (codeAt site).base + BitVec.ofNat 64 (4*k)
@@ -222,7 +222,7 @@ theorem copy_at_site {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
     {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {s t : NoCompiler.Deployment.Linux.Config OS}
     {site : AddSite}
-    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (pc : s.cpu.integer.pc = site.copyPC) (live : s.cpu.integer.exit = none)
     (link : aligned (s.cpu.integer.reg 1) 4)
     (bounded : (s.cpu.integer.reg 10).toNat < 5)
@@ -241,7 +241,7 @@ from the temporary record into the allocated 56-byte registration slot. -/
 theorem copy_into_resolver {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
     {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {s t : NoCompiler.Deployment.Linux.Config OS}
-    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (pc : s.cpu.integer.pc = entry) (live : s.cpu.integer.exit = none)
     (link : aligned (s.cpu.integer.reg 1) 4)
     (bounded : (s.cpu.integer.reg 10).toNat < 5)
@@ -590,14 +590,14 @@ private theorem coverage (u : State) (active : inDom domain u) (alignedPc : alig
   · contradiction
 
 private theorem bindLookup {img : RV64Mixed.Image}
-    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR) : bindB img code = true := by
-  have source : bindB Person.Orig.imgL code = true := by
-    rw [bindB_eq, Person.Orig.fetchL]
+    (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR) : bindB img code = true := by
+  have source : bindB Person.Program.Original.imgL code = true := by
+    rw [bindB_eq, Person.Program.Original.fetchL]
     decide +kernel
   rcases image with rfl | rfl
   · exact source
   · rw [bindB_eq] at source ⊢
-    rw [bindF_congr (g := Person.Orig.imgL.fetch), source]
+    rw [bindF_congr (g := Person.Program.Original.imgL.fetch), source]
     intro k hk
     have unchanged : (List.range code.words.size).all (fun k =>
       let p := code.base + BitVec.ofNat 64 (4*k)
@@ -610,7 +610,7 @@ linked caller supplied the aligned continuation. -/
 theorem lookup_tag_process {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
     {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {s ret t : NoCompiler.Deployment.Linux.Config OS}
-    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (pc : s.cpu.integer.pc = entry) (live : s.cpu.integer.exit = none)
     (link : aligned (s.cpu.integer.reg 1) 4)
     (size : (loadVal .lwu s.cpu.integer.mem (s.cpu.integer.reg 10 + 288)).toNat ≤ 5)
@@ -627,7 +627,7 @@ theorem lookup_tag_process {OS : Type} {img : RV64Mixed.Image}
   have plain := bound_aligned_process_run (bindLookup image) coverage run (by rw [pc]; decide)
   obtain ⟨mem, ra, slot, sp, retLive, result⟩ := lookup_tag pc live link size plain
   have retStep (addr : Word) (here : ret.cpu.integer.pc = addr)
-      (fetched : Person.Orig.imgL.fetch addr = some (.ordinary, 0x00008067))
+      (fetched : Person.Program.Original.imgL.fetch addr = some (.ordinary, 0x00008067))
       (conv : ¬ Person.ConvHot.Dc.mem addr) (requant : ¬ Person.ConvHot.Dq.mem addr) :
       t.cpu.integer = ret.cpu.integer.setPc (s.cpu.integer.reg 1) :=
     ordinary_process_effect image here fetched conv requant
@@ -646,7 +646,7 @@ theorem lookup_tag_process {OS : Type} {img : RV64Mixed.Image}
         rw [ite_eq_left half]) edge
   have effect : t.cpu.integer = ret.cpu.integer.setPc (s.cpu.integer.reg 1) := by
     rcases result with ⟨stopped, _⟩ | ⟨stopped, _⟩ <;>
-      exact retStep _ stopped (by rw [Person.Orig.fetchL]; decide +kernel) (by decide) (by decide)
+      exact retStep _ stopped (by rw [Person.Program.Original.fetchL]; decide +kernel) (by decide) (by decide)
   refine ⟨congrArg State.pc effect, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [effect, State.setPc_mem, mem]
   · rw [effect, State.setPc_reg, slot]
@@ -663,7 +663,7 @@ edge of FindOp back into the node population routine. -/
 theorem lookup_process {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
     {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {s ret t : NoCompiler.Deployment.Linux.Config OS}
-    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (pc : s.cpu.integer.pc = entry) (live : s.cpu.integer.exit = none)
     (link : s.cpu.integer.reg 1 = 0x8a844)
     (key : s.cpu.integer.reg 11 = 3)

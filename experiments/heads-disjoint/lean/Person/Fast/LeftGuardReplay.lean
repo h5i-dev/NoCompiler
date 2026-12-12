@@ -12,7 +12,7 @@ dependencies are checked before translating its test to entry memory. -/
 namespace Person.Fast.LeftGuardReplay
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen
 open Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse
-open Person.ConvFinal (cLc)
+open Person.Conv.FinalImage (cLc)
 open Person.ConvHot (Drc)
 
 private def plus (base : Tm) (off : Word) : Tm := .rop .add base (.lit off)
@@ -637,7 +637,7 @@ theorem guarded_rank_zero {s sf : State} {n : Nat}
       ∀ i < width, ¬ (Spec.stackRegion s 352).mem (base + BitVec.ofNat 64 i))
     (run : Core.Run.N (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cLc) (inDom Drc) n s sf) :
     ∃ u m, ((u.pc = 0x8d69c ∧
-      ∀ w : Nat → Word, Person.ConvCert.replayCert.R.left.rank.eval (Rel.regN u) u.mem w = 0) ∧
+      ∀ w : Nat → Word, Person.Generated.Replay.Certificate.replayCert.R.left.rank.eval (Rel.regN u) u.mem w = 0) ∧
       (∀ x, ¬ (Spec.stackRegion s 352).mem x → u.mem x = s.mem x) ∧ Person.ConvE2E.KeptL s u ∧ LeftSharedSlots.Holds s u ∧
       SavedParameters s u ∧ InputShapeRegisters s u ∧ SavedShape s u ∧ RemainingPins s u) ∧
       Core.Steps (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cLc) (inDom Drc) s u ∧
@@ -656,7 +656,7 @@ theorem guarded_rank_zero {s sf : State} {n : Nat}
   have rep := Gen.entrySide_rep (M := mach cLc) 1 s LPrelude.entry pc live trivial
   refine applyPlan
     (Post := fun u => (u.pc = 0x8d69c ∧ ∀ w : Nat → Word,
-      Person.ConvCert.replayCert.R.left.rank.eval (Rel.regN u) u.mem w = 0) ∧
+      Person.Generated.Replay.Certificate.replayCert.R.left.rank.eval (Rel.regN u) u.mem w = 0) ∧
       (∀ x, ¬ (Spec.stackRegion s 352).mem x → u.mem x = s.mem x) ∧
       Person.ConvE2E.KeptL s u ∧ LeftSharedSlots.Holds s u ∧
       SavedParameters s u ∧ InputShapeRegisters s u ∧ SavedShape s u ∧ RemainingPins s u)

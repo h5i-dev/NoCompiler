@@ -19,7 +19,7 @@ open NoCompiler.ISA.RV64.Rel
    codes, which agree with the region's there (`hagL`, `hagR`).
 -/
 
-namespace Person.ConvCompose
+namespace Person.Conv.Compose
 open NoCompiler NoCompiler.Machine NoCompiler.Rel NoCompiler.Rel.Replacement NoCompiler.Deployment.RV64
 open NoCompiler.ISA.RV64.Rel.Replacement.Context (stepOf)
 open NoCompiler.ISA.RV64.Rel.Replacement.Congr (AgZ run_congrZ)
@@ -199,4 +199,4 @@ theorem same_of_reorder (hdec : DecSound dec) (hck : R.check NoCompiler.ISA.RV64
 
 end
 
-end Person.ConvCompose
+end Person.Conv.Compose

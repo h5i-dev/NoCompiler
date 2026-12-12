@@ -1,4 +1,4 @@
-# The type checkers
+# The type system and its checkers
 
 Memory safety of typed assembly is established by two checkers that do the same job with different trust. The **Rust checker** reads assembly, infers a state type at every instruction and reports a verdict quickly. The **Lean checker** re-checks the decoded words of the linked image against that state-type record and is proved sound, so its acceptance is a theorem. A function the Rust checker alone accepts is `checked` (trusts the Rust code); it is `proved` only when the Lean theorem is built and its axioms pass the audit of the selected proof mode ([trust.md](../trust.md)). What a signature means is in [memory-safety.md](../specification/memory-safety.md); the annotation language is in [syntax.md](../reference/syntax.md).
 
@@ -11,6 +11,47 @@ flowchart LR
   L -->|"evaluated: native_decide or kernel"| T["check = true"]
   T -->|"Fn.check_sound / Prog.check_sound"| M["Meets c D entry T σ (proved)"]
 ```
+
+## The type language
+
+The type language is independent of the instruction set; an ISA fixes only the address width `w` and the field word size `k` (`w = 64, k = 8` for RV64 and AArch64, `w = 32, k = 4` for ARMv7E-M).
+
+- **Index expressions and constraints**: linear integer expressions over index variables with Presburger constraints (`≤`, divisibility, products of variables as uninterpreted facts). They live in `NoCompiler.Logic` (integer expressions, constraints, the Presburger query and its cutting-plane certificate), which no ISA imports into.
+- **Values**: `int(e)`, a word that represents the integer `e` modulo `2^w`.
+- **Capabilities**: `e ↦ bytes[n] ro|rw` with known fields, guarded capabilities (usable where a guard is entailed), opaque tokens with an invariant over their footprint, and the `heap` capability.
+- **Signatures**: `in`, `borrow`, `take`, `where`, `out`, `give`, `stack`; `partial` for functions without a termination measure.
+- **State types** (one per program point): the index expression of each register, the facts, stack slots, held capabilities with identities, guards and fields, and the frame depth.
+
+The meaning ⟦σ⟧ of a signature is a `Spec` (pre-, post-condition and footprint) over the ISA's machine; `Meets c D entry T σ` says the function at `entry` in code image `c` meets it ([memory-safety.md](../specification/memory-safety.md)).
+
+## Main theorems
+
+| Theorem | Says |
+| --- | --- |
+| `Fn.check_sound` | an accepted function meets its signature, given its callees meet theirs |
+| `Prog.check_sound`, `Prog.check_sound_closed` | theorem D: an accepted program, callee-first, meets every signature (closed: without externals) |
+| `check_soundP` | the partial meaning (`MeetsP` / `MeetsFP`) for `partial` functions |
+| `Query.check_sound`, `decideQ_sound` | an entailment accepted by the certificate checker holds |
+| `VerifiedImg.hw` | `Meets` carries to the hardware step when the image is loaded and writable memory avoids the code |
+| `PointFacts.Sound` | the checker's point facts hold at every reached state (used by the relational checker) |
+
+Each ISA has the same theorems over its own step relation; the ISA-independent parts (type language, point types, transfer over micro-operations, call composition) are proved once ([soundness.md](soundness.md)).
+
+## Where it lives
+
+| Lean module | What |
+| --- | --- |
+| `NoCompiler.Logic.Integer.{Expression,Constraint,Presburger}` | index variables and valuations (`Var`, `Val`, `IExpr`), constraints (`Constr`), Presburger queries (`Lit`, `Query`, `Query.check_sound`); `Logic.Integer.Search` is the untrusted search |
+| `NoCompiler.Logic.Certificate`, `NoCompiler.Logic.BitVec` | cutting-plane certificates (`Lin`, `CStep`, `Cert`, `Cert.check_sound`); `HasIntW` |
+| `NoCompiler.Machine.*` | memory regions and permissions, access safety, micro-operations, `IsaLowering` |
+| `NoCompiler.Typed.Language`, `NoCompiler.Typed.Semantics` | the type language (`Cap`, `Borrow`, `Sig`, …) and its meaning (`CapW`, `SigW`, ⟦σ⟧) |
+| `NoCompiler.Typed.Interface` | the pre- and post-condition of a signature, once for all ISAs |
+| `NoCompiler.Typed.Point.*`, `NoCompiler.Typed.PointFacts` | point types, the generic transfer and its soundness, point facts (`PointFacts.Sound`) for the relational checker |
+| `NoCompiler.ISA.{RV64,AArch64,Armv7EM}.Typed` | per ISA: the checker (`Fn`, `Prog`, `Fn.check`), its `Meets` and the soundness theorems |
+
+`Logic`, `Machine` and `Typed` import no ISA; an ISA's checker implements `Typed.Interface` and `PointFacts`.
+
+The Rust side mirrors it: `nocompiler-typed` (parser, inference, checker, export to Lean) and `nocompiler-frontend` (C/C++/Rust to typed assembly); see [architecture.md](../architecture.md).
 
 ## What a check is
 

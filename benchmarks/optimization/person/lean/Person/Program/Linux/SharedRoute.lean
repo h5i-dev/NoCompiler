@@ -15,14 +15,14 @@ theorem shared_syscall_rule {OS : Type} {model : Model OS}
     {l r : Config OS} {outL outR : Outcome OS}
     (related : SharedPhase osRel (.current l) (.current r))
     (live : l.cpu.integer.exit = none)
-    (fetchL : Person.Orig.imgL.fetch l.cpu.integer.pc = some (.ordinary, 0x73))
+    (fetchL : Person.Program.Original.imgL.fetch l.cpu.integer.pc = some (.ordinary, 0x73))
     (fetchR : Person.ConvHot.imgR.fetch r.cpu.integer.pc = some (.ordinary, 0x73))
     (execL : model.executable l.os l.cpu.integer.pc .ordinary)
     (execR : model.executable r.os r.cpu.integer.pc .ordinary)
     (left : Resolved model.admissible chooseL l.os l.cpu.integer outL)
     (right : Resolved model.admissible chooseR r.os r.cpu.integer outR)
     (reply : CoupledOutcome (fun x => Zp x ∨ Zall x) osRel outL outR) :
-    BoundaryRule (machine model Person.Orig.imgL chooseL)
+    BoundaryRule (machine model Person.Program.Original.imgL chooseL)
       (machine model Person.ConvHot.imgR chooseR) (SharedPhase osRel) (.current l) (.current r) := by
   have liveR := agm_exit related.1 ▸ live
   exact syscall_rule fetchL fetchR execL execR live liveR left right
@@ -33,24 +33,24 @@ theorem shared_hardware_rule {OS : Type} {model : Model OS}
     {l r : Config OS} {u : RV64Mixed.State} {P : Perm}
     (related : SharedPhase osRel (.current l) (.current r))
     (live : l.cpu.integer.exit = none)
-    (agreeFetch : Person.Orig.imgL.fetch l.cpu.integer.pc =
+    (agreeFetch : Person.Program.Original.imgL.fetch l.cpu.integer.pc =
       Person.ConvHot.imgR.fetch l.cpu.integer.pc)
-    (readable : ∀ raw op, Person.Orig.imgL.fetch l.cpu.integer.pc = some raw →
+    (readable : ∀ raw op, Person.Program.Original.imgL.fetch l.cpu.integer.pc = some raw →
       RV64Mixed.decodeFetched raw = some op →
       ∀ e ∈ RV64MixedLower.evs (raw.1, op) l.cpu, MissesRd (fun x => Zp x ∨ Zall x) e)
-    (exec : ∀ raw, Person.Orig.imgL.fetch l.cpu.integer.pc = some raw →
+    (exec : ∀ raw, Person.Program.Original.imgL.fetch l.cpu.integer.pc = some raw →
       model.executable l.os l.cpu.integer.pc raw.1 ∧ model.executable r.os r.cpu.integer.pc raw.1)
-    (supported : ∀ raw op, Person.Orig.imgL.fetch l.cpu.integer.pc = some raw →
+    (supported : ∀ raw op, Person.Program.Original.imgL.fetch l.cpu.integer.pc = some raw →
       RV64Mixed.decodeFetched raw = some op → ∀ encoding, op ≠ .unmodeled encoding)
     (leftPerm : P.le (model.permissions l.os)) (rightPerm : P.le (model.permissions r.os))
-    (step : RV64Mixed.Step Person.Orig.imgL P l.cpu u)
+    (step : RV64Mixed.Step Person.Program.Original.imgL P l.cpu u)
     (advances : u.integer.pc ≠ l.cpu.integer.pc) :
-    BoundaryRule (machine model Person.Orig.imgL chooseL)
+    BoundaryRule (machine model Person.Program.Original.imgL chooseL)
       (machine model Person.ConvHot.imgR chooseR) (SharedPhase osRel) (.current l) (.current r) := by
   obtain ⟨v, stepR, together⟩ := step_congrM step agreeFetch readable related.1
   have samePC : l.cpu.integer.pc = r.cpu.integer.pc := agm_pc related.1
   have liveR : r.cpu.integer.exit = none := agm_exit related.1 ▸ live
-  have left : machine model Person.Orig.imgL chooseL l (.next ⟨u, l.os⟩) := by
+  have left : machine model Person.Program.Original.imgL chooseL l (.next ⟨u, l.os⟩) := by
     cases step with
     | exec fetch decoded running allowed performed =>
       exact .hardware fetch (exec _ fetch).1 decoded (supported _ _ fetch decoded)
@@ -58,7 +58,7 @@ theorem shared_hardware_rule {OS : Type} {model : Model OS}
   have right : machine model Person.ConvHot.imgR chooseR r (.next ⟨v, r.os⟩) := by
     cases stepR with
     | @exec raw op fetch decoded running allowed performed =>
-      have fetchL : Person.Orig.imgL.fetch l.cpu.integer.pc = some raw := by rwa [agreeFetch, samePC]
+      have fetchL : Person.Program.Original.imgL.fetch l.cpu.integer.pc = some raw := by rwa [agreeFetch, samePC]
       exact .hardware fetch (exec _ fetchL).2 decoded (supported _ _ fetchL decoded)
         (.exec fetch decoded running (allowed.mono rightPerm) performed)
   have sameExit := agm_exit together
@@ -66,11 +66,11 @@ theorem shared_hardware_rule {OS : Type} {model : Model OS}
     refine ⟨together, related.2.1, congrArg (Option.map Stop.exit) sameExit, ?_⟩
     change u.integer.exit = none ↔ v.integer.exit = none
     rw [sameExit]
-  have detL : Core.Det (Execution.step (machine model Person.Orig.imgL chooseL)) Execution.running :=
+  have detL : Core.Det (Execution.step (machine model Person.Program.Original.imgL chooseL)) Execution.running :=
     Execution.step_det (fun _ _ _ => resolved_step_det)
   have detR : Core.Det (Execution.step (machine model Person.ConvHot.imgR chooseR)) Execution.running :=
     Execution.step_det (fun _ _ _ => resolved_step_det)
-  have firstL : Execution.step (machine model Person.Orig.imgL chooseL)
+  have firstL : Execution.step (machine model Person.Program.Original.imgL chooseL)
       (.current l) (.current ⟨u, l.os⟩) := .take live left
   have firstR : Execution.step (machine model Person.ConvHot.imgR chooseR)
       (.current r) (.current ⟨v, r.os⟩) := .take liveR right

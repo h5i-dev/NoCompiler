@@ -120,7 +120,7 @@ Main commands:
 ########## From Source Code (RV64) ######################
 # Source → checked RV64 binary (checker only); add --prove for a Lean proof. Needs clang (C/C++)
 # or nightly-2026-09-17 (Rust, see examples/typed/rust/README.md). Writes out/current/linked.elf, out/current/annotated.s, out/current/report.json.
-nocompiler compile examples/sum.c --function sum -o out/
+nocompiler compile examples/typed/src/sum.c --function sum -o out/
 nocompiler compile --manifest-path examples/typed/rust/fixtures/word_ops/Cargo.toml \
     --bin word_ops --function word_ops::read_word -o out/ --prove
 

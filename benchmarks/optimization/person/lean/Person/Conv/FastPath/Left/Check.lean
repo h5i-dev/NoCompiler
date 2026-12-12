@@ -1,8 +1,8 @@
 import Person.Generated.Replay.Left
 set_option maxRecDepth 200000
 set_option maxHeartbeats 0
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder Person.Fast.L
-namespace Person.Fast.L
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder Person.Generated.Replay.Left
+namespace Person.Conv.FastPath.Left.Check
 set_option profiler true
 set_option profiler.threshold 100
 def countdown := replaySpec.jumps.flatMap fun J => countdownFacts (.var J.k) J.N
@@ -17,8 +17,8 @@ theorem transitionsValid : TabNOk transitions :=
   decOk_sound (decTabN_sound countersValid lookup_sound) (by native_decide)
 def sumDec : Path → Tm → Option Bool :=
   decN (decTabN (updates ++ transitions ++ countdown) Path.lookup)
-theorem sumCheck : replaySpec.jumps.all (fun J => J.check NoCompiler.ISA.RV64.Rel.Lowered.isa sumDec replayCode Person.ConvHot.Drc) = true := by
-  native_decide
+theorem sumCheck : replaySpec.jumps.all (fun J => J.check NoCompiler.ISA.RV64.Rel.Lowered.isa sumDec replayCode Person.ConvHot.Drc) = true :=
+  by native_decide
 def baseFacts : TabN := replayFacts.filter (fun e => decOk Path.lookup [e])
 def rewriteFacts := replayFacts.filter rewriteCheck
 theorem rewriteValid : TabNOk rewriteFacts := rewriteChecks_sound (by native_decide)
@@ -62,4 +62,4 @@ theorem certifiedValid : TabNOk certifiedRows :=
 def certSpec : Reorder.Spec := { verifiedSpec with
   tab := verifiedSpec.tab ++ certifiedRows
   tabOk := verifiedSpec.tabOk.append certifiedValid }
-end Person.Fast.L
+end Person.Conv.FastPath.Left.Check

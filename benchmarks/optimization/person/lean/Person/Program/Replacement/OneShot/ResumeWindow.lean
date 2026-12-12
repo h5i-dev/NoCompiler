@@ -10,7 +10,7 @@ stack region.
 -/
 namespace Person.Program.Replacement.OneShot.ResumeWindow
 open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context NoCompiler.Deployment.RV64
-open Person.ConvHotGen.HotScansQ (S)
+open Person.Generated.HotPatch.ScansRequant (S)
 
 theorem wAt_S : wAt S 0x8d3ec#64 = [(0xf8, 104)] := by native_decide
 

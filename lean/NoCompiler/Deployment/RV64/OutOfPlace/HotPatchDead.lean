@@ -5,7 +5,7 @@ import NoCompiler.Deployment.RV64.Liveness.DeadEntry
 # Hot patches whose fallback leaves dead registers different
 
 `hotPatch_match` (`Mixed/OutOfPlace.lean`) needs the candidate to reach the fallback in a state
-equal to the original's but for memory in `Z` (`AgM`). A guard written in C clobbers the
+equal to the original's but for memory in `Z` (`MultiRegion.AgM`). A guard written in C clobbers the
 caller-saved temporaries before it decides; they are dead at the original's entry (the ABI), so
 the original's suffix never reads them before writing them. Here the fallback's agreement is any
 relation `R` that the original's suffix keeps step by step (`run_congr_suffixR`); for RV64 it is
@@ -31,18 +31,18 @@ variable {w : Nat}
     to an `r'` with `R l' r'`. -/
 theorem run_congr_suffixR (M : MixedMach w) {E : M.Env} {imgL imgR : M.Image}
     {D : Machine.Dom w} {R : M.L.State → M.L.State → Prop} {l r l' : M.L.State}
-    (runL : Core.Run (M.step E imgL) (inP M D) l l')
-    (hin : ∀ u t, Core.Steps (M.step E imgL) (inP M D) l u → R u t → (inP M D u ↔ inP M D t))
-    (hstep : ∀ u u' t, Core.Steps (M.step E imgL) (inP M D) l u → inP M D u →
+    (runL : Core.Run (M.step E imgL) (MultiRegion.inP M D) l l')
+    (hin : ∀ u t, Core.Steps (M.step E imgL) (MultiRegion.inP M D) l u → R u t → (MultiRegion.inP M D u ↔ MultiRegion.inP M D t))
+    (hstep : ∀ u u' t, Core.Steps (M.step E imgL) (MultiRegion.inP M D) l u → MultiRegion.inP M D u →
       M.step E imgL u u' → R u t → ∃ t', M.step E imgR t t' ∧ R u' t')
     (ag : R l r) :
-    ∃ r', Core.Run (M.step E imgR) (inP M D) r r' ∧ R l' r' := by
+    ∃ r', Core.Run (M.step E imgR) (MultiRegion.inP M D) r r' ∧ R l' r' := by
   induction runL generalizing r with
   | @done s hdone =>
     exact ⟨r, .done (fun hr => hdone ((hin s r (.refl _) ag).mpr hr)), ag⟩
   | @step u v w' hu st rest ih =>
     obtain ⟨r1, stR, ag1⟩ := hstep u v r (.refl _) hu st ag
-    have hrD : inP M D r := (hin u r (.refl _) ag).mp hu
+    have hrD : MultiRegion.inP M D r := (hin u r (.refl _) ag).mp hu
     obtain ⟨r', runR, ag'⟩ := ih
       (fun x t hx => hin x t (.step hu st hx))
       (fun x x' t hx => hstep x x' t (.step hu st hx))
@@ -57,18 +57,18 @@ theorem hotPatch_matchR (M : MixedMach w) {E : M.Env} {imgL imgR : M.Image}
     {Guard : M.L.State → Prop} {Post : M.L.State → M.L.State → Prop}
     {l r l' : M.L.State}
     (hpost : ∀ u v, R u v → Post u v)
-    (hjump : ∃ rT, Core.Steps (M.step E imgR) (inP M D) r rT ∧
-      (Guard l → ∀ l', Core.Run (M.step E imgL) (inP M D) l l' →
-        ∃ r', Core.Run (M.step E imgR) (inP M D) rT r' ∧ Post l' r') ∧
+    (hjump : ∃ rT, Core.Steps (M.step E imgR) (MultiRegion.inP M D) r rT ∧
+      (Guard l → ∀ l', Core.Run (M.step E imgL) (MultiRegion.inP M D) l l' →
+        ∃ r', Core.Run (M.step E imgR) (MultiRegion.inP M D) rT r' ∧ Post l' r') ∧
       (¬ Guard l →
-        ∃ l_k r_k, Core.Run (M.step E imgL) (inP M D) l_k l' ∧
-          Core.Steps (M.step E imgR) (inP M D) rT r_k ∧ R l_k r_k ∧
-          (∀ u t, Core.Steps (M.step E imgL) (inP M D) l_k u → R u t →
-            (inP M D u ↔ inP M D t)) ∧
-          (∀ u u' t, Core.Steps (M.step E imgL) (inP M D) l_k u → inP M D u →
+        ∃ l_k r_k, Core.Run (M.step E imgL) (MultiRegion.inP M D) l_k l' ∧
+          Core.Steps (M.step E imgR) (MultiRegion.inP M D) rT r_k ∧ R l_k r_k ∧
+          (∀ u t, Core.Steps (M.step E imgL) (MultiRegion.inP M D) l_k u → R u t →
+            (MultiRegion.inP M D u ↔ MultiRegion.inP M D t)) ∧
+          (∀ u u' t, Core.Steps (M.step E imgL) (MultiRegion.inP M D) l_k u → MultiRegion.inP M D u →
             M.step E imgL u u' → R u t → ∃ t', M.step E imgR t t' ∧ R u' t')))
-    (runL : Core.Run (M.step E imgL) (inP M D) l l') :
-    ∃ r', Core.Run (M.step E imgR) (inP M D) r r' ∧ Post l' r' := by
+    (runL : Core.Run (M.step E imgL) (MultiRegion.inP M D) l l') :
+    ∃ r', Core.Run (M.step E imgR) (MultiRegion.inP M D) r r' ∧ Post l' r' := by
   obtain ⟨rT, stJump, hfast, hfalse⟩ := hjump
   by_cases hg : Guard l
   · obtain ⟨r', runR, hp⟩ := hfast hg l' runL
@@ -92,7 +92,7 @@ def AgK (K : DeadMap) (Z : Word → Prop) (u t : RV64Mixed.State) : Prop :=
   AgV (vAt K u.integer.pc) Z u t
 
 theorem agK_inP {K : DeadMap} {Z : Word → Prop} {D : Dom} {u t : RV64Mixed.State}
-    (ag : AgK K Z u t) : inP rv64Mach D u ↔ inP rv64Mach D t := by
+    (ag : AgK K Z u t) : MultiRegion.inP rv64Mach D u ↔ MultiRegion.inP rv64Mach D t := by
   have hvpc : (RV64MixedLower.view u).pc = (RV64MixedLower.view t).pc := MAgree.pc ag
   have hx := (agV_parts ag).2.2.1
   show D.mem _ ∧ _ ↔ D.mem _ ∧ _
@@ -106,14 +106,14 @@ theorem agK_inP {K : DeadMap} {Z : Word → Prop} {D : Dom} {u t : RV64Mixed.Sta
     allows at the new pc. -/
 theorem deadSuffix_step {E : SysEnv} {imgL imgR : Image} {D : Dom} {K : DeadMap}
     {Z : Word → Prop} {l : RV64Mixed.State}
-    (hfetch : ∀ u, Core.Steps (rv64Mach.step E imgL) (inP rv64Mach D) l u → inP rv64Mach D u →
+    (hfetch : ∀ u, Core.Steps (rv64Mach.step E imgL) (MultiRegion.inP rv64Mach D) l u → MultiRegion.inP rv64Mach D u →
       imgL.fetch u.integer.pc = imgR.fetch u.integer.pc)
-    (hnoEcall : ∀ u, Core.Steps (rv64Mach.step E imgL) (inP rv64Mach D) l u →
-      inP rv64Mach D u → imgL.fetch u.integer.pc ≠ some (.ordinary, 0x00000073))
-    (hdead : ∀ u t u', Core.Steps (rv64Mach.step E imgL) (inP rv64Mach D) l u →
-      inP rv64Mach D u → AgK K Z u t → RV64Mixed.Step imgL Perm.top u u' →
+    (hnoEcall : ∀ u, Core.Steps (rv64Mach.step E imgL) (MultiRegion.inP rv64Mach D) l u →
+      MultiRegion.inP rv64Mach D u → imgL.fetch u.integer.pc ≠ some (.ordinary, 0x00000073))
+    (hdead : ∀ u t u', Core.Steps (rv64Mach.step E imgL) (MultiRegion.inP rv64Mach D) l u →
+      MultiRegion.inP rv64Mach D u → AgK K Z u t → RV64Mixed.Step imgL Perm.top u u' →
       ∃ t', RV64Mixed.Step imgL Perm.top t t' ∧ AgK K Z u' t') :
-    ∀ u u' t, Core.Steps (rv64Mach.step E imgL) (inP rv64Mach D) l u → inP rv64Mach D u →
+    ∀ u u' t, Core.Steps (rv64Mach.step E imgL) (MultiRegion.inP rv64Mach D) l u → MultiRegion.inP rv64Mach D u →
       rv64Mach.step E imgL u u' → AgK K Z u t →
       ∃ t', rv64Mach.step E imgR t t' ∧ AgK K Z u' t' := by
   intro u u' t hs hu st ag

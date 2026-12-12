@@ -8,8 +8,8 @@ open NoCompiler.Deployment NoCompiler.Deployment.Linux NoCompiler.Deployment.RV6
 open NoCompiler.Deployment.RV64.Elf (initM)
 
 private theorem entry_fetch :
-    Person.Orig.imgL.fetch 0x8341c#64 = some (.ordinary, 0x022000ef#32) := by
-  rw [Person.Orig.fetchL]
+    Person.Program.Original.imgL.fetch 0x8341c#64 = some (.ordinary, 0x022000ef#32) := by
+  rw [Person.Program.Original.fetchL]
   decide +kernel
 
 private theorem entry_decode :
@@ -17,7 +17,7 @@ private theorem entry_decode :
       some (.integer (.jal 1 34)) := by decide +kernel
 
 private theorem entry_shared :
-    Person.Orig.imgL.fetch 0x8341c#64 = Person.ConvHot.imgR.fetch 0x8341c#64 :=
+    Person.Program.Original.imgL.fetch 0x8341c#64 = Person.ConvHot.imgR.fetch 0x8341c#64 :=
   shared_fetch _ (by decide +kernel) (by decide +kernel)
 
 theorem initial_entry_route {OS : Type} {policy : Linux.Policy}
@@ -27,7 +27,7 @@ theorem initial_entry_route {OS : Type} {policy : Linux.Policy}
     (bootRelation : boot h.chL h.chR h.osL h.osR → osRel h.osL h.osR)
     (execL : model.executable h.osL 0x8341c .ordinary)
     (execR : model.executable h.osR 0x8341c .ordinary) :
-    BoundaryRule (machine model Person.Orig.imgL chooseL)
+    BoundaryRule (machine model Person.Program.Original.imgL chooseL)
       (machine model Person.ConvHot.imgR chooseR) (SharedPhase osRel)
       (.current (initialLeft h.inp h.chL h.fp h.osL))
       (.current (initialRight h.inr h.chR h.fp h.osR)) := by
@@ -39,16 +39,16 @@ theorem initial_entry_route {OS : Type} {policy : Linux.Policy}
   have live : l.cpu.integer.exit = none := rfl
   let target := {l.cpu with integer := (l.cpu.integer.setReg 1 0x83420).setPc 0x8343e}
   let P : Perm := ⟨[], []⟩
-  have step : RV64Mixed.Step Person.Orig.imgL P l.cpu target := by
+  have step : RV64Mixed.Step Person.Program.Original.imgL P l.cpu target := by
     apply RV64Mixed.Step.exec (pcL.symm ▸ entry_fetch) entry_decode live trivial
     change (RV64Mixed.execInteger .ordinary (.jal 1 34) l.cpu.integer).map
       (fun s => {l.cpu with integer := s}) = some target
     simp only [RV64Mixed.execInteger, pcL, target]
     rfl
-  have fetchSame : Person.Orig.imgL.fetch l.cpu.integer.pc =
+  have fetchSame : Person.Program.Original.imgL.fetch l.cpu.integer.pc =
       Person.ConvHot.imgR.fetch l.cpu.integer.pc := pcL.symm ▸ entry_shared
-  have fetchedStart : Person.Orig.imgL.fetch l.cpu.integer.pc = some (.ordinary, 0x022000ef#32) :=
-    (congrArg Person.Orig.imgL.fetch pcL).trans entry_fetch
+  have fetchedStart : Person.Program.Original.imgL.fetch l.cpu.integer.pc = some (.ordinary, 0x022000ef#32) :=
+    (congrArg Person.Program.Original.imgL.fetch pcL).trans entry_fetch
   have noMemPerm (Q : Perm) : P.le Q := by
     constructor
     · intro _ access
@@ -107,22 +107,22 @@ theorem startup_fence_rule {OS : Type} {model : Model OS}
     (rel : SharedPhase osRel (.current l) (.current r))
     (pc : l.cpu.integer.pc = 0xcffdc)
     (live : l.cpu.integer.exit = none) :
-    BoundaryRule (machine model Person.Orig.imgL chooseL)
+    BoundaryRule (machine model Person.Program.Original.imgL chooseL)
       (machine model Person.ConvHot.imgR chooseR) (SharedPhase osRel) (.current l) (.current r) := by
-  have original : Person.Orig.imgL.fetch 0xcffdc#64 = some (.ordinary, 0x0ff0000f) := by
-    rw [Person.Orig.fetchL]
+  have original : Person.Program.Original.imgL.fetch 0xcffdc#64 = some (.ordinary, 0x0ff0000f) := by
+    rw [Person.Program.Original.fetchL]
     decide +kernel
   have candidate : Person.ConvHot.imgR.fetch 0xcffdc#64 = some (.ordinary, 0x0ff0000f) :=
     (shared_fetch _ (by decide +kernel) (by decide +kernel)).symm.trans original
   have rpc : r.cpu.integer.pc = 0xcffdc := (agm_pc rel.1).symm.trans pc
   have rlive : r.cpu.integer.exit = none := agm_exit rel.1 ▸ live
-  have left : Execution.step (machine model Person.Orig.imgL chooseL)
+  have left : Execution.step (machine model Person.Program.Original.imgL chooseL)
       (.current l) (.stopped l .stuck) :=
     .stuck live (fence_no_step (pc.symm ▸ original))
   have right : Execution.step (machine model Person.ConvHot.imgR chooseR)
       (.current r) (.stopped r .stuck) :=
     .stuck rlive (fence_no_step (rpc.symm ▸ candidate))
-  have detL : Core.Det (Execution.step (machine model Person.Orig.imgL chooseL)) Execution.running :=
+  have detL : Core.Det (Execution.step (machine model Person.Program.Original.imgL chooseL)) Execution.running :=
     Execution.step_det (fun _ _ _ => resolved_step_det)
   have detR : Core.Det (Execution.step (machine model Person.ConvHot.imgR chooseR)) Execution.running :=
     Execution.step_det (fun _ _ _ => resolved_step_det)
@@ -132,13 +132,13 @@ theorem startup_fence_rule {OS : Type} {model : Model OS}
 
 theorem no_coverage_through_fence {OS : Type} {model : Model OS} {choose : Selector OS}
     {initial c : Config OS}
-    (reaches : Core.Steps (Next (machine model Person.Orig.imgL choose))
+    (reaches : Core.Steps (Next (machine model Person.Program.Original.imgL choose))
       (fun s => s.cpu.integer.exit = none) initial c)
     (pc : c.cpu.integer.pc = 0xcffdc) (live : c.cpu.integer.exit = none) :
-    ¬ Covered (machine model Person.Orig.imgL choose) initial := by
+    ¬ Covered (machine model Person.Program.Original.imgL choose) initial := by
   intro covered
-  apply fence_no_step (model := model) (choose := choose) (c := c) (img := Person.Orig.imgL)
-  · rw [pc, Person.Orig.fetchL]
+  apply fence_no_step (model := model) (choose := choose) (c := c) (img := Person.Program.Original.imgL)
+  · rw [pc, Person.Program.Original.fetchL]
     decide +kernel
   · exact (covered c reaches live).1
 

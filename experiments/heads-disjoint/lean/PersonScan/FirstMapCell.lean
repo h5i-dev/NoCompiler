@@ -22,18 +22,18 @@ theorem candidate_inv_from_head {v : State} {ρ : Env} {w : Nat → Word}
       loadVal .ld v.mem (q.1.W ρ) = q.2.2.W ρ)
     (facts : ∀ f ∈ spec.C.facts, f.B ρ = true)
     (link : aligned (ρ.w 1) 4)
-    (uf : ρ.u = Person.Fast.PairCellReorder.mach.uf)
+    (uf : ρ.u = Person.Conv.FastPath.Reorder.PairCell.mach.uf)
     (bind : ∀ i, i < 32 → ρ.w i = w i) :
-    ∃ N, 0 < N ∧ spec.Inv Person.Fast.PairCellReorder.mach NoCompiler.ISA.RV64.Rel.Lowered.isa w N 0 v := by
+    ∃ N, 0 < N ∧ spec.Inv Person.Conv.FastPath.Reorder.PairCell.mach NoCompiler.ISA.RV64.Rel.Lowered.isa w N 0 v := by
   rcases head with ⟨p, t, ready, rank⟩ | alternate
-  · exact Person.Fast.RightRankZero.inv_of_first_map_cell ready rank mem regs slots facts link uf bind
+  · exact Person.Conv.FastPath.Prelude.RightRankZero.inv_of_first_map_cell ready rank mem regs slots facts link uf bind
   · rcases alternate with ended | skipped
     · rw [pc] at ended
       contradiction
     · rw [pc] at skipped
       contradiction
 
-open Person.Fast.FirstCellLayout (cut orderedOutput strictOutputEnd)
+open Person.Conv.FastPath.Prelude.FirstCellLayout (cut orderedOutput strictOutputEnd)
 
 theorem candidate_disjoint_inv_from_head {v : State} {ρ : Env} {w : Nat → Word}
     (head : CandidateHead v) (pc : v.pc = 0x10e4a4#64)
@@ -46,13 +46,13 @@ theorem candidate_disjoint_inv_from_head {v : State} {ρ : Env} {w : Nat → Wor
     (nonempty : 0 < (Person.ConvNest.lT.W ρ).toNat)
     (disjoint : ∀ x, (⟨ρ.w 29, (Person.ConvNest.lT.W ρ).toNat⟩ : Region).mem x →
       ¬ (⟨ρ.w 2, 2384⟩ : Region).mem x)
-    (link : aligned (ρ.w 1) 4) (uf : ρ.u = Person.Fast.PairCellReorder.mach.uf)
+    (link : aligned (ρ.w 1) 4) (uf : ρ.u = Person.Conv.FastPath.Reorder.PairCell.mach.uf)
     (bind : ∀ i, i < 32 → ρ.w i = w i) :
-    ∃ N, 0 < N ∧ Person.Fast.FirstCellLayout.spec.Inv
-      Person.Fast.PairCellReorder.mach NoCompiler.ISA.RV64.Rel.Lowered.isa w N 0 v := by
+    ∃ N, 0 < N ∧ Person.Conv.FastPath.Prelude.FirstCellLayout.spec.Inv
+      Person.Conv.FastPath.Reorder.PairCell.mach NoCompiler.ISA.RV64.Rel.Lowered.isa w N 0 v := by
   rcases head with ⟨p, t, ready, rank⟩ | alternate
-  · exact Person.Fast.FirstCellLayout.initial_inv ready rank mem regs slots
-      (Person.Fast.FirstCellLayout.facts_of_ranges facts outNoWrap nonempty disjoint)
+  · exact Person.Conv.FastPath.Prelude.FirstCellLayout.initial_inv ready rank mem regs slots
+      (Person.Conv.FastPath.Prelude.FirstCellLayout.facts_of_ranges facts outNoWrap nonempty disjoint)
       link uf bind
   · rcases alternate with ended | skipped
     · rw [pc] at ended
@@ -65,9 +65,9 @@ output capability supplies every output/stack geometry fact needed to
 initialize the right invariant. -/
 private theorem candidate_disjoint_inv_at_typed_cut {s v t : State} {p : Env} {w : Nat → Word}
     {T : Typed.TokEnv} {ι : Typed.Val} {F : Typed.TokFp}
-    (ready : PersonInitialMap.Ready p t) (rank : PersonInitialMap.RankZero p t v)
-    (pre : Person.ConvCandPre.σL.Pre T ι F s)
-    (layout : ∀ c ∈ Person.ConvCandPre.σL.entryCaps, ∀ x, c.fp ι F x →
+    (ready : Person.Conv.FastPath.Prelude.InitialMap.Ready p t) (rank : Person.Conv.FastPath.Prelude.InitialMap.RankZero p t v)
+    (pre : Person.Conv.FastPath.CandidatePre.σL.Pre T ι F s)
+    (layout : ∀ c ∈ Person.Conv.FastPath.CandidatePre.σL.entryCaps, ∀ x, c.fp ι F x →
       ¬ (Spec.stackRegion s 2384).mem x)
     (output : w 29 = Person.ConvGuard.outP s) (block : Person.ConvReorder.WB s w)
     (count : (w 3 * w 4 * w 30).toNat = Person.ConvGuard.H s *
@@ -76,8 +76,8 @@ private theorem candidate_disjoint_inv_at_typed_cut {s v t : State} {p : Env} {w
     (facts : ∀ f ∈ Person.Fast.PairCellRightFrame.cutFacts,
       f ≠ orderedOutput → f ≠ strictOutputEnd → f.B (Person.Fast.FirstCellEnv.headEnv w v) = true)
     (link : aligned (w 1) 4) :
-    ∃ N, 0 < N ∧ Person.Fast.FirstCellLayout.spec.Inv
-      Person.Fast.PairCellReorder.mach NoCompiler.ISA.RV64.Rel.Lowered.isa w N 0 v := by
+    ∃ N, 0 < N ∧ Person.Conv.FastPath.Prelude.FirstCellLayout.spec.Inv
+      Person.Conv.FastPath.Reorder.PairCell.mach NoCompiler.ISA.RV64.Rel.Lowered.isa w N 0 v := by
   let ρ := Person.Fast.FirstCellEnv.headEnv w v
   have outputPin : ρ.w 29 = Person.ConvGuard.outP s :=
     (Person.Fast.FirstCellEnv.shared (by decide)).trans output
@@ -92,9 +92,9 @@ private theorem candidate_disjoint_inv_at_typed_cut {s v t : State} {p : Env} {w
       show ρ.w 30 = w 30 from Person.Fast.FirstCellEnv.shared (by decide)]
     exact count
   obtain ⟨positive, noWrap, disjoint⟩ :=
-    Person.Fast.OutputCapability.output_range_at_cut pre layout outputPin stackPin countPin
+    Person.Conv.FastPath.Prelude.OutputCapability.output_range_at_cut pre layout outputPin stackPin countPin
   exact Person.Fast.FirstCellEnv.initial_inv ready rank pins
-    (Person.Fast.FirstCellLayout.facts_of_ranges facts noWrap positive disjoint) link
+    (Person.Conv.FastPath.Prelude.FirstCellLayout.facts_of_ranges facts noWrap positive disjoint) link
 
 /-- Once the prelude identifies the cut coordinates, the typed call's
 output capability supplies every output/stack geometry fact needed to
@@ -102,19 +102,19 @@ initialize the right invariant. -/
 theorem candidate_disjoint_inv_from_typed_layout {s v : State} {w : Nat → Word}
     {T : Typed.TokEnv} {ι : Typed.Val} {F : Typed.TokFp}
     (head : CandidateHead v) (pc : v.pc = 0x10e4a4#64)
-    (pre : Person.ConvCandPre.σL.Pre T ι F s)
-    (layout : ∀ c ∈ Person.ConvCandPre.σL.entryCaps, ∀ x, c.fp ι F x →
+    (pre : Person.Conv.FastPath.CandidatePre.σL.Pre T ι F s)
+    (layout : ∀ c ∈ Person.Conv.FastPath.CandidatePre.σL.entryCaps, ∀ x, c.fp ι F x →
       ¬ (Spec.stackRegion s 2384).mem x)
     (output : w 29 = Person.ConvGuard.outP s) (block : Person.ConvReorder.WB s w)
     (count : (w 3 * w 4 * w 30).toNat = Person.ConvGuard.H s *
       Person.ConvGuard.W s * Person.ConvGuard.OD s)
-    (pins : ∀ p t, PersonInitialMap.Ready p t → PersonInitialMap.RankZero p t v →
+    (pins : ∀ p t, Person.Conv.FastPath.Prelude.InitialMap.Ready p t → Person.Conv.FastPath.Prelude.InitialMap.RankZero p t v →
       Person.Fast.FirstCellEnv.EntryValues w t v p)
     (facts : ∀ f ∈ Person.Fast.PairCellRightFrame.cutFacts,
       f ≠ orderedOutput → f ≠ strictOutputEnd → f.B (Person.Fast.FirstCellEnv.headEnv w v) = true)
     (link : aligned (w 1) 4) :
-    ∃ N, 0 < N ∧ Person.Fast.FirstCellLayout.spec.Inv
-      Person.Fast.PairCellReorder.mach NoCompiler.ISA.RV64.Rel.Lowered.isa w N 0 v := by
+    ∃ N, 0 < N ∧ Person.Conv.FastPath.Prelude.FirstCellLayout.spec.Inv
+      Person.Conv.FastPath.Reorder.PairCell.mach NoCompiler.ISA.RV64.Rel.Lowered.isa w N 0 v := by
   rcases head with ⟨p, t, ready, rank⟩ | alternate
   · exact candidate_disjoint_inv_at_typed_cut ready rank pre layout output block count
       (pins p t ready rank) facts link
@@ -130,17 +130,17 @@ theorem candidate_disjoint_inv_from_agreed_entry {l r v : State} {Z : Word → P
     {T : Typed.TokEnv} {ι : Typed.Val} {F : Typed.TokFp}
     (head : CandidateHead v) (pc : v.pc = 0x10e4a4#64)
     (entry : Entry Person.ConvHot.Drc Person.ConvHot.ec l)
-    (pre : Person.ConvCandPre.σL.Pre T ι F l) (guard : Person.ConvGuard.Guard l)
+    (pre : Person.Conv.FastPath.CandidatePre.σL.Pre T ι F l) (guard : Person.ConvGuard.Guard l)
     (data : NoCompiler.ISA.RV64.Rel.Replacement.Congr.AgZ Z l r)
-    (reads : ∀ x, ((Person.ConvCandPre.σL.spec T).perm (ι, F) l).readable x → ¬ Z x)
-    (layout : ∀ c ∈ Person.ConvCandPre.σL.entryCaps, ∀ x, c.fp ι F x →
+    (reads : ∀ x, ((Person.Conv.FastPath.CandidatePre.σL.spec T).perm (ι, F) l).readable x → ¬ Z x)
+    (layout : ∀ c ∈ Person.Conv.FastPath.CandidatePre.σL.entryCaps, ∀ x, c.fp ι F x →
       ¬ (Spec.stackRegion l 2384).mem x)
-    (pins : ∀ p t, PersonInitialMap.Ready p t → PersonInitialMap.RankZero p t v →
+    (pins : ∀ p t, Person.Conv.FastPath.Prelude.InitialMap.Ready p t → Person.Conv.FastPath.Prelude.InitialMap.RankZero p t v →
       Person.Fast.FirstCellEnv.EntryValues (Person.Fast.FirstCellInputs.blockWords r) t v p)
     (facts : ∀ f ∈ Person.Fast.PairCellRightFrame.cutFacts,
       f ≠ orderedOutput → f ≠ strictOutputEnd →
       f.B (Person.Fast.FirstCellEnv.headEnv (Person.Fast.FirstCellInputs.blockWords r) v) = true) :
-    ∃ N, 0 < N ∧ Person.Fast.FirstCellLayout.spec.Inv Person.Fast.PairCellReorder.mach
+    ∃ N, 0 < N ∧ Person.Conv.FastPath.Prelude.FirstCellLayout.spec.Inv Person.Conv.FastPath.Reorder.PairCell.mach
       NoCompiler.ISA.RV64.Rel.Lowered.isa (Person.Fast.FirstCellInputs.blockWords l) N 0 v := by
   have same := Person.Fast.FirstCellInputs.agree pre data reads
   rw [← same] at pins facts
@@ -156,23 +156,23 @@ theorem candidate_disjoint_inv_from_origin {l r body v : State} {Z : Word → Pr
     (origin : CandidateBodyOrigin body v) (pc : v.pc = 0x10e4a4#64)
     (entry : Entry Person.ConvHot.Drc Person.ConvHot.ec l)
     (patch : Person.ConvGuard.EndFacts r body)
-    (pre : Person.ConvCandPre.σL.Pre T ι F l)
+    (pre : Person.Conv.FastPath.CandidatePre.σL.Pre T ι F l)
     (guardL : Person.ConvGuard.Guard l) (guardR : Person.ConvGuard.Guard r)
     (data : NoCompiler.ISA.RV64.Rel.Replacement.Congr.AgZ Z l r)
-    (reads : ∀ x, ((Person.ConvCandPre.σL.spec T).perm (ι, F) l).readable x → ¬ Z x)
-    (layout : ∀ c ∈ Person.ConvCandPre.σL.entryCaps, ∀ x, c.fp ι F x →
+    (reads : ∀ x, ((Person.Conv.FastPath.CandidatePre.σL.spec T).perm (ι, F) l).readable x → ¬ Z x)
+    (layout : ∀ c ∈ Person.Conv.FastPath.CandidatePre.σL.entryCaps, ∀ x, c.fp ι F x →
       ¬ (Spec.stackRegion l 2384).mem x)
     (stackLo : 2384 ≤ (l.reg 2).toNat)
     (stackHi : (l.reg 2).toNat ≤ 0x1000000000000000)
     (facts : ∀ f ∈ Person.Fast.PairCellRightFrame.cutFacts.drop 18,
       f ≠ strictOutputEnd →
       f.B (Person.Fast.FirstCellEnv.headEnv (Person.Fast.FirstCellInputs.blockWords l) v) = true) :
-    ∃ N, 0 < N ∧ Person.Fast.FirstCellLayout.spec.Inv Person.Fast.PairCellReorder.mach
+    ∃ N, 0 < N ∧ Person.Conv.FastPath.Prelude.FirstCellLayout.spec.Inv Person.Conv.FastPath.Reorder.PairCell.mach
       NoCompiler.ISA.RV64.Rel.Lowered.isa (Person.Fast.FirstCellInputs.blockWords l) N 0 v := by
   have sp : l.reg 2 = r.reg 2 := by simpa [RV64.Lower.view] using data.reg (some 2) rfl
-  have preR := Person.ConvCandPre.pre_agz T pre
-    (fun c hc x hx => reads x (Person.ConvCandPre.fp_readable _ T hc hx)) data
-  have layoutR : ∀ c ∈ Person.ConvCandPre.σL.entryCaps, ∀ x, c.fp ι F x →
+  have preR := Person.Conv.FastPath.CandidatePre.pre_agz T pre
+    (fun c hc x hx => reads x (Person.Conv.FastPath.CandidatePre.fp_readable _ T hc hx)) data
+  have layoutR : ∀ c ∈ Person.Conv.FastPath.CandidatePre.σL.entryCaps, ∀ x, c.fp ι F x →
       ¬ (Spec.stackRegion r 2384).mem x := by
     simpa only [Spec.stackRegion, ← sp] using layout
   obtain ⟨p, t, ready, rank, pins, pixels, chunks⟩ := candidate_entry_values origin pc patch preR guardR
@@ -200,13 +200,13 @@ theorem heads_agree_in_candidate_data {entry patchState left right : State}
     (patch : Person.ConvGuard.EndFacts entry patchState)
     (frameL : ∀ x, ¬ (Spec.stackRegion entry 352).mem x → left.mem x = entry.mem x)
     (frameR : NoCompiler.Machine.MemoryFrame [Spec.stackRegion patchState 2288] patchState.mem right.mem) :
-    ∀ x, ¬ Person.Fast.PairCellReorder.originalCert.left.Z NoCompiler.ISA.RV64.Rel.Lowered.isa
+    ∀ x, ¬ Person.Conv.FastPath.Reorder.PairCell.originalCert.left.Z NoCompiler.ISA.RV64.Rel.Lowered.isa
       (Person.Fast.FirstCellInputs.blockWords entry) x → left.mem x = right.mem x := by
-  have zone : ∀ x, Person.Fast.PairCellReorder.originalCert.left.Z NoCompiler.ISA.RV64.Rel.Lowered.isa
+  have zone : ∀ x, Person.Conv.FastPath.Reorder.PairCell.originalCert.left.Z NoCompiler.ISA.RV64.Rel.Lowered.isa
       (Person.Fast.FirstCellInputs.blockWords entry) x ↔ (Spec.stackRegion entry 2384).mem x := by
     intro x
-    have same : Person.Fast.PairCellReorder.originalCert.left.zone = 0 ∧
-        Person.Fast.PairCellReorder.originalCert.left.zoneHi = 2384 ∧ NoCompiler.ISA.RV64.Rel.Lowered.isa.sp = 2 := by
+    have same : Person.Conv.FastPath.Reorder.PairCell.originalCert.left.zone = 0 ∧
+        Person.Conv.FastPath.Reorder.PairCell.originalCert.left.zoneHi = 2384 ∧ NoCompiler.ISA.RV64.Rel.Lowered.isa.sp = 2 := by
       decide +kernel
     rw [Reorder.Spec.Z, same.1, same.2.1, same.2.2]
     change (zoneR (Person.Fast.FirstCellInputs.blockWords entry 2) 0 2384).mem x ↔ _
@@ -231,10 +231,10 @@ theorem heads_agree_in_candidate_data {entry patchState left right : State}
 allocation. Output separation follows from the actual byte ranges. -/
 theorem kept_out_of_disjoint {ks : List (Tm × Tm)} {s : State} {w : Nat → Word}
     (shape : Person.ConvE2E.keptShape ks = true)
-    (disjoint : ∀ x, Person.ConvSummaryU.InOut Person.Fast.PairCellReorder.originalCert w x →
+    (disjoint : ∀ x, Person.Conv.FastPath.Summary.InOut Person.Conv.FastPath.Reorder.PairCell.originalCert w x →
       ¬ (Spec.stackRegion s 2384).mem x) :
     ∀ k ∈ ks, ∀ x, (x - k.1.W (Gen.entryEnv (M := NoCompiler.ISA.RV64.Rel.Lowered.mach) s)).toNat < 8 →
-      ¬ Person.ConvSummaryU.InOut Person.Fast.PairCellReorder.originalCert w x := by
+      ¬ Person.Conv.FastPath.Summary.InOut Person.Conv.FastPath.Reorder.PairCell.originalCert w x := by
   intro k hk x inSlot out
   have h := List.all_eq_true.mp shape k hk
   split at h
@@ -260,15 +260,15 @@ theorem kept_out_of_disjoint {ks : List (Tm × Tm)} {s : State} {w : Nat → Wor
 /-- The repeated right cut's arithmetic and actual memory separation. -/
 def rightNestFacts : List Tm :=
   (Person.Fast.PairCellRightFrame.cutFacts.take 18).filter (· != orderedOutput) ++
-    (Person.Fast.FirstCellLayout.outputNoWrap :: Person.ConvNest.OutputZoneRows.gapFacts) ++
+    (Person.Conv.FastPath.Prelude.FirstCellLayout.outputNoWrap :: Person.Conv.FastPath.Right.OutputZoneRows.gapFacts) ++
     Person.Fast.OperandGapFacts.facts
 
-def rightNestSpec : Spec := Person.Fast.RightRankZero.withFacts rightNestFacts
+def rightNestSpec : Spec := Person.Conv.FastPath.Prelude.RightRankZero.withFacts rightNestFacts
 
 theorem right_nest_visit :
-    rightNestSpec.visitOk NoCompiler.ISA.RV64.Rel.Lowered.isa Person.Fast.DisjointVisit.dec
-      Person.Fast.PairCellReorder.originalCert.out Person.Fast.PairCellReorder.originalCert.len
-      Person.Fast.PairCellReorder.originalCert.lim = true := by
+    rightNestSpec.visitOk NoCompiler.ISA.RV64.Rel.Lowered.isa Person.Conv.FastPath.Right.DisjointVisit.dec
+      Person.Conv.FastPath.Reorder.PairCell.originalCert.out Person.Conv.FastPath.Reorder.PairCell.originalCert.len
+      Person.Conv.FastPath.Reorder.PairCell.originalCert.lim = true := by
   decide +kernel
 
 /-- The actual candidate prelude supplies a rank-zero right invariant with
@@ -279,20 +279,20 @@ theorem right_nest_head {l r body v : State} {Z : Word → Prop}
     (origin : CandidateBodyOrigin body v) (pc : v.pc = 0x10e4a4#64)
     (entry : Entry Person.ConvHot.Drc Person.ConvHot.ec l)
     (patch : Person.ConvGuard.EndFacts r body)
-    (pre : Person.ConvCandPre.σL.Pre T ι F l)
+    (pre : Person.Conv.FastPath.CandidatePre.σL.Pre T ι F l)
     (guardR : Person.ConvGuard.Guard r)
     (data : NoCompiler.ISA.RV64.Rel.Replacement.Congr.AgZ Z l r)
-    (reads : ∀ x, ((Person.ConvCandPre.σL.spec T).perm (ι, F) l).readable x → ¬ Z x)
-    (layout : ∀ c ∈ Person.ConvCandPre.σL.entryCaps, ∀ x, c.fp ι F x →
+    (reads : ∀ x, ((Person.Conv.FastPath.CandidatePre.σL.spec T).perm (ι, F) l).readable x → ¬ Z x)
+    (layout : ∀ c ∈ Person.Conv.FastPath.CandidatePre.σL.entryCaps, ∀ x, c.fp ι F x →
       ¬ (Spec.stackRegion l 2384).mem x)
     (stackLo : 2384 ≤ (l.reg 2).toNat)
     (stackHi : (l.reg 2).toNat ≤ 0x1000000000000000) :
-    ∃ N, 0 < N ∧ rightNestSpec.Inv Person.Fast.PairCellReorder.mach NoCompiler.ISA.RV64.Rel.Lowered.isa
+    ∃ N, 0 < N ∧ rightNestSpec.Inv Person.Conv.FastPath.Reorder.PairCell.mach NoCompiler.ISA.RV64.Rel.Lowered.isa
       (Person.Fast.FirstCellInputs.blockWords l) N 0 v := by
   have sp : l.reg 2 = r.reg 2 := by simpa [RV64.Lower.view] using data.reg (some 2) rfl
-  have preR := Person.ConvCandPre.pre_agz T pre
-    (fun c hc x hx => reads x (Person.ConvCandPre.fp_readable _ T hc hx)) data
-  have layoutR : ∀ c ∈ Person.ConvCandPre.σL.entryCaps, ∀ x, c.fp ι F x →
+  have preR := Person.Conv.FastPath.CandidatePre.pre_agz T pre
+    (fun c hc x hx => reads x (Person.Conv.FastPath.CandidatePre.fp_readable _ T hc hx)) data
+  have layoutR : ∀ c ∈ Person.Conv.FastPath.CandidatePre.σL.entryCaps, ∀ x, c.fp ι F x →
       ¬ (Spec.stackRegion r 2384).mem x := by
     simpa only [Spec.stackRegion, ← sp] using layout
   obtain ⟨p, t, ready, rank, pins, pixels, chunks⟩ := candidate_entry_values origin pc patch preR guardR
@@ -306,10 +306,10 @@ theorem right_nest_head {l r body v : State} {Z : Word → Prop}
       Person.ConvGuard.H r * Person.ConvGuard.W r * Person.ConvGuard.OD r := by
     rw [Person.ConvNest.lT_eq]
     exact Person.Fast.FirstCellInputs.count guardR
-  obtain ⟨positive, noWrap, disjoint⟩ := Person.Fast.OutputCapability.output_range_at_cut
+  obtain ⟨positive, noWrap, disjoint⟩ := Person.Conv.FastPath.Prelude.OutputCapability.output_range_at_cut
     preR layoutR (show ρ.w 29 = Person.ConvGuard.outP r from rfl)
     (show ρ.w 2 = r.reg 2 - 2384#64 from rfl) lens
-  have geometry := Person.Fast.FirstCellLayout.layout_of_disjoint noWrap positive disjoint
+  have geometry := Person.Conv.FastPath.Prelude.FirstCellLayout.layout_of_disjoint noWrap positive disjoint
   have facts : ∀ f ∈ rightNestFacts, f.B ρ = true := by
     intro f hf
     rcases List.mem_append.mp hf with h | h
@@ -317,13 +317,13 @@ theorem right_nest_head {l r body v : State} {Z : Word → Prop}
       · exact arithmetic f m
       · exact geometry f m
     · exact arrays f h
-  have arith : ∀ f ∈ Person.Fast.RightRankZero.firstCellFacts, f.B ρ = true := by
-    have sub : Person.Fast.RightRankZero.firstCellFacts.all (rightNestFacts.contains ·) = true := by
+  have arith : ∀ f ∈ Person.Conv.FastPath.Prelude.RightRankZero.firstCellFacts, f.B ρ = true := by
+    have sub : Person.Conv.FastPath.Prelude.RightRankZero.firstCellFacts.all (rightNestFacts.contains ·) = true := by
       decide +kernel
     intro f hf
     exact facts f (List.contains_iff_mem.mp (List.all_eq_true.mp sub f hf))
   have same := Person.Fast.FirstCellInputs.agree pre data reads
-  exact Person.Fast.RightRankZero.inv_of_first_map_cell_with_facts ready rank rfl
+  exact Person.Conv.FastPath.Prelude.RightRankZero.inv_of_first_map_cell_with_facts ready rank rfl
     (Person.Fast.FirstCellEnv.regs_of_entry rank pins)
     (Person.Fast.FirstCellEnv.slots_of_entry ready rank pins) facts arith
     (by rw [← same]; exact entry.retAligned) rfl
@@ -337,7 +337,7 @@ private def leftHeadEnv (s v : State) : Env where
     else if i = 36 ∨ i = 37 ∨ i = 38 then Person.Fast.LeftSharedSlots.pointerWord s i else 0
   h _ _ := 0
   m _ := v.mem
-  u := Person.Fast.PairCellReorder.mach.uf
+  u := Person.Conv.FastPath.Reorder.PairCell.mach.uf
 
 open Person.Fast.LeftGuardReplay in
 private theorem left_head_regs {s v : State}
@@ -427,7 +427,7 @@ theorem left_nest_count {s u : State}
     (guard : Person.ConvGuard.Guard s)
     (shape : Person.Fast.LeftGuardReplay.SavedShape s u) :
     let w := Person.Fast.FirstCellInputs.blockWords s
-    let N := (Person.Fast.PairCellReorder.originalCert.left.N.eval (Rel.regN u) u.mem w).toNat
+    let N := (Person.Conv.FastPath.Reorder.PairCell.originalCert.left.N.eval (Rel.regN u) u.mem w).toNat
     0 < N ∧ N = Person.ConvGuard.H s * Person.ConvGuard.W s * Person.ConvGuard.OD s := by
   obtain ⟨_, h, width, _, channels, _⟩ := shape
   obtain ⟨h0, _, w0, _, _, _, _, od0, _, _⟩ := (Person.ConvGuard.spec_of_guard s guard).bounds
@@ -450,25 +450,25 @@ registers and slots of the guarded ELF replay. -/
 theorem left_nest_head_of_facts {s v : State}
     (entry : Entry Person.ConvHot.Drc Person.ConvHot.ec s) (guard : Person.ConvGuard.Guard s)
     (pc : v.pc = 0x8d69c)
-    (zero : ∀ w : Nat → Word, Person.ConvCert.replayCert.R.left.rank.eval (Rel.regN v) v.mem w = 0)
+    (zero : ∀ w : Nat → Word, Person.Generated.Replay.Certificate.replayCert.R.left.rank.eval (Rel.regN v) v.mem w = 0)
     (pointers : Person.Fast.LeftSharedSlots.Holds s v)
     (parameters : SavedParameters s v) (inputs : InputShapeRegisters s v)
     (shape : SavedShape s v) (remaining : RemainingPins s v)
     (facts : ∀ f ∈ Person.Fast.DisjointLeftVisit.spec.C.facts, f.B (leftHeadEnv s v) = true) :
-    ∃ N, 0 < N ∧ Person.Fast.DisjointLeftVisit.spec.Inv Person.Fast.PairCellReorder.mach
+    ∃ N, 0 < N ∧ Person.Fast.DisjointLeftVisit.spec.Inv Person.Conv.FastPath.Reorder.PairCell.mach
       NoCompiler.ISA.RV64.Rel.Lowered.isa (Person.Fast.FirstCellInputs.blockWords s) N 0 v := by
   let S := Person.Fast.DisjointLeftVisit.spec
   let ρ := leftHeadEnv s v
   have regs := left_head_regs pointers inputs remaining
   have slots := left_head_slots pointers parameters shape remaining
-  have memory := Person.Fast.RightRankZero.cutMem_of_reads
+  have memory := Person.Conv.FastPath.Prelude.RightRankZero.cutMem_of_reads
     (r := ρ) (mv := S.C.mem) (m := v.mem) rfl slots
-  have cut : Gen.CutHolds (M := Person.Fast.PairCellReorder.mach) NoCompiler.ISA.RV64.Rel.Lowered.isa.ra S.C ρ
+  have cut : Gen.CutHolds (M := Person.Conv.FastPath.Reorder.PairCell.mach) NoCompiler.ISA.RV64.Rel.Lowered.isa.ra S.C ρ
       (ρ.w NoCompiler.ISA.RV64.Rel.Lowered.isa.ra) v v :=
     ⟨pc, pc, remaining.1, remaining.1, trivial, trivial,
       regs, regs, memory.symm, memory.symm, facts⟩
   have rank : (S.rank.eval (Rel.regN v) v.mem ρ.w).toNat = 0 := by
-    change (Person.ConvCert.replayCert.R.left.rank.eval (Rel.regN v) v.mem ρ.w).toNat = 0
+    change (Person.Generated.Replay.Certificate.replayCert.R.left.rank.eval (Rel.regN v) v.mem ρ.w).toNat = 0
     rw [zero]
     rfl
   have count := (left_nest_count guard shape).1
@@ -485,7 +485,7 @@ theorem left_nest_head_of_facts {s v : State}
 
 set_option maxHeartbeats 750000 in
 private theorem left_value_facts {s v : State} {T : Typed.TokEnv} {ι : Typed.Val} {F : Typed.TokFp}
-    (pre : Person.ConvCandPre.σL.Pre T ι F s) (guard : Person.ConvGuard.Guard s)
+    (pre : Person.Conv.FastPath.CandidatePre.σL.Pre T ι F s) (guard : Person.ConvGuard.Guard s)
     (frame : ∀ x, ¬ (Spec.stackRegion s 352).mem x → v.mem x = s.mem x)
     (stackLo : 2384 ≤ (s.reg 2).toNat) (stackHi : (s.reg 2).toNat ≤ 0x1000000000000000) :
     ∀ f ∈ Person.Fast.DisjointLeftVisit.valueFacts, f.B (leftHeadEnv s v) = true := by
@@ -677,27 +677,27 @@ This uses the typed frame for the loaded shapes and the existing
 convolution contract for each source and the output. -/
 theorem left_nest_head {s v : State} {T : Typed.TokEnv} {ι : Typed.Val} {F : Typed.TokFp}
     (entry : Entry Person.ConvHot.Drc Person.ConvHot.ec s)
-    (pre : Person.ConvCandPre.σL.Pre T ι F s) (guard : Person.ConvGuard.Guard s)
+    (pre : Person.Conv.FastPath.CandidatePre.σL.Pre T ι F s) (guard : Person.ConvGuard.Guard s)
     (pc : v.pc = 0x8d69c)
-    (zero : ∀ w : Nat → Word, Person.ConvCert.replayCert.R.left.rank.eval (Rel.regN v) v.mem w = 0)
+    (zero : ∀ w : Nat → Word, Person.Generated.Replay.Certificate.replayCert.R.left.rank.eval (Rel.regN v) v.mem w = 0)
     (frame : ∀ x, ¬ (Spec.stackRegion s 352).mem x → v.mem x = s.mem x)
     (pointers : Person.Fast.LeftSharedSlots.Holds s v)
     (parameters : SavedParameters s v) (inputs : InputShapeRegisters s v)
     (shape : SavedShape s v) (remaining : RemainingPins s v)
-    (layout : ∀ c ∈ Person.ConvCandPre.σL.entryCaps, ∀ x, c.fp ι F x →
+    (layout : ∀ c ∈ Person.Conv.FastPath.CandidatePre.σL.entryCaps, ∀ x, c.fp ι F x →
       ¬ (Spec.stackRegion s 2384).mem x)
     (stackLo : 2384 ≤ (s.reg 2).toNat) (stackHi : (s.reg 2).toNat ≤ 0x1000000000000000) :
-    ∃ N, 0 < N ∧ Person.Fast.DisjointLeftVisit.spec.Inv Person.Fast.PairCellReorder.mach
+    ∃ N, 0 < N ∧ Person.Fast.DisjointLeftVisit.spec.Inv Person.Conv.FastPath.Reorder.PairCell.mach
       NoCompiler.ISA.RV64.Rel.Lowered.isa (Person.Fast.FirstCellInputs.blockWords s) N 0 v := by
   let ρ := leftHeadEnv s v
   have length : (Person.ConvNest.lT.W ρ).toNat =
       Person.ConvGuard.H s * Person.ConvGuard.W s * Person.ConvGuard.OD s := by
     rw [Person.ConvNest.lT_eq]
     exact Person.Fast.FirstCellInputs.count guard
-  obtain ⟨positive, noWrap, disjoint⟩ := Person.Fast.OutputCapability.output_range_at_cut
+  obtain ⟨positive, noWrap, disjoint⟩ := Person.Conv.FastPath.Prelude.OutputCapability.output_range_at_cut
     pre layout (show ρ.w 29 = Person.ConvGuard.outP s from rfl)
     (show ρ.w 2 = s.reg 2 - 2384#64 from rfl) length
-  have geometry := Person.Fast.FirstCellLayout.layout_of_disjoint noWrap positive disjoint
+  have geometry := Person.Conv.FastPath.Prelude.FirstCellLayout.layout_of_disjoint noWrap positive disjoint
   have source := Person.Fast.OperandGapFacts.stable
     (a := Person.Fast.FirstCellEnv.headEnv (Person.Fast.FirstCellInputs.blockWords s) v)
     (b := ρ) (fun i small => by
@@ -761,41 +761,41 @@ theorem paired_rank_zero_heads {OS : Type} {model : Model OS}
     {l body : NoCompiler.Deployment.Linux.Config OS} {r finishL finishR : State}
     {Z : Word → Prop} {ι : Typed.Val} {F : Typed.TokFp} {n : Nat}
     (entryL : Entry Person.ConvHot.Drc Person.ConvHot.ec l.cpu.integer)
-    (entryB : Entry Person.ConvCandBody.DmB 0x10e2e0 body.cpu.integer)
+    (entryB : Entry Person.Conv.FastPath.CandidateBody.DmB 0x10e2e0 body.cpu.integer)
     (patch : Person.ConvGuard.EndFacts r body.cpu.integer)
-    (preL : Person.ConvCandPre.σL.Pre T ι F l.cpu.integer)
-    (preB : Person.ConvCandPre.σB.Pre T ι F body.cpu.integer)
+    (preL : Person.Conv.FastPath.CandidatePre.σL.Pre T ι F l.cpu.integer)
+    (preB : Person.Conv.FastPath.CandidatePre.σB.Pre T ι F body.cpu.integer)
     (guardR : Person.ConvGuard.Guard r)
     (data : NoCompiler.ISA.RV64.Rel.Replacement.Congr.AgZ Z l.cpu.integer r)
-    (reads : ∀ x, ((Person.ConvCandPre.σL.spec T).perm (ι, F) l.cpu.integer).readable x → ¬ Z x)
-    (layout : ∀ c ∈ Person.ConvCandPre.σL.entryCaps, ∀ x, c.fp ι F x →
+    (reads : ∀ x, ((Person.Conv.FastPath.CandidatePre.σL.spec T).perm (ι, F) l.cpu.integer).readable x → ¬ Z x)
+    (layout : ∀ c ∈ Person.Conv.FastPath.CandidatePre.σL.entryCaps, ∀ x, c.fp ι F x →
       ¬ (Spec.stackRegion l.cpu.integer 2384).mem x)
     (stackLo : 2384 ≤ (l.cpu.integer.reg 2).toNat)
     (stackHi : (l.cpu.integer.reg 2).toNat ≤ 0x1000000000000000)
     (bodyHi : body.cpu.integer.reg 2 ≤ 0x1000000000000000)
-    (runL : Core.Run (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf Person.ConvFinal.cLc) (inDom Person.ConvHot.Drc)
+    (runL : Core.Run (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf Person.Conv.FinalImage.cLc) (inDom Person.ConvHot.Drc)
       l.cpu.integer finishL)
-    (runR : Core.Run.N (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf Person.ConvFinal.cRcF) (inDom Person.ConvHot.Drc)
+    (runR : Core.Run.N (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf Person.Conv.FinalImage.cRcF) (inDom Person.ConvHot.Drc)
       n body.cpu.integer finishR)
-    (mapL : ((Person.ConvOrigExit.σL.spec T).perm (ι, F) l.cpu.integer).le (model.permissions l.os))
+    (mapL : ((Person.Conv.Original.Exit.σL.spec T).perm (ι, F) l.cpu.integer).le (model.permissions l.os))
     (execL : ∀ u, inDom Person.ConvHot.Drc u →
-      (∃ i, Person.ConvFinal.cLc.instr u.pc = some i) → model.executable l.os u.pc .ordinary)
-    (accessR : NoCompiler.Deployment.Linux.ReplayAccess Person.ConvFinal.cRcF Person.ConvHot.Drc
+      (∃ i, Person.Conv.FinalImage.cLc.instr u.pc = some i) → model.executable l.os u.pc .ordinary)
+    (accessR : NoCompiler.Deployment.Linux.ReplayAccess Person.Conv.FinalImage.cRcF Person.ConvHot.Drc
       model.permissions model.executable body) :
     let w := Person.Fast.FirstCellInputs.blockWords l.cpu.integer
     ∃ (headL headR : NoCompiler.Deployment.Linux.Config OS) (virtualL virtualFinish : State) (NL NR : Nat),
       0 < NL ∧ 0 < NR ∧
-      Person.Fast.DisjointLeftVisit.spec.Inv Person.Fast.PairCellReorder.mach NoCompiler.ISA.RV64.Rel.Lowered.isa w NL 0 virtualL ∧
-      rightNestSpec.Inv Person.Fast.PairCellReorder.mach NoCompiler.ISA.RV64.Rel.Lowered.isa w NR 0 headR.cpu.integer ∧
-      (∀ x, ¬ Person.Fast.PairCellReorder.originalCert.left.Z NoCompiler.ISA.RV64.Rel.Lowered.isa w x →
+      Person.Fast.DisjointLeftVisit.spec.Inv Person.Conv.FastPath.Reorder.PairCell.mach NoCompiler.ISA.RV64.Rel.Lowered.isa w NL 0 virtualL ∧
+      rightNestSpec.Inv Person.Conv.FastPath.Reorder.PairCell.mach NoCompiler.ISA.RV64.Rel.Lowered.isa w NR 0 headR.cpu.integer ∧
+      (∀ x, ¬ Person.Conv.FastPath.Reorder.PairCell.originalCert.left.Z NoCompiler.ISA.RV64.Rel.Lowered.isa w x →
         virtualL.mem x = headR.cpu.integer.mem x) ∧
-      Core.Run (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf Person.ConvFinal.cLc) (inDom Person.ConvHot.Drc)
+      Core.Run (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf Person.Conv.FinalImage.cLc) (inDom Person.ConvHot.Drc)
         virtualL virtualFinish ∧
-      Core.Run (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf Person.ConvFinal.cRcF) (inDom Person.ConvHot.Drc)
+      Core.Run (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf Person.Conv.FinalImage.cRcF) (inDom Person.ConvHot.Drc)
         headR.cpu.integer finishR ∧
       NoCompiler.ISA.RV64.Rel.Replacement.Congr.AgZ Z headL.cpu.integer virtualL ∧
       NoCompiler.ISA.RV64.Rel.Replacement.Congr.AgZ Z finishL virtualFinish ∧
-      Core.Steps (Execution.step (machine model Person.Orig.imgL chooseL)) Execution.running
+      Core.Steps (Execution.step (machine model Person.Program.Original.imgL chooseL)) Execution.running
         (.current l) (.current headL) ∧
       Core.Steps (Execution.step (machine model Person.ConvHot.imgR chooseR)) Execution.running
         (.current body) (.current headR) := by
@@ -814,9 +814,9 @@ theorem paired_rank_zero_heads {OS : Type} {model : Model OS}
       exact entryL.retAligned
     · rw [← sp]
       exact entryL.sp
-  have preR := Person.ConvCandPre.pre_agz T preL
-    (fun c hc x hx => reads x (Person.ConvCandPre.fp_readable _ T hc hx)) data
-  have layoutR : ∀ c ∈ Person.ConvCandPre.σL.entryCaps, ∀ x, c.fp ι F x →
+  have preR := Person.Conv.FastPath.CandidatePre.pre_agz T preL
+    (fun c hc x hx => reads x (Person.Conv.FastPath.CandidatePre.fp_readable _ T hc hx)) data
+  have layoutR : ∀ c ∈ Person.Conv.FastPath.CandidatePre.σL.entryCaps, ∀ x, c.fp ι F x →
       ¬ (Spec.stackRegion r 2384).mem x := by
     simpa only [Spec.stackRegion, ← sp] using layout
   have bodySP : body.cpu.integer.reg 2 = r.reg 2 - 96 := by

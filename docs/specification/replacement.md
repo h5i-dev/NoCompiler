@@ -111,7 +111,7 @@ A new segment takes the file's `PT_NOTE` program header (a note is never needed 
 
 A candidate placed in unused text keeps the program headers and the initial break: the two files differ only in bytes `Z` (the entry jump and the placed code), so the loader starts them in states equal but for memory in `Z` (`agm_initial`) and one environment answers both, `brk` included. Away from the replaced function the two processes then run in lockstep (`Rel/Replacement/Mixed/Lockstep.lean`): `lockstep_steps` along any original run whose pcs stay outside the changed region `C` and whose reads and system-call footprints miss `Z`; `lockstep_refine` for a whole run that never enters `C` (from H-cfi with an entry outside `C`, `avoid_of_cfi`, so from the image scan `cfiHyp_of_scanR`/`scanR_of_avoid`). Example: person's conv candidate in `__libc_freeres_fn` (`verify ... --place 0xdc344`): the original's program headers and break `0x10d000`, 57.04M instead of 107.50M instructions per inference. Only the region segment at the conv entry needs its own theorem.
 
-A candidate built as a relocatable object (`conv/scripts/build-obj.sh`: no C extension, no relaxation) has only `R_RISCV_CALL` pairs as link-time fields; the linked words depend only on the displacements of the referenced symbols (`Rel/ObjLink.lean`, `link_words_congr`; the linked pair jumps to its target, `callPair_exec`). `Person.ObjLinkConv.convObj_link`: conv_cand.o linked with `nc_fallback` at `+0x61c` and requant at `-0x8040c` from its base is the code the conv proofs read (`Person.ConvGuard.codeI`).
+A candidate built as a relocatable object (`conv/scripts/build-obj.sh`: no C extension, no relaxation) has only `R_RISCV_CALL` pairs as link-time fields; the linked words depend only on the displacements of the referenced symbols (`Rel/ObjLink.lean`, `link_words_congr`; the linked pair jumps to its target, `callPair_exec`). `Person.Conv.Object.convObj_link`: conv_cand.o linked with `nc_fallback` at `+0x61c` and requant at `-0x8040c` from its base is the code the conv proofs read (`Person.ConvGuard.codeI`).
 
 ## Supported cases
 
@@ -148,4 +148,4 @@ Limits:
 
 ## Evidence for residual hypotheses
 
-Residual hypotheses are not proved, but they can be tested: for the Person Detection benchmark (`Person.L4FastFull.person_l4_fast_full`), a run of the original under qemu-riscv64 checked every original-program obligation on that run. That shows the hypotheses are not vacuous; it is not a proof of them.
+Residual hypotheses are not proved, but they can be tested: for the Person Detection benchmark (`Person.Requant.Full.person_l4_fast_full`), a run of the original under qemu-riscv64 checked every original-program obligation on that run. That shows the hypotheses are not vacuous; it is not a proof of them.

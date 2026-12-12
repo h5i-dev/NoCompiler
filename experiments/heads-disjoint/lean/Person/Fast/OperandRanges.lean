@@ -4,7 +4,7 @@ import Person.Conv.FastPath.Prelude.OutputCapability
 convolution signature. -/
 namespace Person.Fast.OperandRanges
 open NoCompiler NoCompiler.Rel NoCompiler.Typed
-open Person.ConvCandPre (σL)
+open Person.Conv.FastPath.CandidatePre (σL)
 open Person.ConvGuard (H W D OD biasP outP)
 
 def width (s : State) : Nat → Nat
@@ -40,27 +40,27 @@ theorem footprint {s : State} {T : TokEnv} {ι : Val} {F : TokFp}
     ∃ hi : i < σL.entryCaps.length,
       ∀ x, (⟨address s i, width s i⟩ : Region).mem x ↔ (σL.entryCaps[i]'hi).fp ι F x := by
   obtain ⟨regs, constraints, valid, _⟩ := pre
-  simp [σL, Person.ConvFinal.σL, Export.conv_orig_rq_typed.sig_conv_orig, Constr.holds,
+  simp [σL, Person.Conv.FinalImage.σL, Export.conv_orig_rq_typed.sig_conv_orig, Constr.holds,
     Constr.eval, IExpr.eval] at constraints
   obtain ⟨-, -, -, -, -, -, -, _, _, _, _, hw, ni, nf, _, _⟩ := constraints
   have input := valid _ (List.getElem_mem (show 3 < σL.entryCaps.length by decide))
   have filter := valid _ (List.getElem_mem (show 5 < σL.entryCaps.length by decide))
-  rw [Person.ConvCandPre.c3_eq] at input
-  rw [Person.ConvCandPre.c5_eq] at filter
+  rw [Person.Conv.FastPath.CandidatePre.c3_eq] at input
+  rw [Person.Conv.FastPath.CandidatePre.c5_eq] at filter
   simp [Cap.valid, Constr.holds, Constr.eval, Cap.Field.holds, IExpr.eval] at input filter
-  have r13 := regs (13, ⟨0, [(1, 3)]⟩) (by rw [Person.ConvCandPre.inRegs_eq]; decide)
-  have r15 := regs (15, ⟨0, [(1, 5)]⟩) (by rw [Person.ConvCandPre.inRegs_eq]; decide)
+  have r13 := regs (13, ⟨0, [(1, 3)]⟩) (by rw [Person.Conv.FastPath.CandidatePre.inRegs_eq]; decide)
+  have r15 := regs (15, ⟨0, [(1, 5)]⟩) (by rw [Person.Conv.FastPath.CandidatePre.inRegs_eq]; decide)
   simp [HasInt, IExpr.eval] at r13 r15
   obtain ⟨a0, a24, -, ⟨_, hlo11, hhi11, hf11⟩, ⟨_, hlo12, hhi12, hf12⟩, -, hlo13, hhi13, hf13⟩ := input
   obtain ⟨b0, b24, ⟨_, hlo14, hhi14, hf14⟩, -⟩ := filter
   have h : (H s : Int) = ι 11 :=
-    Person.ConvCandPre.field32 (r := 13) (by decide) r13 a0 a24 (by decide) hf11 (by omega) hhi11
+    Person.Conv.FastPath.CandidatePre.field32 (r := 13) (by decide) r13 a0 a24 (by decide) hf11 (by omega) hhi11
   have w : (W s : Int) = ι 12 :=
-    Person.ConvCandPre.field32 (r := 13) (by decide) r13 a0 a24 (by decide) hf12 (by omega) hhi12
+    Person.Conv.FastPath.CandidatePre.field32 (r := 13) (by decide) r13 a0 a24 (by decide) hf12 (by omega) hhi12
   have d : (D s : Int) = ι 13 :=
-    Person.ConvCandPre.field32 (r := 13) (by decide) r13 a0 a24 (by decide) hf13 (by omega) hhi13
+    Person.Conv.FastPath.CandidatePre.field32 (r := 13) (by decide) r13 a0 a24 (by decide) hf13 (by omega) hhi13
   have od : (OD s : Int) = ι 14 :=
-    Person.ConvCandPre.field32 (r := 15) (by decide) r15 b0 b24 (by decide) hf14 (by omega) hhi14
+    Person.Conv.FastPath.CandidatePre.field32 (r := 15) (by decide) r15 b0 b24 (by decide) hf14 (by omega) hhi14
   have len1 : ((4 * OD s : Nat) : Int) = 4 * ι 14 := by push_cast; rw [od]
   have len4 : ((H s * W s * D s : Nat) : Int) = ι 16 := by
     push_cast
@@ -68,11 +68,11 @@ theorem footprint {s : State} {T : TokEnv} {ι : Val} {F : TokFp}
   have len6 : ((OD s * D s : Nat) : Int) = ι 17 := by
     push_cast
     rw [od, d, ← nf]
-  have args := valid _ Person.ConvCandPre.cSA_mem
-  rw [Person.ConvCandPre.cSA_eq] at args
+  have args := valid _ Person.Conv.FastPath.CandidatePre.cSA_mem
+  rw [Person.Conv.FastPath.CandidatePre.cSA_eq] at args
   simp [Cap.valid, Constr.holds, Constr.eval, Cap.Field.holds, IExpr.eval] at args
   obtain ⟨_, _, ⟨_, bias⟩, _, _⟩ := args
-  have r2 := pointer (regs (2, ⟨0, [(1, 7)]⟩) (by rw [Person.ConvCandPre.inRegs_eq]; decide))
+  have r2 := pointer (regs (2, ⟨0, [(1, 7)]⟩) (by rw [Person.Conv.FastPath.CandidatePre.inRegs_eq]; decide))
   have biasP_eq : biasP s = BitVec.ofInt 64 (ι 8) := by
     change loadVal .ld s.mem (s.reg 2) = BitVec.ofInt 64 (ι 8)
     change s.reg 2 = BitVec.ofInt 64 (ι 7) at r2
@@ -87,13 +87,13 @@ theorem footprint {s : State} {T : TokEnv} {ι : Val} {F : TokFp}
     simp only [Cap.fp, Cap.regions, BytesCap.region, Constr.eval, ite_true, List.mem_singleton,
       exists_eq_left, IExpr.eval, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil,
       Int.one_mul, Int.add_zero, Int.zero_add]
-  · rw [pointer (regs (11, ⟨0, [(1, 1)]⟩) (by rw [Person.ConvCandPre.inRegs_eq]; decide))]
+  · rw [pointer (regs (11, ⟨0, [(1, 1)]⟩) (by rw [Person.Conv.FastPath.CandidatePre.inRegs_eq]; decide))]
     rw [← len1]; rfl
-  · rw [pointer (regs (12, ⟨0, [(1, 2)]⟩) (by rw [Person.ConvCandPre.inRegs_eq]; decide))]
+  · rw [pointer (regs (12, ⟨0, [(1, 2)]⟩) (by rw [Person.Conv.FastPath.CandidatePre.inRegs_eq]; decide))]
     rw [← len1]; rfl
-  · rw [pointer (regs (14, ⟨0, [(1, 4)]⟩) (by rw [Person.ConvCandPre.inRegs_eq]; decide))]
+  · rw [pointer (regs (14, ⟨0, [(1, 4)]⟩) (by rw [Person.Conv.FastPath.CandidatePre.inRegs_eq]; decide))]
     rw [← len4]; rfl
-  · rw [pointer (regs (16, ⟨0, [(1, 6)]⟩) (by rw [Person.ConvCandPre.inRegs_eq]; decide))]
+  · rw [pointer (regs (16, ⟨0, [(1, 6)]⟩) (by rw [Person.Conv.FastPath.CandidatePre.inRegs_eq]; decide))]
     rw [← len6]; rfl
   · rw [biasP_eq, ← len1]; rfl
 

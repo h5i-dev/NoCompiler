@@ -31,7 +31,7 @@ original's obligations as in the other templates.
 -/
 set_option maxRecDepth 100000
 
-namespace Person.ConvHotGen.Elf
+namespace Person.Generated.HotPatch.Elf
 open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context
 open NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf NoCompiler.Deployment.RV64.MultiRegion
 open NoCompiler.Rel.Replacement.Safe (FaultFreeS TermS)
@@ -287,7 +287,7 @@ theorem zone_below (x : Word) (h : Z x) : x.toNat < 0x10f000 := by
   simp only [Z, inRegion, decide_eq_true_eq] at h
   omega
 
-open Person.ConvHotGen.HotScans (K S Xd Xr Xj)
+open Person.Generated.HotPatch.Scans (K S Xd Xr Xj)
 
 /-- **The hot patch, whole program**: for coupled Linux handoffs of the original file and the
     patched file, under H-phdr (`hphdr`), the images are loaded and every run of the original is
@@ -353,4 +353,4 @@ theorem hot_patch (E : SysEnv) {inL inR : Linux.Input} {chL chR : LinuxRV64.Choi
 
 #print axioms hot_patch
 
-end Person.ConvHotGen.Elf
+end Person.Generated.HotPatch.Elf

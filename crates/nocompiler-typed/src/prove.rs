@@ -8,7 +8,7 @@ use nocompiler_proof::axioms::{
 };
 use std::path::Path;
 
-/// The certificate path (docs/implementation/checker.md "Certificates"): the exported module's record and
+/// The certificate path (docs/implementation/typed.md "Certificates"): the exported module's record and
 /// `def code` (cut before its search-mode theorems) go through compiled Lean evaluation.
 /// This records the search's certificates and writes the
 /// program's theorem D with one kernel theorem per point (`prog_meets`, in the root namespace).

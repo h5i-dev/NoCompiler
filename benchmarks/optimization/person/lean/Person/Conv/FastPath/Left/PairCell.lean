@@ -9,8 +9,9 @@ can use the output/stack frame without changing symbolic exploration. -/
 namespace Person.Fast.PairCellLeft
 
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Reorder
-open Person.Fast.L (certSpec replayCode replayValues)
-open Person.Fast.PairCellFrame (rows rows_sound shapeRows shapeRows_sound rankRows rankRows_sound)
+open Person.Conv.FastPath.Left.Check (certSpec)
+open Person.Generated.Replay.Left (replayCode replayValues)
+open Person.Conv.FastPath.PairCell.Frame (rows rows_sound shapeRows shapeRows_sound rankRows rankRows_sound)
 
 set_option maxRecDepth 200000
 set_option maxHeartbeats 0
@@ -23,7 +24,7 @@ theorem valueDec_sound : DecSound valueDec :=
 
 private abbrev cutDec := decTabSub (shapeRows ++ rankRows ++ rows) segmentDec
 
-abbrev checkedSegmentDec := Person.NestDec.decS cutDec cutDec
+abbrev checkedSegmentDec := Person.Conv.FastPath.LoadDecision.decS cutDec cutDec
 
 theorem checkedSegmentDec_sound : DecSound checkedSegmentDec := by
   have tables : TabOk (shapeRows ++ rankRows ++ rows) := by
@@ -34,7 +35,7 @@ theorem checkedSegmentDec_sound : DecSound checkedSegmentDec := by
       · exact rankRows_sound e h
     · exact rows_sound e h
   have h := decTabSub_sound tables (decN_sound certSpec.decX_sound)
-  exact Person.NestDec.decS_sound h h
+  exact Person.Conv.FastPath.LoadDecision.decS_sound h h
 
 /-- The transition and value checks inspect the same checked endpoints.
 Compute the symbolic paths once. -/

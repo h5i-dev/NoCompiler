@@ -8,19 +8,19 @@ open NoCompiler.ISA.RV64.Rel
 
 From conv's entry `ec` of the final image: the jump to the patch (`0x10e000`), the patch and the
 guard run loop-free to the body's call (`ConvGuard.patch_end`), the body returns by its own typing
-and the patch's epilogue returns to conv's caller (`ConvCandBody.body_reach`). -/
+and the patch's epilogue returns to conv's caller (`Person.Conv.FastPath.CandidateBody.body_reach`). -/
 
-namespace Person.ConvCandExit
+namespace Person.Conv.FastPath.CandidateExit
 open NoCompiler NoCompiler.Machine NoCompiler.Typed NoCompiler.Rel NoCompiler.Rel.Replacement NoCompiler.Logic
 open NoCompiler.Deployment.RV64
 open NoCompiler.ISA.RV64.Rel.Replacement.Context (stepOf)
 open Person.ConvHot (Drc ec)
-open Person.ConvFinal (cRcF)
-open Person.ConvCandPre (σL σB shift)
+open Person.Conv.FinalImage (cRcF)
+open Person.Conv.FastPath.CandidatePre (σL σB shift)
 open Person.ConvGuard (codeI DI eI runTrI EndFacts Hyp Guard)
 
-theorem ec_jump : Person.ConvRun.HasI cRcF ec [.jal 0 0x80c18#21] :=
-  Person.ConvCandBody.hasI_of_check (by native_decide)
+theorem ec_jump : Person.Conv.Run.HasI cRcF ec [.jal 0 0x80c18#21] :=
+  Person.Conv.FastPath.CandidateBody.hasI_of_check (by native_decide)
 theorem ec_sub : Dom.sub ([(ec, 4 * 1)] : Dom) Drc := Dom.sub_of_subB (by native_decide)
 
 /-- `codeI` is `cRcF` on `DI ⊆ Drc`, with no `ecall`. -/
@@ -28,9 +28,9 @@ theorem agI : ∀ t, inDom DI t → Drc.mem t.pc ∧ cRcF.instr t.pc = codeI.ins
     codeI.instr t.pc ≠ some .ecall := by
   intro t ht
   have hsub : DI.sub Drc := Dom.sub_of_subB (by native_decide)
-  have he := Person.ConvCodes.instrEqDom_sound (c := cRcF) (c' := codeI) (D := DI) (by native_decide) t ht
+  have he := Person.Conv.Code.instrEqDom_sound (c := cRcF) (c' := codeI) (D := DI) (by native_decide) t ht
   refine ⟨hsub _ ht.1, he, fun h => ?_⟩
-  exact noEcall_bindB Person.ConvFinal.bindR Drc t ⟨hsub _ ht.1, ht.2⟩ (he.trans h)
+  exact noEcall_bindB Person.Conv.FinalImage.bindR Drc t ⟨hsub _ ht.1, ht.2⟩ (he.trans h)
 
 /-- The patch's entry facts at the patch's entry, from the guard's facts. -/
 theorem runPre {s : State} (hh : Hyp s) (hg : Guard s) (hsp : aligned (s.reg Reg.sp) 16)
@@ -57,15 +57,15 @@ theorem keep_saved (T : TokEnv) {ι : Val} {F : TokFp} {s u : State}
   have hu2 : u.reg 2 = s.reg Reg.sp + (0#64 - 96#64) := husp
   simp only [Spec.perm, Sig.spec, List.mem_append, List.mem_singleton] at hr
   rcases hr with hr | rfl
-  · simp only [Sig.writeRegions, List.mem_flatMap, List.mem_filter, Person.ConvCandPre.caps_eq] at hr
+  · simp only [Sig.writeRegions, List.mem_flatMap, List.mem_filter, Person.Conv.FastPath.CandidatePre.caps_eq] at hr
     obtain ⟨c, ⟨hc, hex⟩, hrc⟩ := hr
-    have hne : c ≠ Person.ConvCandPre.cSA := by
-      rintro rfl; rw [Person.ConvCandPre.cSA_excl] at hex; cases hex
+    have hne : c ≠ Person.Conv.FastPath.CandidatePre.cSA := by
+      rintro rfl; rw [Person.Conv.FastPath.CandidatePre.cSA_excl] at hex; cases hex
     have hfp : c.fp (shift ι) F (u.reg 2 + 24#64 + BitVec.ofNat 64 i) := ⟨r, hrc, hm⟩
-    refine hlay c hc _ ((Person.ConvCandPre.other_congr T hc hne).1 _ |>.mpr hfp) ?_
+    refine hlay c hc _ ((Person.Conv.FastPath.CandidatePre.other_congr T hc hne).1 _ |>.mpr hfp) ?_
     simp only [Spec.stackRegion, Machine.Region.mem, hu2]
     bv_omega
-  · simp only [Spec.stackRegion, Machine.Region.mem, Person.ConvCandPre.stackB] at hm
+  · simp only [Spec.stackRegion, Machine.Region.mem, Person.Conv.FastPath.CandidatePre.stackB] at hm
     have : u.reg Reg.sp = u.reg 2 := rfl
     rw [this, hu2] at hm
     bv_omega
@@ -90,7 +90,7 @@ theorem exitR (T : TokEnv) {ι : Val} {F : TokFp} {Z : Word → Prop} {l s : Sta
     have := ag.pc; simp [RV64.Lower.view] at this; rw [← this]; exact he.pc
   have hlive : s.exit = none := by
     have := ag.aux; simp [RV64.Lower.view] at this; rw [← this.2.2]; exact he.live
-  have hpreS : σL.Pre T ι F s := Person.ConvCandPre.pre_agz T hpre hrd ag
+  have hpreS : σL.Pre T ι F s := Person.Conv.FastPath.CandidatePre.pre_agz T hpre hrd ag
   obtain ⟨hhS, hgiff⟩ := Person.ConvGuard.guard_reads hreg
     (fun y hy => hmem y fun hz => by have := hZ y hz; omega) hhigh hh
   have hgS : Guard s := hgiff.mp hg
@@ -102,9 +102,9 @@ theorem exitR (T : TokEnv) {ι : Val} {F : TokFp} {Z : Word → Prop} {l s : Sta
   suffices hR : Reach cRcF Perm.top Drc (fun t => ¬ inDom Drc t) s from
     Core.Reach.mono (fun _ h => ⟨h, trivial⟩) (reach_iff_core_live.mp hR)
   -- `j 0x10e000`
-  refine Person.ConvRun.stepAt (k := 0) ec_jump ec_sub (by decide) (by decide) (by simp [hpc])
+  refine Person.Conv.Run.stepAt (k := 0) ec_jump ec_sub (by decide) (by decide) (by simp [hpc])
     hlive (NoCompiler.ISA.RV64.Rel.Lowered.instrOk_top _ _ (by decide)) ?_
-  simp only [List.getElem_cons_zero, exec, Person.ConvRun.setReg_zero, jumpTo, hpc]
+  simp only [List.getElem_cons_zero, exec, Person.Conv.Run.setReg_zero, jumpTo, hpc]
   simp only [show ec + (0x80c18#21).signExtend 64 = eI by decide, show aligned eI 4 by decide,
     ite_true, Reach.opt_some]
   -- the patch and the guard, to the body's call
@@ -113,21 +113,21 @@ theorem exitR (T : TokEnv) {ι : Val} {F : TokFp} {Z : Word → Prop} {l s : Sta
     (by simp [State.setPc, State.reg] at hraS ⊢; rw [hraS]; decide)
     (by simp [State.setPc, State.reg] at hraS ⊢; rw [hraS]; decide)
     (runPre hhS hgS hal (by show aligned (s.reg Reg.ra) 4; rw [hraS]; decide))
-  refine Person.ConvCandBody.reach_of_run agI (run_iff_core.mp run) ?_
+  refine Person.Conv.FastPath.CandidateBody.reach_of_run agI (run_iff_core.mp run) ?_
   -- the body, and the patch's epilogue
   have husp : u.reg Reg.sp = s.reg Reg.sp + (0#64 - 96#64) := ef.sp
-  obtain ⟨hD8, hD, hOD, hOD2⟩ := Person.ConvCandPre.guard_iota T hpreS hgS
+  obtain ⟨hD8, hD, hOD, hOD2⟩ := Person.Conv.FastPath.CandidatePre.guard_iota T hpreS hgS
   have hspLoS : 2384 ≤ (s.reg Reg.sp).toNat := hsp ▸ hspLo
   have hspHiS : (s.reg Reg.sp).toNat ≤ 2 ^ 60 := hsp ▸ hspHi
-  refine Person.ConvCandBody.body_reach T (ι := shift ι) (F := F) ⟨ef.pc, ef.live, ?_, ?_, ?_⟩
-    (Person.ConvCandPre.pre_body T hpreS hlayS hspLoS hspHiS hD8 hD hOD hOD2 husp ef.args ef.frame
+  refine Person.Conv.FastPath.CandidateBody.body_reach T (ι := shift ι) (F := F) ⟨ef.pc, ef.live, ?_, ?_, ?_⟩
+    (Person.Conv.FastPath.CandidatePre.pre_body T hpreS hlayS hspLoS hspHiS hD8 hD hOD hOD2 husp ef.args ef.frame
       (fun k hk => by rw [husp]; exact ef.stackArgs k hk))
     ef.ra ?_ (keep_saved T hlayS hspLoS husp)
-  · rw [show u.reg Reg.ra = 0x10e078#64 from ef.ra]; exact Person.ConvCandBody.ret_out
+  · rw [show u.reg Reg.ra = 0x10e078#64 from ef.ra]; exact Person.Conv.FastPath.CandidateBody.ret_out
   · rw [show u.reg Reg.ra = 0x10e078#64 from ef.ra]; decide
   · rw [husp]; unfold aligned at hal ⊢; bv_omega
   · have := ef.savedRa
     change loadVal .ld u.mem (s.reg Reg.sp + (0#64 - 96#64) + 24#64) = s.reg Reg.ra at this
     rw [show u.reg 2 = s.reg Reg.sp + (0#64 - 96#64) from husp, this]; exact hraS
 
-end Person.ConvCandExit
+end Person.Conv.FastPath.CandidateExit

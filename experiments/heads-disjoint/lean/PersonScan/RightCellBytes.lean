@@ -6,7 +6,7 @@ existing pair finish (`finish_pair_progress`) with the requant arguments of
 `RightCellArgs`. -/
 namespace Person.Fast.RightCellReplay
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen
-open Person.ConvFinal (cRcF)
+open Person.Conv.FinalImage (cRcF)
 open Person.ConvHot (Drc)
 
 def finW (x a b c : Word) : Word := evalR .min (evalR .max (evalRW .addw x a) b) c

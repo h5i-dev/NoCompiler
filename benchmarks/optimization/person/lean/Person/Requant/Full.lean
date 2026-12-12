@@ -33,11 +33,11 @@ What remains, by class:
 - environment: `EnvLocal E linuxFoot`.
 -/
 
-namespace Person.L4FastFull
+namespace Person.Requant.Full
 open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context
 open NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf
 open NoCompiler.Rel.Replacement.Safe (FaultFreeS TermS)
-open Person.Orig (elfL imgL)
+open Person.Program.Original (elfL imgL)
 open Person.RqFastL4 (fnL obsV)
 open Person.L4Fast (elfR imgR Z)
 
@@ -71,10 +71,10 @@ theorem h0r {inL : Linux.Input} {chL : LinuxRV64.Choice} (fp : NoCompiler.Reg �
 
 /-- Outside its text the original's image fetches nothing. -/
 theorem fetch_none (pc : Word) (h : ¬ (pc - 0x8341c).toNat < 0x5974c) : imgL.fetch pc = none := by
-  rw [Person.Orig.fetchL]
+  rw [Person.Program.Original.fetchL]
   unfold fetchG
-  have hg : Person.Orig.getL (pc - 0x8341c).toNat = none := by
-    unfold Person.Orig.getL; simp only [h, ↓reduceIte]
+  have hg : Person.Program.Original.getL (pc - 0x8341c).toNat = none := by
+    unfold Person.Program.Original.getL; simp only [h, ↓reduceIte]
   split
   · rfl
   · simp only [hg, Option.bind_eq_bind, Option.bind_none]
@@ -87,7 +87,7 @@ theorem cfi_all (hscan : scan2 (cfiOk imgL.fetch (regionDL fnL []) 0) 0x8341c 0x
     · refine scan2_sound hscan pc (by omega) ?_
       simp only [aligned] at ha; bv_omega
     · have hf : imgL.fetch pc = none := by
-        rw [Person.Orig.fetchL]; simp [fetchG, ha]
+        rw [Person.Program.Original.fetchL]; simp [fetchG, ha]
       simp [cfiOk, hf]
   · simp [cfiOk, fetch_none pc hin]
 
@@ -107,7 +107,7 @@ theorem noEcall_all (hno : scan2 (noEcall imgL.fetch) fnL.entry 70 = true) :
   by_cases ha : aligned pc 2
   · refine scan2_sound hno pc (by omega) ?_
     simp only [aligned] at ha; bv_omega
-  · rw [Person.Orig.fetchL]; simp [noEcall, fetchG, ha]
+  · rw [Person.Program.Original.fetchL]; simp [noEcall, fetchG, ha]
 
 theorem exits_all {K : DeadMap} {V : RV64MixedLower.Reg → Bool}
     (hex : scan4 (exitOk imgL.fetch (regionDL fnL []) K V) fnL.entry 35 = true) :
@@ -318,8 +318,8 @@ theorem person_l4_fast_target (K : DeadMap) (J C : List Word)
     (sysHypV_of_sysHypM (noEcall_of_all hdeadEc)
       (sysHyp_of_local hloc hsysmiss (noEcall_all hnoEcall) Person.L4Fast.hfetch))
 
-end Person.L4FastFull
+end Person.Requant.Full
 
-#print axioms Person.L4FastFull.person_l4_fast_full
-#print axioms Person.L4FastFull.person_l4_fast_full_cond
-#print axioms Person.L4FastFull.person_l4_fast_target
+#print axioms Person.Requant.Full.person_l4_fast_full
+#print axioms Person.Requant.Full.person_l4_fast_full_cond
+#print axioms Person.Requant.Full.person_l4_fast_target

@@ -12,19 +12,19 @@ open NoCompiler.ISA.RV64.Rel
 /-! # The candidate from the body's call to its return
 
 At the patch's call of the body (`0x10e2e0`, return address `0x10e078`), with the body's
-precondition (`ConvCandPre.pre_body`), the body returns (its typing, `ConvBodyMeets.meets`,
+precondition (`Person.Conv.FastPath.CandidatePre.pre_body`), the body returns (its typing, `Person.Conv.FastPath.BodyMeets.meets`,
 with its frame) and the patch's epilogue (`ld ra, 24(sp); addi sp, sp, 96; ret`) returns to
 conv's caller, outside the hot region `Drc`. -/
 
-namespace Person.ConvCandBody
+namespace Person.Conv.FastPath.CandidateBody
 open NoCompiler NoCompiler.Machine NoCompiler.Typed NoCompiler.Rel NoCompiler.Rel.Replacement NoCompiler.Logic
 open NoCompiler.Deployment.RV64
 open NoCompiler.ISA.RV64.Rel.Replacement.Context (stepOf)
 open Person.ConvHot (Drc)
-open Person.ConvFinal (cRcF)
-open Person.ConvCandPre (σL σB shift)
+open Person.Conv.FinalImage (cRcF)
+open Person.Conv.FastPath.CandidatePre (σL σB shift)
 
-abbrev fB := Person.ConvBodyMeets.fB
+abbrev fB := Person.Conv.FastPath.BodyMeets.fB
 /-- The body's callees, as the checker's environment had them. -/
 def E2 : Typed.Env := Prog.env [] [Export.conv_body_rq_typed.fn_nc_pair_dot,
   Export.conv_body_rq_typed.fn__ZN6tflite5micro29MultiplyByQuantizedMultiplierEiii]
@@ -32,7 +32,7 @@ def E2 : Typed.Env := Prog.env [] [Export.conv_body_rq_typed.fn_nc_pair_dot,
 def DmB : Dom := fB.domIn E2
 
 theorem meetsB (T : TokEnv) : Meets cRcF DmB 0x10e2e0#64 T σB :=
-  Person.ConvBodyMeets.meets T (fB.entry, fB.sig, fB.domIn E2) (List.mem_cons_self ..)
+  Person.Conv.FastPath.BodyMeets.meets T (fB.entry, fB.sig, fB.domIn E2) (List.mem_cons_self ..)
 
 theorem subB : DmB.sub Drc := Dom.sub_of_subB (by native_decide)
 theorem ret_out : ¬ DmB.mem 0x10e078#64 := by native_decide
@@ -40,14 +40,14 @@ theorem ret_out : ¬ DmB.mem 0x10e078#64 := by native_decide
 /-- Instructions at `T`, from a check of the code. -/
 theorem hasI_of_check {c : Code} {T : Word} {is : List Instr}
     (h : (List.range is.length).all (fun k => c.instr (T + BitVec.ofNat 64 (4 * k)) == is[k]?) = true) :
-    Person.ConvRun.HasI c T is := by
+    Person.Conv.Run.HasI c T is := by
   intro k hk
   have := List.all_eq_true.mp h k (List.mem_range.mpr hk)
   simpa [List.getElem?_eq_getElem hk] using this
 
 /-- The patch's epilogue after the body's return. -/
 def epi : List Instr := [.load .ld 1 2 24#12, .iop .addi 2 2 96#12, .jalr 0 1 0#12]
-theorem epi_has : Person.ConvRun.HasI cRcF 0x10e078#64 epi := hasI_of_check (by native_decide)
+theorem epi_has : Person.Conv.Run.HasI cRcF 0x10e078#64 epi := hasI_of_check (by native_decide)
 theorem epi_sub : Dom.sub ([(0x10e078#64, 4 * epi.length)] : Dom) Drc := Dom.sub_of_subB (by native_decide)
 
 /-- The patch restores the saved link and its 96-byte frame. Its final
@@ -59,14 +59,14 @@ theorem epi_return {v : State} (hpc : v.pc = 0x10e078#64) (hlive : v.exit = none
       t.reg 2 = v.reg 2 + 96 ∧ t.mem = v.mem) v := by
   have h := epi_has
   have hea : ea v 2 24#12 = v.reg 2 + 24#64 := by simp [ea]
-  refine Person.ConvRun.stepAt (k := 0) h epi_sub (by decide) (by decide) (by simp [hpc])
+  refine Person.Conv.Run.stepAt (k := 0) h epi_sub (by decide) (by decide) (by simp [hpc])
     hlive (NoCompiler.ISA.RV64.Rel.Lowered.instrOk_top _ _ (by decide)) ?_
   simp only [epi, List.getElem_cons_zero, exec, hea, LdOp.width, hal, ite_true, Reach.opt_some]
-  refine Person.ConvRun.stepAt (k := 1) h epi_sub (by decide) (by decide)
+  refine Person.Conv.Run.stepAt (k := 1) h epi_sub (by decide) (by decide)
     (by simp [State.setPc, State.setReg, hpc]) (by simp [State.setPc, State.setReg, hlive])
     (NoCompiler.ISA.RV64.Rel.Lowered.instrOk_top _ _ (by decide)) ?_
   simp only [epi, List.getElem_cons_succ, List.getElem_cons_zero, exec, Reach.opt_some]
-  refine Person.ConvRun.stepAt (k := 2) h epi_sub (by decide) (by decide)
+  refine Person.Conv.Run.stepAt (k := 2) h epi_sub (by decide) (by decide)
     (by simp [State.setPc, State.setReg, hpc]) (by simp [State.setPc, State.setReg, hlive])
     (NoCompiler.ISA.RV64.Rel.Lowered.instrOk_top _ _ (by decide)) ?_
   simp only [epi, List.getElem_cons_succ, List.getElem_cons_zero, exec, jumpTo]
@@ -118,7 +118,7 @@ theorem reach_of_run {c c' : Code} {D D' : Dom} {Q : State → Prop} {s u : Stat
   | done _ => exact hu
   | @step t t1 _ hin st _ ih =>
     obtain ⟨hd, hc, hne⟩ := hag t hin
-    have st' : Step c' Perm.top t t1 := Person.ConvCompose.step_code hc.symm st
+    have st' : Step c' Perm.top t t1 := Person.Conv.Compose.step_code hc.symm st
     refine .step hd ⟨t1, st'⟩ (fun t2 h2 => ?_)
     have : t2 = t1 := by
       cases st' with
@@ -146,9 +146,9 @@ theorem body_reach (T : TokEnv) {ι : Val} {F : TokFp} {u : State}
     · rw [hsp]
       have h16 : aligned (u.reg 2) 16 := he.sp
       have h8 : aligned (u.reg 2) 8 := by unfold aligned at *; omega
-      exact Person.ConvRun.aligned_add (o := 24) h8 (by decide) (by decide)
+      exact Person.Conv.Run.aligned_add (o := 24) h8 (by decide) (by decide)
     · rw [hsp, ← hsaved]
       exact NoCompiler.Rel.Reorder.loadVal_congr .ld _ fun i hi => hmem _ (hkeep i hi)
   · exact .done fun ⟨_, hl⟩ => hexit hl
 
-end Person.ConvCandBody
+end Person.Conv.FastPath.CandidateBody

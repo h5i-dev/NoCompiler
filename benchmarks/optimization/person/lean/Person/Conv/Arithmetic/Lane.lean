@@ -11,7 +11,7 @@ All that matters is the low 32 bits; the only bound is |S0| < 2^23 (`s0_bound`).
 `bv_decide` proofs (axioms: `….bv_decide.ax_…`, see the README).
 -/
 
-namespace Person.ConvLane
+namespace Person.Conv.Arithmetic.Lane
 
 /-- The low lane: `sext24 (S0 + 2^24·S1)` is `S0` when `S0` fits in 24 signed bits. -/
 theorem lo_lane (S0 S1 : BitVec 64)
@@ -40,4 +40,4 @@ theorem pack (w0 w1 : BitVec 8) :
 theorem term (X A B : BitVec 64) : X * (A + (B <<< 24)) = X * A + ((X * B) <<< 24) := by
   simp only [BitVec.shiftLeft_eq_mul_twoPow, BitVec.mul_add, BitVec.mul_assoc]
 
-end Person.ConvLane
+end Person.Conv.Arithmetic.Lane

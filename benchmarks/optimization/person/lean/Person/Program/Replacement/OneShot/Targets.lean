@@ -6,7 +6,7 @@ import NoCompiler.Deployment.RV64.Address.Flow
 namespace Person.Program.Replacement.OneShot.Targets
 open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context
 open NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf
-open Person.Orig (imgL getL)
+open Person.Program.Original (imgL getL)
 open Person.ConvHot (Dc ec elfP)
 open Person.RqFastL4 (fnL)
 open Person.Program.Replacement.OneShot.ConvCfi (exceptions)
@@ -49,7 +49,7 @@ private theorem pair_scan :
 
 theorem checked :
     pairs.all (fun (p, q, t) => pairJump imgL.fetch p == some (q, t)) = true := by
-  rw [Person.Orig.fetchL]
+  rw [Person.Program.Original.fetchL]
   exact pair_scan
 
 private theorem rq_table :
@@ -109,7 +109,7 @@ theorem avoids {foot : State → Word → Prop} {regs : State → List Reg}
     have hpc := hloc.2 b.integer hl
     change noEcall (fetchG getL 0x8341c) ((E.next b.integer).pc - 4) = true at hn
     rw [hpc, BitVec.add_sub_cancel] at hn
-    rw [Person.Orig.fetchL] at hf
+    rw [Person.Program.Original.fetchL] at hf
     simp [noEcall] at hn
     exact hn hf
 
@@ -124,7 +124,7 @@ def fileMatches : List (Nat × Nat) :=
     (0xc4dcc, 0xb0663)]
 
 theorem fileMatches_checked :
-    fileMatches.all (fun (offset, value) => le32At 17 Person.Orig.origTree offset == some value) =
+    fileMatches.all (fun (offset, value) => le32At 17 Person.Program.Original.origTree offset == some value) =
       true := by decide +kernel
 
 theorem exception_links :
@@ -146,7 +146,7 @@ def upperFlows : List UpperJumpFlow :=
    ⟨0x8cc38, 0x8cc3c, 0x1, 0x8dc38, 0x8dbf4, 0x8cc40⟩]
 
 theorem upperFlows_checked : upperFlows.all (fun f => f.check imgL.fetch) = true := by
-  rw [Person.Orig.fetchL]
+  rw [Person.Program.Original.fetchL]
   decide +kernel
 
 end Person.Program.Replacement.OneShot.Targets

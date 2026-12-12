@@ -10,15 +10,15 @@ checked here: the stack map (the dead map: `Person.Program.Replacement.OneShot.D
 namespace Person.Program.Replacement.OneShot.Scans
 open NoCompiler NoCompiler.Rel NoCompiler.Deployment.RV64 NoCompiler.ISA.RV64.Rel.Replacement.Context
 open NoCompiler.Deployment.RV64.Elf
-open Person.Orig (imgL getL)
+open Person.Program.Original (imgL getL)
 open Person.ConvHot (Dc Dq ec)
-open Person.ConvHotGen.HotScansQ (K S Xd Xr Xj)
+open Person.Generated.HotPatch.ScansRequant (K S Xd Xr Xj)
 
-theorem stack_scan : stackOk (fetchG Person.Orig.getL 0x8341c) Dc K S Xr Xj = true := by
+theorem stack_scan : stackOk (fetchG Person.Program.Original.getL 0x8341c) Dc K S Xr Xj = true := by
   rw [stackOk_eq]; decide +kernel
 
 theorem hstack : stackOk imgL.fetch Dc K S Xr Xj = true := by
-  rw [Person.Orig.fetchL]; exact stack_scan
+  rw [Person.Program.Original.fetchL]; exact stack_scan
 
 theorem hK0 : K.lookup ec = none := by native_decide
 theorem hS0 : S.lookup ec = none := by native_decide
@@ -39,7 +39,7 @@ theorem hss {E : SysEnv} {s0 : RV64Mixed.State} {foot : NoCompiler.State → Wor
     | none => rfl
     | some win =>
       have hno := List.all_eq_true.mp stack_noEcall _ (lookup_memS h)
-      rw [Person.Orig.fetchL] at hecall
+      rw [Person.Program.Original.fetchL] at hecall
       simp only [noEcall, bne_iff_ne] at hno
       exact (hno hecall).elim
   rw [wAt_none hs]

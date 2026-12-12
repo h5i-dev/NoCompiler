@@ -7,7 +7,7 @@ open NoCompiler.ISA.RV64.Rel
 The original is `benchmarks/optimization/person/elf/person-orig.elf` (TFLM person detection, static RV64GC
 `ET_EXEC`, 1,000,336 bytes, sha256 `915a88eb…`). The file is embedded as a tree of 8-byte leaves
 (`file_tree`): the kernel reads only the bytes a check needs (`Rel/ReplaceMixedElf`). Here: the
-file, its LOAD segments (readelf; `Person.Parsed.elfL_parsed` kernel-checks them through the
+file, its LOAD segments (readelf; `Person.Generated.Scan.Parsed.elfL_parsed` kernel-checks them through the
 header-only parser), the text segment as a mixed-width image, its fetch through the tree, the
 image bytes as the ELF maps them, and the in-place patch site of requant
 (`MultiplyByQuantizedMultiplier`, 140 bytes at `0x8dbf4`, file offset `0x7cbf4`). The candidate's
@@ -15,7 +15,7 @@ side is in `Person.Requant.Image`.
 -/
 set_option maxRecDepth 100000
 
-namespace Person.Orig
+namespace Person.Program.Original
 open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context
 open NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf
 
@@ -93,4 +93,4 @@ theorem patch_ok : patchOkB elfL fo 140 0x8dbf4 = true := by decide +kernel
 /-- A patch reaching one byte past the region is not where `patchOkB` places it. -/
 example : patchOkB elfL fo 140 0x8dbf5 = false := by decide +kernel
 
-end Person.Orig
+end Person.Program.Original

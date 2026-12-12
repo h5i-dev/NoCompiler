@@ -6,7 +6,7 @@ and matching cell values are separate proof obligations. -/
 namespace Person.Program.Linux
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Reorder
 open Person.Fast
-open Person.ConvFinal (cLc cRcF)
+open Person.Conv.FinalImage (cLc cRcF)
 open Person.ConvHot (Drc)
 
 private abbrev M := PairCellReorder.mach
@@ -79,9 +79,9 @@ the segment write frame, and the rank in the current pair coordinates. -/
 theorem right_pair_visit {entry s finish : State} {N k n : Nat}
     {T : Typed.TokEnv} {ι : Typed.Val} {F : Typed.TokFp}
     (inv : R.Inv M NoCompiler.ISA.RV64.Rel.Lowered.isa (FirstCellInputs.blockWords entry) N k s)
-    (pre : Person.ConvCandPre.σL.Pre T ι F entry)
+    (pre : Person.Conv.FastPath.CandidatePre.σL.Pre T ι F entry)
     (guard : Person.ConvGuard.Guard entry)
-    (layout : ∀ c ∈ Person.ConvCandPre.σL.entryCaps, ∀ x, c.fp ι F x →
+    (layout : ∀ c ∈ Person.Conv.FastPath.CandidatePre.σL.entryCaps, ∀ x, c.fp ι F x →
       ¬ (NoCompiler.Spec.stackRegion entry 2384).mem x)
     (ra : aligned (s.reg 1) 4) (sp : aligned (s.reg 2) 16)
     (run : Core.Run.N (M.step cRcF) (M.inD Drc) n s finish) :

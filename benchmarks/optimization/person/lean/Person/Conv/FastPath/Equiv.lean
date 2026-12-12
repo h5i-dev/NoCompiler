@@ -14,7 +14,7 @@ the scans' exit facts (`ExitHyp`, `ExitStackHyp`) turn the region's agreement in
 the region runs, `G` the guard), so `ConvHot` applies it as is.
 -/
 
-namespace Person.ConvFast
+namespace Person.Conv.FastPath.Equiv
 open NoCompiler NoCompiler.Machine NoCompiler.Rel NoCompiler.Rel.Replacement NoCompiler.Deployment.RV64
 open NoCompiler.Rel.RV64Mixed (Image)
 open NoCompiler.ISA.RV64.Rel.Replacement.Context (SysEnv)
@@ -96,4 +96,4 @@ theorem fastEquiv_of_regionEqVZ_run {E : SysEnv} {imgL imgR : Image} {P : Dom} {
   · next hlv => exact vLe_sound (hexit l l' reach he hp hg run hlv) x hx
   · cases hx
 
-end Person.ConvFast
+end Person.Conv.FastPath.Equiv

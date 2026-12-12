@@ -6,7 +6,7 @@ the repeated left cell. -/
 namespace Person.Fast.LeftSharedSlots
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen
 open Person.Fast.PersonFullUse
-open Person.ConvFinal (cLc)
+open Person.Conv.FinalImage (cLc)
 open FirstCellInputs (blockWords)
 
 def pointerSlots : List (Word × Nat) :=

@@ -4,9 +4,9 @@ import Person.Conv.Arithmetic.OutputGaps
 
 /-! Identify the concrete output byte span in the existing typed
 convolution entry contract. -/
-namespace Person.Fast.OutputCapability
+namespace Person.Conv.FastPath.Prelude.OutputCapability
 open NoCompiler NoCompiler.Rel NoCompiler.Machine NoCompiler.Typed NoCompiler.Logic
-open Person.ConvCandPre (σL)
+open Person.Conv.FastPath.CandidatePre (σL)
 open Person.ConvGuard (H W OD outP)
 
 private def output : Cap := σL.entryCaps[10]'(by decide)
@@ -27,11 +27,11 @@ private theorem pointer {ι : Val} {v : Word} {i : Nat} (h : HasInt ι v ⟨0, [
 private theorem output_address {s : State} {T : TokEnv} {ι : Val} {F : TokFp}
     (pre : σL.Pre T ι F s) : outP s = BitVec.ofInt 64 (ι 10) := by
   obtain ⟨regs, _, values, _⟩ := pre
-  have slots := values _ Person.ConvCandPre.cSA_mem
-  rw [Person.ConvCandPre.cSA_eq] at slots
+  have slots := values _ Person.Conv.FastPath.CandidatePre.cSA_mem
+  rw [Person.Conv.FastPath.CandidatePre.cSA_eq] at slots
   simp [Cap.valid, Constr.holds, Constr.eval, Cap.Field.holds, IExpr.eval] at slots
   obtain ⟨_, _, _, _, ⟨_, output⟩⟩ := slots
-  have sp := pointer (regs (2, ⟨0, [(1, 7)]⟩) (by rw [Person.ConvCandPre.inRegs_eq]; decide))
+  have sp := pointer (regs (2, ⟨0, [(1, 7)]⟩) (by rw [Person.Conv.FastPath.CandidatePre.inRegs_eq]; decide))
   have addr : BitVec.ofInt 64 (ι 7 + 16) = s.reg 2 + 16 := by
     rw [sp, BitVec.ofInt_add]
     rfl
@@ -45,25 +45,25 @@ private theorem output_footprint {s : State} {T : TokEnv} {ι : Val} {F : TokFp}
       ∀ x, (⟨outP s, H s * W s * OD s⟩ : Region).mem x ↔ output.fp ι F x := by
   have outAddr := output_address pre
   obtain ⟨regs, constraints, valid, _⟩ := pre
-  simp [σL, Person.ConvFinal.σL, Export.conv_orig_rq_typed.sig_conv_orig, Constr.holds,
+  simp [σL, Person.Conv.FinalImage.σL, Export.conv_orig_rq_typed.sig_conv_orig, Constr.holds,
     Constr.eval, IExpr.eval] at constraints
   obtain ⟨-, -, -, -, -, -, -, h11, h12, -, h14, product, -, -, volume, -⟩ := constraints
   have input := valid _ (List.getElem_mem (show 3 < σL.entryCaps.length by decide))
   have filter := valid _ (List.getElem_mem (show 5 < σL.entryCaps.length by decide))
-  rw [Person.ConvCandPre.c3_eq] at input
-  rw [Person.ConvCandPre.c5_eq] at filter
+  rw [Person.Conv.FastPath.CandidatePre.c3_eq] at input
+  rw [Person.Conv.FastPath.CandidatePre.c5_eq] at filter
   simp [Cap.valid, Constr.holds, Constr.eval, Cap.Field.holds, IExpr.eval] at input filter
-  have r13 := regs (13, ⟨0, [(1, 3)]⟩) (by rw [Person.ConvCandPre.inRegs_eq]; decide)
-  have r15 := regs (15, ⟨0, [(1, 5)]⟩) (by rw [Person.ConvCandPre.inRegs_eq]; decide)
+  have r13 := regs (13, ⟨0, [(1, 3)]⟩) (by rw [Person.Conv.FastPath.CandidatePre.inRegs_eq]; decide)
+  have r15 := regs (15, ⟨0, [(1, 5)]⟩) (by rw [Person.Conv.FastPath.CandidatePre.inRegs_eq]; decide)
   simp [HasInt, IExpr.eval] at r13 r15
   obtain ⟨a0, a24, -, ⟨_, hlo11, hhi11, hf11⟩, ⟨_, hlo12, hhi12, hf12⟩, -⟩ := input
   obtain ⟨b0, b24, ⟨_, hlo14, hhi14, hf14⟩, -⟩ := filter
   have eH : (H s : Int) = ι 11 :=
-    Person.ConvCandPre.field32 (r := 13) (by decide) r13 a0 a24 (by decide) hf11 (by omega) hhi11
+    Person.Conv.FastPath.CandidatePre.field32 (r := 13) (by decide) r13 a0 a24 (by decide) hf11 (by omega) hhi11
   have eW : (W s : Int) = ι 12 :=
-    Person.ConvCandPre.field32 (r := 13) (by decide) r13 a0 a24 (by decide) hf12 (by omega) hhi12
+    Person.Conv.FastPath.CandidatePre.field32 (r := 13) (by decide) r13 a0 a24 (by decide) hf12 (by omega) hhi12
   have eOD : (OD s : Int) = ι 14 :=
-    Person.ConvCandPre.field32 (r := 15) (by decide) r15 b0 b24 (by decide) hf14 (by omega) hhi14
+    Person.Conv.FastPath.CandidatePre.field32 (r := 15) (by decide) r15 b0 b24 (by decide) hf14 (by omega) hhi14
   have countInt : ((H s * W s * OD s : Nat) : Int) = ι 18 := by
     push_cast
     rw [eH, eW, ← product, eOD, ← volume]
@@ -138,9 +138,9 @@ theorem gaps_at_cut {s : State} {T : TokEnv} {ι : Val} {F : TokFp}
     (countPin : count = H s * W s * OD s) :
     2384 ≤ (base - stack).toNat ∧ count ≤ (stack - base).toNat := by
   obtain ⟨positive, _, disjoint⟩ := output_range_at_cut pre layout basePin stackPin countPin
-  exact Person.ConvNest.OutputGaps.gaps_of_disjoint positive disjoint
+  exact Person.Conv.Arithmetic.OutputGaps.gaps_of_disjoint positive disjoint
 
 #print axioms gaps_at_cut
 #print axioms output_range_at_cut
 #print axioms output_range
-end Person.Fast.OutputCapability
+end Person.Conv.FastPath.Prelude.OutputCapability

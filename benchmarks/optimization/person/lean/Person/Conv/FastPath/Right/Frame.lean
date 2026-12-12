@@ -10,7 +10,7 @@ open NoCompiler NoCompiler.Rel NoCompiler.Rel.Reorder Person.ConvNest
 
 /-- Cut facts needed independently of the requant shift precondition. -/
 def cutFacts : List Tm :=
-  Person.Fast.R.replaySpec.C.facts.take 3 ++ Person.Fast.R.replaySpec.C.facts.drop 7
+  Person.Generated.Replay.Right.replaySpec.C.facts.take 3 ++ Person.Generated.Replay.Right.replaySpec.C.facts.drop 7
 
 abbrev path := factsPath cutFacts
 

@@ -9,7 +9,7 @@ after its first instruction `stepA s` but for `t0..t6` and the 104 bytes below t
 the original's body ends as from `stepA s`. Here for any candidate code holding the original's
 body and requant (`Same`, e.g. `cRFL`: the `.o` linked against the original requant), with no
 condition on the input (`Hyp`, the guard and the shifts are not used), from the lockstep
-`Person.ConvFallback.lockstep`. Two hypotheses beyond `Fallback`'s:
+`Person.Conv.Fallback.Lockstep.lockstep`. Two hypotheses beyond `Fallback`'s:
 - `g.regs 0 = (stepA s).regs 0`: the raw `x0` slot, which `Obs` (through `view`'s `aux`) compares
   and `certAlI.obs.Eq` does not; no step writes it (`run_regs0`), so `conv_fn` has it from the
   guard's run;
@@ -23,10 +23,10 @@ namespace Person.ConvFn
 open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context NoCompiler.Deployment.RV64
 open NoCompiler.Machine NoCompiler.Rel.Replacement
 open Person.ConvHot (Drc ec)
-open Person.ConvFinal (cLc)
+open Person.Conv.FinalImage (cLc)
 open Person.ConvGuard (codeI eI certAlI stepA stepA_pc)
-open Person.ConvFallback (Inv R M Zof inRD inPro inRQ lockstep vLeR vLeR_sound allR pcs)
-open Person.ConvFallbackGen (calls exits)
+open Person.Conv.Fallback.Lockstep (Inv R M Zof inRD inPro inRQ lockstep vLeR vLeR_sound allR pcs)
+open Person.Generated.Mask.Conv (calls exits)
 
 /-- The original's `ret` at `0x8d4c4`, on its run from `stepA s`, leaves `Drc`. -/
 def RetLeaves (s : State) : Prop :=
@@ -58,7 +58,7 @@ theorem setReg_regs0 (s : State) (r : Reg) (v : Word) : (s.setReg r v).regs 0 = 
     rw [ite_eq_right_iff.mpr (fun e => absurd e.symm h)]
 
 theorem stepA_exit (s : State) : (stepA s).exit = s.exit := by
-  simp only [stepA, State.setPc]; exact Person.ConvFallback.setReg_exit _ _ _
+  simp only [stepA, State.setPc]; exact Person.Conv.Fallback.Lockstep.setReg_exit _ _ _
 
 theorem stepA_sp (s : State) : (stepA s).reg 2 = s.reg 2 - 352#64 := by
   have e : (stepA s).reg 2 = evalI .addi (s.reg 2) (BitVec.signExtend 64 0xea0#12) :=
@@ -67,7 +67,7 @@ theorem stepA_sp (s : State) : (stepA s).reg 2 = s.reg 2 - 352#64 := by
 
 /-- The two runs' start: the original after its first instruction, the fallback's state. -/
 theorem start_rel {s g : State} (he : Entry Drc ec s) (hob : certAlI.obs.Eq (s.setPc eI) g (stepA s))
-    (h0 : g.regs 0 = (stepA s).regs 0) : Inv (stepA s) ∧ Person.ConvFallback.R (stepA s) g := by
+    (h0 : g.regs 0 = (stepA s).regs 0) : Inv (stepA s) ∧ Person.Conv.Fallback.Lockstep.R (stepA s) g := by
   obtain ⟨hpc, hex, htr, hregs, hmem⟩ := hob
   rw [obs_outs] at hregs
   rw [obs_zone] at hmem
@@ -76,7 +76,7 @@ theorem start_rel {s g : State} (he : Entry Drc ec s) (hob : certAlI.obs.Eq (s.s
     refine ⟨by rw [hpcA]; exact start_rd, ⟨?_, ?_⟩, by rw [stepA_exit]; exact he.live⟩
     · intro h; rw [hpcA, start_call] at h; cases h
     · intro h; rw [hpcA, start_rq] at h; cases h
-  have hr : Person.ConvFallback.R (stepA s) g := by
+  have hr : Person.Conv.Fallback.Lockstep.R (stepA s) g := by
     refine ⟨?_, fun _ _ => rfl, ?_, hpc.symm, ?_⟩
     · intro r hr
       cases r with
@@ -103,7 +103,7 @@ theorem start_rel {s g : State} (he : Entry Drc ec s) (hob : certAlI.obs.Eq (s.s
   exact ⟨hinv, hr⟩
 
 /-- **The fallback with the original's body and requant** (any `Same` code). -/
-theorem fallback_same {d : Code} (hd : Person.ConvFallback.Same d) :
+theorem fallback_same {d : Code} (hd : Person.Conv.Fallback.Lockstep.Same d) :
     ∀ s g, Entry Drc ec s → certAlI.obs.Eq (s.setPc eI) g (stepA s) →
       g.regs 0 = (stepA s).regs 0 → RetLeaves s →
       ∀ s', Core.Run (stepOf cLc) (inDom Drc) (stepA s) s' →
@@ -122,18 +122,18 @@ theorem fallback_same {d : Code} (hd : Person.ConvFallback.Same d) :
 /-- The candidate program linked against the original requant: `cRF` with the original's
     requant words at `0x8dbf4` (the patch at `0x10e000` as in `cRF`). -/
 def cRFL : Code :=
-  ⟨0x8d3e8#64, #[Person.ConvCodes.jumpW] ++ cLc.words.extract 1 550 ++
+  ⟨0x8d3e8#64, #[Person.Conv.Code.jumpW] ++ cLc.words.extract 1 550 ++
     Array.replicate (Person.RqFastL4.codeR.words.size + 131296 - 35) 0#32 ++ codeI.words⟩
 
 theorem same_cRFL_b : pcs.all (fun p => cRFL.instr p == cLc.instr p) = true := by native_decide
 
-theorem same_cRFL : Person.ConvFallback.Same cRFL := by
+theorem same_cRFL : Person.Conv.Fallback.Lockstep.Same cRFL := by
   intro p hp
   have := List.all_eq_true.mp same_cRFL_b p (List.contains_iff_mem.mp hp)
   simpa using this
 
 /-- `cRFL` differs from `cRF` only in requant. -/
-theorem cRFL_cRF : Person.ConvCodes.instrEqDomB cRF cRFL (Person.ConvHot.Dc ++ bodyD) = true := by
+theorem cRFL_cRF : Person.Conv.Code.instrEqDomB cRF cRFL (Person.ConvHot.Dc ++ bodyD) = true := by
   native_decide
 
 /-- **The fallback, `.o` linked against the original requant** (no condition on the input). -/

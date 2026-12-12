@@ -4,7 +4,7 @@ import NoCompiler.Rel.Symbolic.LemmaSound
 
 /-! The decision for the level checks (`Person.Conv.FastPath.Decision.decV`):
     `decFast` first, `Person.ConvReorder.dec` only where it is undecided. -/
-namespace Person.LevelDec
+namespace Person.Conv.FastPath.Reorder.LevelDecision
 open NoCompiler NoCompiler.Rel
 
 abbrev decV := Person.Conv.FastPath.Decision.decV
@@ -20,4 +20,4 @@ theorem decH_sound : DecSound decH := decLem_sound decV_sound
 abbrev SL : Reorder.Spec := { Person.ConvReorder.RC.left with hints := Person.ConvReorder.RC.hints }
 abbrev SR : Reorder.Spec := { Person.ConvReorder.RC.right with hints := Person.ConvReorder.RC.hints }
 
-end Person.LevelDec
+end Person.Conv.FastPath.Reorder.LevelDecision

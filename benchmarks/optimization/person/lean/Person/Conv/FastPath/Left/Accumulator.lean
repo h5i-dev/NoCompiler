@@ -3,7 +3,7 @@ import NoCompiler.Rel.Summary.JumpValues
 
 /-! L's sum jump's result is `accL` (sign-extended), given its pins and its memory on the rows. -/
 namespace Person.ConvNest
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder Person.ConvCmp
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder Person.Conv.FastPath.Compare
 
 /-- L's sum step. -/
 def gL : Tm := .rwop .mulw (.rwop .addw (.var 37) (.ld .lb (.mvar 1) (.rop .add (.var 34) (.var 32))))
@@ -62,7 +62,7 @@ theorem rhs_accL {IN FLb : Word} {D p oc : Nat} (J : SumSpec) (oA : Rel.Side) (�
   obtain ⟨n, rfl⟩ : ∃ n, D = n + 1 := ⟨D - 1, by omega⟩
   rw [wfold_addw_sext]
   congr 1
-  have := Person.NestVal.accL_fold m IN FLb (n + 1) p oc
+  have := Person.Conv.FastPath.Folds.accL_fold m IN FLb (n + 1) p oc
   simp only [BitVec.ofNat_add, BitVec.add_assoc] at this ⊢
   exact this
 

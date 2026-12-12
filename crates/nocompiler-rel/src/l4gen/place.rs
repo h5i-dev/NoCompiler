@@ -837,8 +837,8 @@ mod tests {
     fn find_free_space_discovers_dead_helper_and_rejects_live_in_real_elfs() {
         let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
         for rel_path in [
-            "examples/l4gen/caller_oop.elf",
-            "examples/l4gen/caller_oop_a64.elf",
+            "tests/fixtures/l4gen/caller_oop.elf",
+            "tests/fixtures/l4gen/caller_oop_a64.elf",
         ] {
             let path = root.join(rel_path);
             if !path.exists() {

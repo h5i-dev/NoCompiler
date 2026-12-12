@@ -9,7 +9,7 @@ under `Person/Conv`, `Person/Program`, …); these modules keep their old names 
 
 ## Why not the order route
 
-`Person.ConvCert.replayCert.R`'s rank-0 cut facts order the arrays (inputs end before the output,
+`Person.Generated.Replay.Certificate.replayCert.R`'s rank-0 cut facts order the arrays (inputs end before the output,
 the output below the stack frames). Under qemu, all 28 ConvPerChannel calls of person-orig violate
 that order (the input, multiplier and shift arrays lie above the output), so `Heads` as stated
 cannot be discharged from a true entry contract. The disjoint route re-checks the loop nest with

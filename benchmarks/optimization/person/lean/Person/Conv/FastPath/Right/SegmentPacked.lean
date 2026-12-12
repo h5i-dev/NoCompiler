@@ -10,10 +10,11 @@ At the candidate cut the recorded dot jump computes the packed fold (`packed_at_
 namespace Person.Fast.PairCellRightSegment
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
 open NoCompiler.ISA.RV64.Rel.Replacement.Context (domSubAll_sub)
-open Person.Fast.R (certSpec replayCode)
+open Person.Conv.FastPath.Right.Check (certSpec)
+open Person.Generated.Replay.Right (replayCode)
 set_option maxRecDepth 200000
 
-open Person.ConvNest Person.ConvCmp in
+open Person.ConvNest Person.Conv.FastPath.Compare in
 /-- At the candidate cut, the recorded dot jump computes the packed fold
 from the current buffer invariant and input bytes. -/
 theorem packed_at_cut {e : End} (checked : dotEntryOk e = true) {ρ : Env}
@@ -77,9 +78,9 @@ theorem packed_at_cut {e : End} (checked : dotEntryOk e = true) {ρ : Env}
   have packed := packed_from_end checked path jumps stack n32 (packed_values holds depth) inputBelow
   rw [packed]
   unfold accR
-  apply Person.NestVal.bsum_congr
+  apply Person.Conv.FastPath.Folds.bsum_congr
   intro t ht
-  apply Person.NestVal.bsum_congr
+  apply Person.Conv.FastPath.Folds.bsum_congr
   intro j hj
   have index : 8 * t + j < 8 * (ρ.w 42).toNat := by omega
   have inAddr : ρ.w 14 + BitVec.ofNat 64 ((ρ.w 40).toNat * (ρ.w 31).toNat + (8 * t + j)) =
@@ -111,7 +112,7 @@ theorem packed_at_cut {e : End} (checked : dotEntryOk e = true) {ρ : Env}
   dsimp only
   rw [mem _ (inputBelow _ index)]
 
-open Person.ConvCmp in
+open Person.Conv.FastPath.Compare in
 /-- The packed result in the machine state represented by the explored cut. -/
 theorem packed_at_state {e : End} (checked : dotEntryOk e = true) {ρ : Env} {v : State}
     {w0 : Nat → Word} (regs : ∀ i, i < 32 → ρ.w i = w0 i)

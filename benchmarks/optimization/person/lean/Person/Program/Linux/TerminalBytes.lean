@@ -9,12 +9,12 @@ open NoCompiler NoCompiler.Rel NoCompiler.Deployment.Linux
 
 theorem terminal_byte_refutes_pair {OS : Type} {model : Model OS}
     {chooseL chooseR : Selector OS} {l r : Config OS} {u v : Execution OS} {a : Word}
-    (left : Core.Run (Execution.step (machine model Person.Orig.imgL chooseL))
+    (left : Core.Run (Execution.step (machine model Person.Program.Original.imgL chooseL))
       Execution.running (.current l) u)
     (right : Core.Run (Execution.step (machine model Person.ConvHot.imgR chooseR))
       Execution.running (.current r) v)
     (seen : visible a) (different : u.config.cpu.integer.mem a ≠ v.config.cpu.integer.mem a) :
-    ¬ Core.ObservableEquiv (Execution.step (machine model Person.Orig.imgL chooseL))
+    ¬ Core.ObservableEquiv (Execution.step (machine model Person.Program.Original.imgL chooseL))
       (Execution.step (machine model Person.ConvHot.imgR chooseR)) Execution.running Execution.trace
       (Execution.observe visible) (.current l) (.current r) := by
   intro equiv
@@ -27,12 +27,12 @@ theorem terminal_byte_refutes_pair {OS : Type} {model : Model OS}
 
 theorem terminal_stop_refutes_pair {OS : Type} {model : Model OS}
     {chooseL chooseR : Selector OS} {l r : Config OS} {u v : Execution OS}
-    (left : Core.Run (Execution.step (machine model Person.Orig.imgL chooseL))
+    (left : Core.Run (Execution.step (machine model Person.Program.Original.imgL chooseL))
       Execution.running (.current l) u)
     (right : Core.Run (Execution.step (machine model Person.ConvHot.imgR chooseR))
       Execution.running (.current r) v)
     (different : u.stop ≠ v.stop) :
-    ¬ Core.ObservableEquiv (Execution.step (machine model Person.Orig.imgL chooseL))
+    ¬ Core.ObservableEquiv (Execution.step (machine model Person.Program.Original.imgL chooseL))
       (Execution.step (machine model Person.ConvHot.imgR chooseR)) Execution.running Execution.trace
       (Execution.observe visible) (.current l) (.current r) := by
   intro equiv
@@ -54,13 +54,13 @@ theorem tls_link_visible (i : Nat) (hi : i < 8) :
 can be compared as a word using the existing bytewise observation. -/
 theorem terminal_tls_word_refutes_pair {OS : Type} {model : Model OS}
     {chooseL chooseR : Selector OS} {l r : Config OS} {u v : Execution OS}
-    (left : Core.Run (Execution.step (machine model Person.Orig.imgL chooseL))
+    (left : Core.Run (Execution.step (machine model Person.Program.Original.imgL chooseL))
       Execution.running (.current l) u)
     (right : Core.Run (Execution.step (machine model Person.ConvHot.imgR chooseR))
       Execution.running (.current r) v)
     (different : read64 u.config.cpu.integer.mem 0x10c650 ≠
       read64 v.config.cpu.integer.mem 0x10c650) :
-    ¬ Core.ObservableEquiv (Execution.step (machine model Person.Orig.imgL chooseL))
+    ¬ Core.ObservableEquiv (Execution.step (machine model Person.Program.Original.imgL chooseL))
       (Execution.step (machine model Person.ConvHot.imgR chooseR)) Execution.running Execution.trace
       (Execution.observe visible) (.current l) (.current r) := by
   intro equiv
@@ -174,13 +174,13 @@ theorem reached_fence_excludes_coverage {OS : Type} {model : Model OS}
 changes only a register and the PC. -/
 theorem tls_move_to_fence {OS : Type} {model : Model OS} {img : RV64Mixed.Image}
     {choose : Selector OS} {s t : Config OS}
-    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (pc : s.cpu.integer.pc = 0xcffda)
     (edge : Next (machine model img choose) s t) :
     t.cpu.integer.pc = 0xcffdc ∧ t.cpu.integer.mem = s.cpu.integer.mem ∧
       t.cpu.integer.exit = s.cpu.integer.exit := by
-  have orig : Person.Orig.imgL.fetch 0xcffda#64 = some (.compressed, 0x8412) := by
-    rw [Person.Orig.fetchL]
+  have orig : Person.Program.Original.imgL.fetch 0xcffda#64 = some (.compressed, 0x8412) := by
+    rw [Person.Program.Original.fetchL]
     decide +kernel
   have fetch : img.fetch s.cpu.integer.pc = some (.compressed, 0x8412) := by
     rw [pc]
@@ -209,7 +209,7 @@ the reachability obligations for this diagnostic. -/
 theorem reached_tls_links_refute_pair {OS : Type} {model : Model OS}
     {chooseL chooseR : Selector OS}
     {initialL initialR l r u v atFenceL atFenceR : Config OS}
-    (pathL : Core.Steps (Execution.step (machine model Person.Orig.imgL chooseL))
+    (pathL : Core.Steps (Execution.step (machine model Person.Program.Original.imgL chooseL))
       Execution.running (.current initialL) (.current l))
     (pathR : Core.Steps (Execution.step (machine model Person.ConvHot.imgR chooseR))
       Execution.running (.current initialR) (.current r))
@@ -220,20 +220,20 @@ theorem reached_tls_links_refute_pair {OS : Type} {model : Model OS}
     (alignedStore : aligned (l.cpu.integer.reg 13 + 8) 8)
     (different : l.cpu.integer.reg 14 ≠ r.cpu.integer.reg 14)
     (whereVisible : ∀ i < 8, visible (l.cpu.integer.reg 13 + 8 + BitVec.ofNat 64 i))
-    (storeL : Next (machine model Person.Orig.imgL chooseL) l u)
+    (storeL : Next (machine model Person.Program.Original.imgL chooseL) l u)
     (storeR : Next (machine model Person.ConvHot.imgR chooseR) r v)
     (movePcL : u.cpu.integer.pc = 0xcffda) (movePcR : v.cpu.integer.pc = 0xcffda)
-    (moveL : Next (machine model Person.Orig.imgL chooseL) u atFenceL)
+    (moveL : Next (machine model Person.Program.Original.imgL chooseL) u atFenceL)
     (moveR : Next (machine model Person.ConvHot.imgR chooseR) v atFenceR) :
-    ¬ Core.ObservableEquiv (Execution.step (machine model Person.Orig.imgL chooseL))
+    ¬ Core.ObservableEquiv (Execution.step (machine model Person.Program.Original.imgL chooseL))
       (Execution.step (machine model Person.ConvHot.imgR chooseR)) Execution.running Execution.trace
       (Execution.observe visible) (.current initialL) (.current initialR) := by
   obtain ⟨a, visibleByte, byte⟩ :=
     tls_visible_link_difference pcL pcR base alignedStore different whereVisible storeL storeR
   obtain ⟨fencePcL, memL, fenceLiveL⟩ := tls_move_to_fence (.inl rfl) movePcL moveL
   obtain ⟨fencePcR, memR, fenceLiveR⟩ := tls_move_to_fence (.inr rfl) movePcR moveR
-  have word : Person.Orig.imgL.fetch 0xcffdc#64 = some (.ordinary, 0x0ff0000f) := by
-    rw [Person.Orig.fetchL]
+  have word : Person.Program.Original.imgL.fetch 0xcffdc#64 = some (.ordinary, 0x0ff0000f) := by
+    rw [Person.Program.Original.fetchL]
     decide +kernel
   have wordR : Person.ConvHot.imgR.fetch 0xcffdc#64 = some (.ordinary, 0x0ff0000f) :=
     (shared_fetch _ (by decide +kernel) (by decide +kernel)).symm.trans word

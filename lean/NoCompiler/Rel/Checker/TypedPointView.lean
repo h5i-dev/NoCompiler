@@ -2,7 +2,7 @@ import NoCompiler.Rel.Checker.TypeView
 import NoCompiler.Generic.Typed
 import NoCompiler.Typed.Checker.Soundness.Congr
 
-namespace NoCompiler.Rel.TyView
+namespace NoCompiler.Typed.PointFact
 open NoCompiler.Typed NoCompiler.Logic
 
 /-- Keep the signature constraint when all its variables are protected parameters. -/
@@ -26,7 +26,7 @@ theorem parameterFacts_hold {params : List Var} {pre : Constr} {values entry : V
 /-- The scalar view of a shared point type, with the target's register numbering and
     entry bindings. Additional facts retain the caller's order. -/
 def ofTyped {R : Type} (width : Nat) (number : R → Nat) (S : Generic.Typed.Ty R)
-    (entry : List (R × Var)) (extra : List Constr) : TyView where
+    (entry : List (R × Var)) (extra : List Constr) : PointFact where
   width := width
   regs := S.regs.map fun p => (number p.1, p.2)
   facts := S.facts ++ extra
@@ -45,8 +45,8 @@ theorem ofTyped_holds {R : Type} {width : Nat} {number : R → Nat} {S : Generic
   facts c hc := (List.mem_append.mp hc).elim (hfacts c) (hextra c)
   regs p hp := by
     obtain ⟨q, hq, rfl⟩ := List.mem_map.mp hp
-    change HasIntW width values (h (number q.1)) q.2
-    unfold HasIntW
+    change HasIntMod width values (h (number q.1)) q.2
+    unfold HasIntMod
     rw [hread q hq]
     exact hregs q hq
   ent p hp := by
@@ -57,12 +57,12 @@ theorem ofTyped_holds {R : Type} {width : Nat} {number : R → Nat} {S : Generic
 
 /-- Look up a point type only when its index and encoded PC both match. -/
 def atPc {S : Type} (size : Nat) (index : Word → Nat) (pcOf : Nat → Word)
-    (typeAt : Nat → Option S) (view : S → TyView) (pc : Word) : Option TyView :=
+    (typeAt : Nat → Option S) (view : S → PointFact) (pc : Word) : Option PointFact :=
   let k := index pc
   if k < size && pcOf k == pc then (typeAt k).map view else none
 
 theorem atPc_some {S : Type} {size : Nat} {index : Word → Nat} {pcOf : Nat → Word}
-    {typeAt : Nat → Option S} {view : S → TyView} {pc : Word} {V : TyView}
+    {typeAt : Nat → Option S} {view : S → PointFact} {pc : Word} {V : PointFact}
     (found : atPc size index pcOf typeAt view pc = some V) :
     ∃ k s, k < size ∧ pcOf k = pc ∧ typeAt k = some s ∧ V = view s := by
   unfold atPc at found
@@ -76,19 +76,19 @@ theorem atPc_some {S : Type} {size : Nat} {index : Word → Nat} {pcOf : Nat →
   · cases found
 
 /-- A linked activation's signature variables are local to that activation. -/
-def withoutEntry (V : TyView) : TyView := { V with ent := [] }
+def withoutEntry (V : PointFact) : PointFact := { V with ent := [] }
 
-theorem Holds.withoutEntry {V : TyView} {entry current root : Nat → Word} {ι : Val}
+theorem Holds.withoutEntry {V : PointFact} {entry current root : Nat → Word} {ι : Val}
     (holds : V.Holds entry current ι) : V.withoutEntry.Holds root current ι :=
   ⟨holds.facts, holds.regs, (fun _ h => nomatch h), holds.caps, holds.sep⟩
 
 /-- Lookup for a point table whose ISA supplies a partial index (e.g. Thumb mixed-width PCs). -/
 def atIndex {S : Type} (index : Word → Option Nat) (typeAt : Nat → Option S)
-    (view : S → TyView) (pc : Word) : Option TyView :=
+    (view : S → PointFact) (pc : Word) : Option PointFact :=
   (index pc).bind fun k => (typeAt k).map view
 
 theorem atIndex_some {S : Type} {index : Word → Option Nat} {typeAt : Nat → Option S}
-    {view : S → TyView} {pc : Word} {V : TyView} (found : atIndex index typeAt view pc = some V) :
+    {view : S → PointFact} {pc : Word} {V : PointFact} (found : atIndex index typeAt view pc = some V) :
     ∃ k s, index pc = some k ∧ typeAt k = some s ∧ V = view s := by
   cases hi : index pc with
   | none => simp [atIndex, hi] at found
@@ -116,12 +116,12 @@ theorem ownerAt_agrees {F : Type} {covers : F → Word → Bool} {fs : List F} {
   · exact False.elim (unique f member g found equal pc inside hpc)
 
 /-- Resolve the active body and omit any bindings to its private entry registers. -/
-def linkedView {F : Type} (owner : Word → Option F) (viewAt : F → Word → Option TyView)
-    (pc : Word) : Option TyView :=
+def linkedView {F : Type} (owner : Word → Option F) (viewAt : F → Word → Option PointFact)
+    (pc : Word) : Option PointFact :=
   (owner pc).bind fun f => (viewAt f pc).map withoutEntry
 
 theorem linkedView_some {F : Type} {owner : Word → Option F}
-    {viewAt : F → Word → Option TyView} {pc : Word} {V : TyView}
+    {viewAt : F → Word → Option PointFact} {pc : Word} {V : PointFact}
     (found : linkedView owner viewAt pc = some V) :
     ∃ f original, owner pc = some f ∧ viewAt f pc = some original ∧ V = original.withoutEntry := by
   cases hOwner : owner pc with
@@ -133,4 +133,4 @@ theorem linkedView_some {F : Type} {owner : Word → Option F}
       simp [linkedView, hOwner, hView] at found
       exact ⟨f, original, rfl, hView, found.symm⟩
 
-end NoCompiler.Rel.TyView
+end NoCompiler.Typed.PointFact

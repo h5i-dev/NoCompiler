@@ -2,8 +2,8 @@ import Person.Generated.Replay.Right
 import Person.Conv.FastPath.Right.Frame
 set_option maxRecDepth 200000
 set_option maxHeartbeats 0
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder Person.Fast.R
-namespace Person.Fast.R
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder Person.Generated.Replay.Right
+namespace Person.Conv.FastPath.Right.Check
 set_option profiler true
 set_option profiler.threshold 100
 def pool : TabN := replayFacts ++ replayMapChecks.flatMap Prod.snd ++ replayMapUpdates.flatMap Prod.snd ++ replaySumTransitions.flatMap Prod.snd
@@ -19,8 +19,8 @@ theorem transitionsValid : TabNOk transitions :=
   decOk_sound (decTabN_sound countersValid lookup_sound) (by native_decide)
 def sumDec : Path → Tm → Option Bool :=
   decN (decTabN (updates ++ transitions ++ countdown) Path.lookup)
-theorem sumCheck : replaySpec.jumps.all (fun J => J.check NoCompiler.ISA.RV64.Rel.Lowered.isa sumDec replayCode Person.ConvHot.Drc) = true := by
-  native_decide
+theorem sumCheck : replaySpec.jumps.all (fun J => J.check NoCompiler.ISA.RV64.Rel.Lowered.isa sumDec replayCode Person.ConvHot.Drc) = true :=
+  by native_decide
 def baseFacts : TabN := pool.filter (fun e => decOk Path.lookup [e])
 def rewriteFacts := pool.filter rewriteCheck
 theorem rewriteValid : TabNOk rewriteFacts := rewriteChecks_sound (by native_decide)
@@ -73,8 +73,8 @@ theorem requant_entries :
     replayCallEntries.all (fun (_, s, P) =>
       let (a, b, x) := Person.RqContract.callR.argT s
       callPreOk (certSpec.cfg NoCompiler.ISA.RV64.Rel.Lowered.isa replayCode Person.ConvHot.Drc).dec P
-        (Person.RqContract.preT a b x)) = true := by
-  native_decide
+        (Person.RqContract.preT a b x)) = true :=
+  by native_decide
 
 /-- Opt-in diagnostic for a rejected end. -/
-end Person.Fast.R
+end Person.Conv.FastPath.Right.Check

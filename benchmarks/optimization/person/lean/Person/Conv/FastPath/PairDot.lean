@@ -6,8 +6,8 @@ import Person.Conv.Run
 weights). Proved for any placement `T` of its words: the code is position-independent.
 -/
 
-namespace Person.ConvPairDot
-open NoCompiler Person.ConvRun
+namespace Person.Conv.FastPath.PairDot
+open NoCompiler Person.Conv.Run
 
 /-- The words of `nc_pair_dot.s` (rv64g, no compressed instructions). -/
 def words : List (BitVec 32) := [0x00000693#32, 0x00050703#32, 0x0005b783#32, 0x08070713#32, 0x02e787b3#32, 0x00f686b3#32, 0x00150703#32, 0x0085b783#32, 0x08070713#32, 0x02e787b3#32, 0x00f686b3#32, 0x00250703#32, 0x0105b783#32, 0x08070713#32, 0x02e787b3#32, 0x00f686b3#32, 0x00350703#32, 0x0185b783#32, 0x08070713#32, 0x02e787b3#32, 0x00f686b3#32, 0x00450703#32, 0x0205b783#32, 0x08070713#32, 0x02e787b3#32, 0x00f686b3#32, 0x00550703#32, 0x0285b783#32, 0x08070713#32, 0x02e787b3#32, 0x00f686b3#32, 0x00650703#32, 0x0305b783#32, 0x08070713#32, 0x02e787b3#32, 0x00f686b3#32, 0x00750703#32, 0x0385b783#32, 0x08070713#32, 0x02e787b3#32, 0x00f686b3#32, 0x00850513#32, 0x04058593#32, 0xfff60613#32, 0xf4061ae3#32, 0x00068513#32, 0x00008067#32]
@@ -233,4 +233,4 @@ theorem pair_dot {c : Code} {T x w : Word} {n : Nat} {M : Word → Byte} {P : Pe
   simp only [State.setPc_reg, State.reg_setReg_other, h10, ne_eq, not_false_eq_true]
   exact tframe r h10 h11 h12 h13 h14 h15
 
-end Person.ConvPairDot
+end Person.Conv.FastPath.PairDot

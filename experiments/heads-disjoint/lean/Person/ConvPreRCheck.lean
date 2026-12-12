@@ -8,7 +8,7 @@ open NoCompiler.ISA.RV64.Rel
 namespace Person.ConvReorder
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
 open Person.ConvHot (Drc)
-open Person.ConvFinal (cRcF)
+open Person.Conv.FinalImage (cRcF)
 open Person.Fast.PairCellRightSegment (spec)
 
 local notation "mach" => NoCompiler.ISA.RV64.Rel.Lowered.machU Person.RqContract.u
