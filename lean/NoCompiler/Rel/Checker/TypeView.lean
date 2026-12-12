@@ -1,4 +1,5 @@
 import NoCompiler.Rel.Checker.SigHyps
+import NoCompiler.Typed.PointFacts
 
 /-!
 # What a typed checker's point type says, independent of the instruction set
@@ -8,14 +9,15 @@ program points (unary facts at cuts, assume points). Each typed checker has its 
 (RV64 `STy`, AArch64 `A64.Ty`, Thumb-2 `Armv7em.Ty`); what the relational checker reads from them
 is the same: registers that hold `int(e)`, the Presburger facts over the type's variables, which
 entry register holds which variable, and the byte capabilities held (bounds, and separation of the
-exclusive ones). `TyView` is that common part.
+exclusive ones). `Typed.PointFact` (`Typed/PointFacts.lean`) is that common part; this file decides
+entailment from it.
 
-* `TyView.entails side V t`: one Presburger query (`Query.decide`) refuting `¬ t` together with
+* `PointFact.entails side V t`: one Presburger query (`Query.decide`) refuting `¬ t` together with
   what `V` says. `t` is a Rel term over `var r` (the entry registers) and `hv side r` (the
   registers at the point).
-* `TyView.Holds V w h ι`: the semantic content of `V` for entry registers `w`, current registers
+* `PointFact.Holds V w h ι`: the semantic content of `V` for entry registers `w`, current registers
   `h`, and the type's valuation `ι`.
-* `TyView.entails_sound`: if the view holds, an entailed fact is true in `viewEnv side w h m`.
+* `PointFact.entails_sound`: if the view holds, an entailed fact is true in `viewEnv side w h m`.
 
 Each typed checker proves `Holds` for the view of its type from its own point invariant; the
 entailment check and its soundness exist once, here. (The RV64 `styEntails` in `Rel/Point.lean`
@@ -24,32 +26,13 @@ is the same query for `STy`.)
 namespace NoCompiler.Rel
 open NoCompiler.Typed NoCompiler.Logic
 
-/-- `w : int(e)` at width `n`: the word is `e` modulo `2^n` (`HasInt` is width 64). -/
-def HasIntW (n : Nat) (ι : Val) (w : Word) (e : IExpr) : Prop :=
-  (w.toNat : Int) % 2 ^ n = e.eval ι % 2 ^ n
-
-theorem hasIntW_64 {ι : Val} {w : Word} {e : IExpr} : HasIntW 64 ι w e ↔ HasInt ι w e := Iff.rfl
-
-/-- The ISA-independent content of a point type. Registers use the relational checker's numbering. -/
-structure TyView where
-  /-- The register width: `int(e)` is `e` modulo `2^width`, capabilities lie below `2^width`.
-      64 for RV64 and AArch64, 32 for Thumb-2 (whose registers the relational checker holds
-      zero-extended). -/
-  width : Nat := 64
-  /-- Register `r` holds `int(e)`: its value is `e` modulo `2^width`. -/
-  regs : List (Nat × IExpr) := []
-  /-- Constraints over the type's variables. -/
-  facts : List Constr := []
-  /-- Entry register `r` holds variable `x` (its entry value is `x`). -/
-  ent : List (Nat × Var) := []
-  /-- Byte capabilities held: an identifier, whether it is exclusive, its bytes. -/
-  caps : List (Nat × Bool × BytesCap) := []
-
-namespace TyView
+end NoCompiler.Rel
+namespace NoCompiler.Typed.PointFact
+open NoCompiler.Rel NoCompiler.Typed NoCompiler.Logic
 
 /-- What `V` says, as constraints over the atoms of the encoding `K` and `V`'s variables (shifted
     above them). -/
-def hyps (side : Bool) (V : TyView) (K : Tables) : List Constr :=
+def hyps (side : Bool) (V : PointFact) (K : Tables) : List Constr :=
   let n := K.size
   let regs := V.regs.filterMap fun (r, e) =>
     (K.A.idxOf? (Tm.hv side r)).map fun j => .dvd (2 ^ V.width) ((IExpr.var j).sub (IExpr.shift n e))
@@ -65,34 +48,26 @@ def hyps (side : Bool) (V : TyView) (K : Tables) : List Constr :=
   V.facts.map (Constr.shift n) ++ regs ++ ent ++ ent' ++ bounds ++ seps
 
 /-- `V` entails `t`. -/
-def entails (side : Bool) (V : TyView) (t : Tm) : Bool :=
+def entails (side : Bool) (V : PointFact) (t : Tm) : Bool :=
   let l := litOf (norm t)
   let L := [(l.1, !l.2)]
   let K := tables L
   Query.decide ⟨ranges K ++ exts K ++ L.flatMap (fun q => encF K q.1 q.2) ++ V.hyps side K, .ff⟩
 
-/-- The semantic content of `V`: entry registers `w`, registers at the point `h`, valuation `ι`. -/
-structure Holds (V : TyView) (w h : Nat → Word) (ι : Val) : Prop where
-  facts : ∀ c ∈ V.facts, c.holds ι
-  regs : ∀ p ∈ V.regs, HasIntW V.width ι (h p.1) p.2
-  ent : ∀ p ∈ V.ent, ι p.2 = ((w p.1).toNat : Int)
-  caps : ∀ c ∈ V.caps, 0 ≤ c.2.2.base.eval ι ∧ 0 ≤ c.2.2.len.eval ι ∧
-    c.2.2.base.eval ι + c.2.2.len.eval ι ≤ 2 ^ V.width
-  sep : ∀ c ∈ V.caps, ∀ d ∈ V.caps, c.1 ≠ d.1 → c.2.1 = true →
-    c.2.2.len.eval ι ≤ 0 ∨ d.2.2.len.eval ι ≤ 0 ∨
-      c.2.2.base.eval ι + c.2.2.len.eval ι ≤ d.2.2.base.eval ι ∨
-      d.2.2.base.eval ι + d.2.2.len.eval ι ≤ c.2.2.base.eval ι
-
-end TyView
+end NoCompiler.Typed.PointFact
+namespace NoCompiler.Rel
+open NoCompiler.Typed NoCompiler.Logic
 
 /-- The valuation of a unary fact: `var r` is the entry register `w r`, `hv side r` the register
     `h r` at the point (the other side's `hv` is `0`), the memory `m`. -/
 def viewEnv (side : Bool) (w h : Nat → Word) (m : Mem) : Env :=
   ⟨w, fun b r => if b = side then h r else 0, fun _ => m, fun _ _ _ _ => 0⟩
 
-namespace TyView
+end NoCompiler.Rel
+namespace NoCompiler.Typed.PointFact
+open NoCompiler.Rel NoCompiler.Typed NoCompiler.Logic
 
-theorem hyps_holds {V : TyView} {w h : Nat → Word} {ι : Val} (side : Bool) (m : Mem)
+theorem hyps_holds {V : PointFact} {w h : Nat → Word} {ι : Val} (side : Bool) (m : Mem)
     (hV : V.Holds w h ι) (K : Tables) :
     ∀ p ∈ V.hyps side K, p.holds (ival (viewEnv side w h m) K ι) := by
   have hsh : ∀ c : Constr, (Constr.shift (K.size) c).holds
@@ -115,7 +90,7 @@ theorem hyps_holds {V : TyView} {w h : Nat → Word} {ι : Val} (side : Bool) (m
       have hv : ival (viewEnv side w h m) K ι j = ((h r).toNat : Int) := by
         simp only [ival, idx_lt hj, ite_true, idx_get hj, Tm.W, Tm.eval, viewEnv]; simp [NoCompiler.Rel.V.W]
       have := hV.regs (r, e) hre
-      unfold HasIntW at this
+      unfold HasIntMod at this
       unfold Constr.holds Constr.eval; rw [decide_eq_true_iff]
       rw [IExpr.eval_sub, IExpr.eval_var, hv, hsE]
       push_cast
@@ -155,7 +130,7 @@ theorem hyps_holds {V : TyView} {w h : Nat → Word} {ι : Val} (side : Bool) (m
       omega
     · simp
 
-theorem entails_sound {V : TyView} {side : Bool} {t : Tm} (hent : V.entails side t = true)
+theorem entails_sound {V : PointFact} {side : Bool} {t : Tm} (hent : V.entails side t = true)
     {w h : Nat → Word} {ι : Val} (hV : V.Holds w h ι) (m : Mem) :
     t.B (viewEnv side w h m) = true := by
   unfold entails at hent
@@ -181,19 +156,19 @@ theorem entails_sound {V : TyView} {side : Bool} {t : Tm} (hent : V.entails side
   simp [Constr.holds, Constr.eval] at this
 
 /-- Every fact of a list is entailed. -/
-def entailsAll (side : Bool) (V : TyView) (fs : List Tm) : Bool := fs.all (V.entails side)
+def entailsAll (side : Bool) (V : PointFact) (fs : List Tm) : Bool := fs.all (V.entails side)
 
-theorem entailsAll_sound {V : TyView} {side : Bool} {fs : List Tm}
+theorem entailsAll_sound {V : PointFact} {side : Bool} {fs : List Tm}
     (hent : V.entailsAll side fs = true) {w h : Nat → Word} {ι : Val} (hV : V.Holds w h ι)
     (m : Mem) : ∀ t ∈ fs, t.B (viewEnv side w h m) = true := fun t ht =>
   entails_sound (List.all_eq_true.1 hent t ht) hV m
 
-end TyView
-end NoCompiler.Rel
+end NoCompiler.Typed.PointFact
 
 /-! ## Candidate facts (inference, untrusted) -/
 
 namespace NoCompiler.Rel
+open NoCompiler.Typed NoCompiler.Logic
 
 /-- The bytes `[base, base + len)` do not wrap. -/
 def nowrapT (base len : Tm) : Tm :=
@@ -208,12 +183,12 @@ def disjRangeT (b l b' l' : Tm) : Tm :=
 
 end NoCompiler.Rel
 
-namespace NoCompiler.Rel.TyView
-open NoCompiler.Typed NoCompiler.Logic
+namespace NoCompiler.Typed.PointFact
+open NoCompiler.Rel NoCompiler.Typed NoCompiler.Logic
 
 /-- A view expression as a term at the point: each variable by a register that holds exactly it
     there, else by the entry register bound to it. -/
-def exprTm (side : Bool) (V : TyView) (e : IExpr) : Option Tm := do
+def exprTm (side : Bool) (V : PointFact) (e : IExpr) : Option Tm := do
   let ts ← e.terms.mapM fun (k, v) => do
     let a ← match V.regs.find? (fun q => q.2 == IExpr.var v) with
       | some q => some (Tm.hv side q.1)
@@ -226,7 +201,7 @@ def exprTm (side : Bool) (V : TyView) (e : IExpr) : Option Tm := do
     the byte capabilities that they do not wrap and that an exclusive one misses each other one.
     With them the checker's disjointness test (`disjLits`, a load through a store) is decided
     for addresses inside different capabilities. -/
-def addrCands (side : Bool) (V : TyView) : List Tm :=
+def addrCands (side : Bool) (V : PointFact) : List Tm :=
   let links := V.regs.filterMap fun (r, e) =>
     if e.terms.length == 1 && e.const == 0 && (e.terms.head?.map (·.1)) == some 1 then none
     else (exprTm side V e).map fun t => Tm.br .beq (.hv side r) t
@@ -243,7 +218,7 @@ def addrCands (side : Bool) (V : TyView) : List Tm :=
     `uniCands`, for any typed checker): for each typed register the least power-of-two bound and
     the alignment the type entails, and its order against the other typed registers and the
     entry registers; the address facts (`addrCands`). Each kept when `V` entails it. -/
-def cands (side : Bool) (V : TyView) : List Tm :=
+def cands (side : Bool) (V : PointFact) : List Tm :=
   let cur := (V.regs.map (·.1)).eraseDups.map (Tm.hv side)
   let ent := (V.ent.map (·.1)).eraseDups.map Tm.var
   let atoms := cur ++ ent
@@ -258,4 +233,4 @@ def cands (side : Bool) (V : TyView) : List Tm :=
       if V.entails side t then some t else none
   bounds ++ align ++ (rels ++ addrCands side V).filter (V.entails side)
 
-end NoCompiler.Rel.TyView
+end NoCompiler.Typed.PointFact
