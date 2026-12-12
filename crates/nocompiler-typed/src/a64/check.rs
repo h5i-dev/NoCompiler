@@ -9,9 +9,7 @@
 
 use super::parse::{AddSubOp, Addr, Cond, Ext, Func, Ins, Label, Program, SymOff, ValOp, XReg};
 use crate::diagnostic::{CheckError, Rule};
-use crate::formula::Formula;
 use crate::isa::Reg;
-use crate::lin::{Lin, Names, TWO64, Var};
 use crate::point::{
     BindingMismatch, Point, check_bindings, check_facts, intersect_slots, slots_after_write,
     solve_affine_bindings,
@@ -23,6 +21,8 @@ use crate::transfer::{
     Access, AccessProof, AddSub, Arithmetic, Demand as Need, Indexing, Operand, RegisterEffect,
     branch, register_mask,
 };
+use nocompiler_logic::integer::checked::formula::Formula;
+use nocompiler_logic::integer::checked::lin::{Lin, Names, TWO64, Var};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The flags as the rules know them: those of `a − b` (`sub`) or `a + b`.
@@ -189,7 +189,7 @@ fn call_inst(s: &Ty, g: &Sig) -> Result<BTreeMap<Var, Lin>, Var> {
     let arg0 = |y: Var| -> Option<Lin> {
         match g.ins.iter().find(|(_, e)| e.as_var() == Some(y)) {
             Some((r, _)) => s.regs.get(&r.0).cloned(),
-            None => crate::presburger::pinned(y, &pre).map(Lin::konst),
+            None => nocompiler_logic::integer::checked::omega::pinned(y, &pre).map(Lin::konst),
         }
     };
     let th0: BTreeMap<Var, Lin> = g
@@ -434,8 +434,8 @@ impl Ck<'_> {
 
     fn ent(&mut self, s: &Ty, goal: &Formula) -> bool {
         self.nqueries += 1;
-        crate::presburger::query(
-            crate::presburger::QueryPolicy::ExactFacts(&s.facts),
+        nocompiler_logic::integer::checked::omega::query(
+            nocompiler_logic::integer::checked::omega::QueryPolicy::ExactFacts(&s.facts),
             goal,
             || self.hyps(s),
         )
@@ -3019,7 +3019,8 @@ fn forget(t: &Ty, nd: Need, base: &std::collections::BTreeSet<Var>) -> Ty {
         out.extra.flags = Some(fl.clone());
     }
     let present = out.regs.values().flat_map(Lin::vars);
-    out.facts = crate::presburger::project_live_facts(&t.facts, rel, present);
+    out.facts =
+        nocompiler_logic::integer::checked::omega::project_live_facts(&t.facts, rel, present);
     out
 }
 

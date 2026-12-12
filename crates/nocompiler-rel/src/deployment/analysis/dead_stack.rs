@@ -24,8 +24,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use nocompiler_rv::isa::{IOp, Instr, Reg, decode};
 
 use super::continuations::IndirectCalls;
-use super::elf::Text;
 use super::rv64::{cjump, fetch};
+use crate::deployment::elf::Text;
 
 /// A window: sorted, disjoint, nonempty half-open `sp`-relative ranges `[s, e)`.
 pub(crate) type Window = Vec<(i64, i64)>;

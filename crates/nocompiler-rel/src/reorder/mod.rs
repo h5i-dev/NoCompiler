@@ -7,13 +7,12 @@
 
 mod diagnostics;
 mod explore;
-mod map;
 mod memory;
 mod obligations;
 mod rank;
 mod replay;
 mod state;
-mod sum;
+mod summary;
 mod terms;
 
 use crate::certificate::SubCut;
@@ -21,7 +20,6 @@ use crate::certificate::{Raw, Reorder, SumBlock, T, text};
 use crate::smt::term::{sat, smt_script};
 use diagnostics::*;
 pub(crate) use explore::{explore, head_as_exit};
-use map::*;
 use memory::*;
 use nocompiler_rv::isa::{IOp, Instr, LdOp, ShOp, ShWOp, StOp};
 use obligations::*;
@@ -29,7 +27,8 @@ use rank::*;
 use replay::*;
 use state::*;
 use std::collections::{BTreeMap, BTreeSet};
-use sum::*;
+use summary::map::*;
+use summary::sum::*;
 use terms::*;
 
 pub(crate) enum Output {

@@ -92,7 +92,7 @@ theorem original_rank_zero_view {OS : Type} {model : Model OS} {choose : Selecto
     ∃ (u : Config OS) (v viewedFinish : State),
       (∃ cut ∈ Person.Fast.LPrelude.cuts, v.pc = cut.1) ∧
       (v.pc = 0x8d69c → ∀ w : Nat → Word,
-        Person.ConvCert.replayCert.R.left.rank.eval (Rel.regN v) v.mem w = 0) ∧
+        Person.Generated.Replay.Certificate.replayCert.R.left.rank.eval (Rel.regN v) v.mem w = 0) ∧
       Core.Steps (Execution.step (machine model Person.Program.Original.imgL choose)) Execution.running
         (.current l) (.current u) ∧
       AgZ Z u.cpu.integer v ∧
@@ -125,7 +125,7 @@ theorem original_typed_rank_zero_view {OS : Type} {model : Model OS} {choose : S
       (∃ i, cLc.instr u.pc = some i) → model.executable l.os u.pc .ordinary) :
     ∃ (u : Config OS) (v viewedFinish : State),
       v.pc = 0x8d69c ∧
-      (∀ w : Nat → Word, Person.ConvCert.replayCert.R.left.rank.eval (Rel.regN v) v.mem w = 0) ∧
+      (∀ w : Nat → Word, Person.Generated.Replay.Certificate.replayCert.R.left.rank.eval (Rel.regN v) v.mem w = 0) ∧
       (∀ x, ¬ (Spec.stackRegion common 352).mem x → v.mem x = common.mem x) ∧
       Person.ConvE2E.KeptL common v ∧ Person.Fast.LeftSharedSlots.Holds common v ∧
       Person.Fast.LeftGuardReplay.SavedParameters common v ∧

@@ -337,7 +337,7 @@ pub fn to_lean(
             // `nocompiler_check`: one guarded `native_decide` by default; under kernel-only one
             // kernel check for the structure and one per point (a whole-function `decide` of a
             // large -O0 function needs > 12 GB)
-            let native = crate::prove::native_option_in();
+            let native = nocompiler_proof::axioms::native_option_in();
             let _ = writeln!(
                 s,
                 "set_option maxRecDepth 100000 in\n{native}theorem chk_{id} : fn_{id}.check code = true := by\n  nocompiler_check\n"
@@ -364,7 +364,7 @@ pub fn to_lean(
                 s,
                 "set_option maxRecDepth 100000 in\ntheorem prog_checked : Prog.check code ext prog = true := by\n  simp only [prog, Prog.check, NoCompiler.Generic.Typed.checkProgram, {}, Bool.true_and]\n  {}\n",
                 chks.join(", "),
-                crate::prove::decide_tactic()
+                nocompiler_proof::axioms::decide_tactic()
             );
             let hyp = if ext.is_empty() {
                 ("", "(Lib.ok_nil code T)")
@@ -389,7 +389,7 @@ pub fn to_lean(
 /// numbering, the loops and the type before every point (as the Lean record has them).
 pub fn to_json(rep: &Report) -> serde_json::Value {
     let names = &rep.names;
-    let lin = |e: &crate::lin::Lin| e.display(names).to_string();
+    let lin = |e: &nocompiler_logic::integer::checked::lin::Lin| e.display(names).to_string();
     let funcs: Vec<serde_json::Value> = rep
         .funcs
         .iter()

@@ -3,9 +3,9 @@
 #![allow(unused_imports)]
 
 use crate::{rules, sigpre};
-use nocompiler_typed::{
+use nocompiler_proof::{
+    axioms::{AxiomPolicy, Evidence},
     lean_runtime::{self, Completion, Limits, Mode, Run},
-    prove::{AxiomPolicy, Evidence},
 };
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
@@ -142,8 +142,8 @@ pub struct ReplacementOptions {
     pub low_segment: Option<String>,
     /// The region's stack zone: bytes below the entry `sp` the candidate may leave different,
     /// followed after the region by the stack map.
-    #[arg(long, default_value_t = 0)]
-    pub stack_zone: u64,
+    #[arg(long)]
+    pub stack_zone: Option<u64>,
     /// One function: annotated assembly for the original region, with the same function name as
     /// the candidate (its linked words must match the ELF region).
     #[arg(long, hide = true, value_name = "FILE.s")]
@@ -161,13 +161,13 @@ pub struct ReplacementOptions {
     pub dead_regs: Option<String>,
     /// One function: a candidate indirect call edge SOURCE:ENTRY (hex), whose coverage the
     /// caller proves in Lean.
-    #[arg(long = "indirect-call", hide = true, value_parser = crate::analysis::continuations::parse_edge)]
+    #[arg(long = "indirect-call", hide = true, value_parser = crate::deployment::analysis::continuations::parse_edge)]
     pub indirect_calls: Vec<(u64, u64)>,
 }
 
 impl ReplacementOptions {
     /// The first option given that only the replacement route takes.
-    pub fn first_set(&self) -> Option<&'static str> {
+    pub fn first_given(&self) -> Option<&'static str> {
         [
             ("--in-place", self.in_place),
             ("--certificate", self.certificate.is_some()),
@@ -178,7 +178,7 @@ impl ReplacementOptions {
             ("--kernel-scans", self.kernel_scans),
             ("--place", !self.place.is_empty()),
             ("--low-segment", self.low_segment.is_some()),
-            ("--stack-zone", self.stack_zone != 0),
+            ("--stack-zone", self.stack_zone.is_some()),
             ("--original-asm", self.original_asm.is_some()),
             ("--linked-candidate", self.linked_candidate.is_some()),
             ("--force", self.force),
@@ -311,7 +311,7 @@ impl VerifyArgs {
             kernel_scans: o.kernel_scans,
             place: o.place.first().cloned(),
             low_segment,
-            stack_zone: o.stack_zone,
+            stack_zone: o.stack_zone.unwrap_or(0),
             original_asm: o.original_asm.clone(),
             linked_candidate: o.linked_candidate.clone(),
             dead_regs: o.dead_regs.clone(),
@@ -514,9 +514,9 @@ pub(crate) fn assumption(h: &Value) -> Value {
 impl VerifyArgs {
     pub fn run(&self) -> std::process::ExitCode {
         // the ISA from the original ELF and the certificate module
-        let left_elf = crate::deploy::elf_path(&self.left)
+        let left_elf = crate::deployment::image::elf_path(&self.left)
             .or_else(|| elf_machine(&self.left).map(|_| self.left.as_str()));
-        let right_elf = crate::deploy::elf_path(&self.right)
+        let right_elf = crate::deployment::image::elf_path(&self.right)
             .or_else(|| elf_machine(&self.right).map(|_| self.right.as_str()));
         let machine = left_elf.and_then(elf_machine);
         let certificate = self.opts.certificate.as_deref();
@@ -545,7 +545,7 @@ impl VerifyArgs {
             && !self.opts.in_place
         {
             Route::RegionReplacement
-        } else if crate::deploy::is_elf_pair(&self.left, &self.right) {
+        } else if crate::deployment::image::is_elf_pair(&self.left, &self.right) {
             if self.opts.in_place {
                 Route::InPlace
             } else {
@@ -581,20 +581,22 @@ impl VerifyArgs {
                 let (elf, fs) = multi.expect("route");
                 Some(self.run_multi(elf, &fs))
             }
-            Route::Certificate if machine == Some(EM_ARM) => Some(crate::deploy::verify_thumb_l4(
-                left_elf.unwrap_or(&self.left),
-                right_elf.unwrap_or(&self.right),
-                certificate,
-                self.keep.as_deref(),
-            )),
-            Route::Certificate => Some(crate::deploy::verify_a64_l4(
+            Route::Certificate if machine == Some(EM_ARM) => {
+                Some(crate::deployment::image::verify_thumb_l4(
+                    left_elf.unwrap_or(&self.left),
+                    right_elf.unwrap_or(&self.right),
+                    certificate,
+                    self.keep.as_deref(),
+                ))
+            }
+            Route::Certificate => Some(crate::deployment::image::verify_a64_l4(
                 left_elf.unwrap_or(&self.left),
                 right_elf.unwrap_or(&self.right),
                 certificate.expect("route"),
                 self.keep.as_deref(),
             )),
             Route::RegionReplacement => Some(self.run_l4()),
-            Route::ElfBinding | Route::InPlace => Some(crate::deploy::verify(
+            Route::ElfBinding | Route::InPlace => Some(crate::deployment::image::verify(
                 &self.left,
                 &self.right,
                 self.keep.as_deref(),

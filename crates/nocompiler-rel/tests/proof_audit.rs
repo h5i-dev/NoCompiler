@@ -1,5 +1,5 @@
 //! Negative regressions of the L4 proof audit (fail-closed): a hand-written region proof is
-//! accepted only when the trusted audit (`nocompiler_typed::audit`) accepts the generated
+//! accepted only when the trusted audit (`nocompiler_proof::audit`) accepts the generated
 //! theorem. Heavy (each case builds a multi-region L4 instance): runs only with
 //! `NOCOMPILER_LEAN_TESTS=1`, the Lean library built (`lake build NoCompiler`) and
 //! `tests/fixtures/l4gen/caller2.elf` present (`tests/fixtures/l4gen/build.sh`).

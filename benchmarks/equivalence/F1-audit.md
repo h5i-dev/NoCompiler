@@ -32,7 +32,7 @@ Contents: 1 summary · 2 statements · 3 checkers and routes · 4 instructions p
   `equiv check` with SMT sweeping (z3 and Bitwuzla raced), cvc5 in Lean inference, lemma
   matching. The Rust checker is not used by `prove` or `verify` at all.
 - **Trust mode.** The default `equiv prove` proof is `native_decide`, i.e. `Lean.ofReduceBool`
-  (trusts the Lean compiler). Only `--kernel` and `nocompiler verify` meet the v4 soundness bar
+  (trusts the Lean compiler). Only `--kernel` and `nocompiler equiv prove` meet the v4 soundness bar
   (standard axioms only). DagN (rewrite lemmas) and `--bv` cannot run in kernel mode, and
   `bv_decide` itself uses `ofReduceBool`. So every Fiat-Crypto pre-shift theorem, every TFLM
   `bv_equiv` theorem and every paper result ("all other results use native evaluation", paper
@@ -133,7 +133,7 @@ Points for the statement audit (B's file) and for F3 records:
 
 | Route | Selected when | Trusted checker | Theorem | Kernel mode |
 |---|---|---|---|---|
-| verify | `nocompiler verify` | path checker | `RelCheck.verified_replacement` | always |
+| verify | `nocompiler equiv prove` | path checker | `RelCheck.verified_replacement` | always |
 | A64 DAG | A64, untyped, no `--cert`, not `--no-dag` | `A64/Rel/Dag*` | `dagA_sound` (partial) | yes |
 | A64 path | otherwise on A64 | `Rel.Gen` + `A64.Rel` step | `check_sound`, `equiv_of_sig(_left)` | yes |
 | RV64 `--bv` | flag | `BvEquiv` | `bv_equiv` | **no** (`prove.rs:1656`) |
@@ -364,7 +364,7 @@ default (4G vs 8G); `check.rs:9-11` says distinct bases are assumed disjoint (on
 | `a64-fiat.sh` | Lean DAG | 20 accept (one native only), 3 reject | Fiat `mul25519` variants, `-O0..-O2`, a53/n1 | no |
 | `a64-tflm.sh` | Lean path | 11 accept, 3 reject | TFLM/libfixmath across `-O0`, `-O2`, `-Os`, a53, n1 | no |
 | `a64-rust-infer.sh` | A64 Rust inference + Lean kernel | 17 route/diagnostic cases (9 proved, 7 expected `unknown`, 1 RV64 typed total) | small loops, spill, inference failure codes | **yes** |
-| `verify.sh` | `nocompiler verify` (kernel) | 4 `verified-replacement`; 12 `not-established` (contract, size, partiality, nontermination, wrong result, audit-file failures), 1 `unsupported` (AArch64), 1 `tool-error` (ELF changed) | RV64 identity variants, `sum` vs end pointer, signature/contract changes, audit failures | **yes** |
+| `verify.sh` | `nocompiler equiv prove` (kernel) | 4 `verified-replacement`; 12 `not-established` (contract, size, partiality, nontermination, wrong result, audit-file failures), 1 `unsupported` (AArch64), 1 `tool-error` (ELF changed) | RV64 identity variants, `sum` vs end pointer, signature/contract changes, audit failures | **yes** |
 | `lean/RelTests/*` | Lean, `decide +kernel` | Basic: 9 groups (10 accepted checks, 6 rejected), Sum, SumTotal, EntryZone, A64Basic, Armv7em*, RegionSlice, … | hand-written small pairs | **yes** (default Lake targets) |
 | `examples/equivalence/*.s` | RV64 path checker | sum / end pointer / spill / wrong, copysum (certificate), diamonds, alias, sumalign, zone | hand-written | via verify/RelTests partly |
 

@@ -225,7 +225,7 @@ theorem typed_guarded_rank_zero {s finish : State} {n : Nat} {ι : Val} {F : Tok
     (run : Core.Run.N (ReplaceCtxRV64.stepOf Person.Conv.FinalImage.cLc)
       (inDom Person.ConvHot.Drc) n s finish) :
     ∃ u m, ((u.pc = 0x8d69c ∧
-        ∀ w : Nat → Word, Person.ConvCert.replayCert.R.left.rank.eval (Rel.regN u) u.mem w = 0) ∧
+        ∀ w : Nat → Word, Person.Generated.Replay.Certificate.replayCert.R.left.rank.eval (Rel.regN u) u.mem w = 0) ∧
       (∀ x, ¬ (Spec.stackRegion s 352).mem x → u.mem x = s.mem x) ∧ Person.ConvE2E.KeptL s u ∧
         LeftSharedSlots.Holds s u ∧ LeftGuardReplay.SavedParameters s u ∧
         LeftGuardReplay.InputShapeRegisters s u ∧ LeftGuardReplay.SavedShape s u ∧

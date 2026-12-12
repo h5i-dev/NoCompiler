@@ -6,14 +6,14 @@
 //! target (the proof's D7).
 
 use crate::asm::{Func, PInstr, Program, Reloc};
-use crate::formula::Formula;
 use crate::isa::*;
-use crate::lin::{Lin, Names, TWO64, Var};
 use crate::point::{BindingMismatch, Point, check_bindings, solve_affine_bindings};
-use crate::presburger::{self, Verdict};
 use crate::sig::{self, CapKind, Scope, Sig};
 use crate::syntax::{FnKind, Mode, SInv, SLin};
 use crate::transfer::{Access, AccessProof, AccessRequirement, AddSub, Operand, branch};
+use nocompiler_logic::integer::checked::formula::Formula;
+use nocompiler_logic::integer::checked::lin::{Lin, Names, TWO64, Var};
+use nocompiler_logic::integer::checked::omega::{self, Verdict};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
@@ -831,19 +831,18 @@ impl<'a> FnCheck<'a> {
     fn prove_with(&mut self, st: &State, goal: &Formula, why: &str, extra: Vec<Formula>) -> bool {
         // reachability pruning only sharpens: a small budget suffices
         let budget = if why == "edge reachable?" {
-            presburger::Budget {
+            omega::Budget {
                 constraints: 20_000,
                 ..Default::default()
             }
         } else {
-            presburger::Budget::default()
+            omega::Budget::default()
         };
-        let (proved, trace) =
-            presburger::query(presburger::QueryPolicy::Projected(budget), goal, || {
-                let mut h = self.hyps(st);
-                h.extend(extra);
-                h
-            });
+        let (proved, trace) = omega::query(omega::QueryPolicy::Projected(budget), goal, || {
+            let mut h = self.hyps(st);
+            h.extend(extra);
+            h
+        });
         if let Some(trace) = trace {
             self.nqueries += 1;
             Query::record(
@@ -2143,8 +2142,7 @@ impl<'a> FnCheck<'a> {
 
     /// Bounds read off the facts are hints and must still be established by a query.
     fn int_bound(&mut self, st: &State, e: &Lin, upper: bool) -> Option<i128> {
-        let (bound, goal) =
-            presburger::affine_bound(st.facts.iter().map(|(_, fact)| fact), e, upper)?;
+        let (bound, goal) = omega::affine_bound(st.facts.iter().map(|(_, fact)| fact), e, upper)?;
         self.prove_plain(st, &goal, "operand bound")
             .then_some(bound)
     }

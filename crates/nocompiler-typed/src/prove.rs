@@ -3,16 +3,10 @@
 //! records `proved` only when this succeeds with the axioms the proof mode accepts (ledger.rs `Proof`;
 //! docs/trust.md "Proof modes": native by default, `--kernel-only` the standard axioms only).
 
-use std::path::Path;
-
-// Moved to `nocompiler-proof` (the old paths stay).
-pub use nocompiler_proof::axioms::{
-    AXIOM_REPORT, AxiomPolicy, Evidence, KERNEL_ONLY_ENV, KERNEL_ONLY_FLAG, NATIVE_KINDS,
-    STANDARD_AXIOMS, accepted, axiom_command, decide_tactic, extra_axioms, kernel_only,
-    native_option_in, parse_axiom_report, reported_axioms, run_lean, run_module, set_kernel_only,
-    standard, take_kernel_only_flag,
+use nocompiler_proof::axioms::{
+    AXIOM_REPORT, accepted, axiom_command, parse_axiom_report, run_module,
 };
-pub use nocompiler_proof::lean_dir::default_lean_dir;
+use std::path::Path;
 
 /// The certificate path (docs/implementation/typed.md "Certificates"): the exported module's record and
 /// `def code` (cut before its search-mode theorems) go through compiled Lean evaluation.

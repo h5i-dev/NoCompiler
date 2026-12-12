@@ -7,10 +7,10 @@ use crate::{
     },
     target::Target,
 };
+use nocompiler_logic::integer::checked::lin::{Lin, Var};
 use nocompiler_typed::{
     asm::Func,
     isa::{Instr, Reg, SP, ZERO},
-    lin::{Lin, Var},
 };
 use std::collections::{BTreeMap, BTreeSet};
 

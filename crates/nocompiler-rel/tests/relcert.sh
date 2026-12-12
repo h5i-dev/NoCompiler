@@ -23,9 +23,9 @@ ok=0
 bad=0
 fail() { bad=$((bad + 1)); echo "FAIL $*"; }
 
-# cert to-lean|to-text FILE [LABELS_L LABELS_R]: nocompiler-rel cert convert under the case budget
+# cert lean|text FILE [LABELS_L LABELS_R]: nocompiler-rel cert convert --to lean|text under the case budget
 cert() {
-    local to=${1#to-} f=$2
+    local to=$1 f=$2
     shift 2
     local args=()
     [ $# -eq 2 ] && args=(--labels-left "$1" --labels-right "$2")
@@ -38,16 +38,16 @@ roundtrip() {
     shift 2
     local d=$TMP/rt
     rm -rf "$d"; mkdir -p "$d"
-    if ! cert to-lean "$t" "$@" > "$d/l1" 2> "$d/err"; then
+    if ! cert lean "$t" "$@" > "$d/l1" 2> "$d/err"; then
         fail "$name: to-lean: $(tail -1 "$d/err")"; return
     fi
-    if ! cert to-text "$d/l1" "$@" > "$d/t2" 2> "$d/err"; then
+    if ! cert text "$d/l1" "$@" > "$d/t2" 2> "$d/err"; then
         fail "$name: to-text: $(tail -1 "$d/err")"; return
     fi
-    if ! cert to-lean "$d/t2" "$@" > "$d/l2" 2> "$d/err"; then
+    if ! cert lean "$d/t2" "$@" > "$d/l2" 2> "$d/err"; then
         fail "$name: to-lean (printed back): $(tail -1 "$d/err")"; return
     fi
-    cert to-text "$d/l2" "$@" > "$d/t3" 2> /dev/null
+    cert text "$d/l2" "$@" > "$d/t3" 2> /dev/null
     if ! cmp -s "$d/l1" "$d/l2"; then
         fail "$name: the Lean term changes through text"; diff "$d/l1" "$d/l2" | head -4; return
     fi
@@ -98,7 +98,7 @@ n=0
 for f in ${RELCERT_CORPUS:-/tmp/relcheck-*/cert.lean}; do
     [ -f "$f" ] && [ $n -lt 50 ] && [ $SECONDS -lt $END ] || continue
     n=$((n + 1))
-    if ! cert to-text "$f" > "$TMP/corpus.txt" 2> "$TMP/err"; then
+    if ! cert text "$f" > "$TMP/corpus.txt" 2> "$TMP/err"; then
         fail "to-text $f: $(tail -1 "$TMP/err")"; continue
     fi
     roundtrip "$f" "$TMP/corpus.txt"
@@ -106,7 +106,7 @@ done
 
 # malformed text is refused
 printf 'cut L .nowhere R .nowhere\n  L a0 = (\n' > "$TMP/bad.txt"
-if cert to-lean "$TMP/bad.txt" > /dev/null 2>&1; then fail "malformed text accepted"; else ok=$((ok + 1)); fi
+if cert lean "$TMP/bad.txt" > /dev/null 2>&1; then fail "malformed text accepted"; else ok=$((ok + 1)); fi
 
 echo "relcert: $ok ok, $bad failed in ${SECONDS}s"
 [ $bad -eq 0 ]

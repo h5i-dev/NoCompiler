@@ -1,10 +1,15 @@
 //! `sum` jumps: a summarized inner loop's effect and its update facts.
 
-use super::*;
+use crate::reorder::*;
 
 impl Ctx<'_> {
     /// A sum jump at its head: the sum's variables from the head equations, the exit state.
-    pub(super) fn jump(&mut self, sb: &SumBlock, s: &St8, facts: &[T]) -> Option<(St8, u64)> {
+    pub(in crate::reorder) fn jump(
+        &mut self,
+        sb: &SumBlock,
+        s: &St8,
+        facts: &[T],
+    ) -> Option<(St8, u64)> {
         if sound() {
             part::facts(|current| *current.borrow_mut() = facts.to_vec());
         }
@@ -206,7 +211,7 @@ impl Ctx<'_> {
 }
 
 /// Check the data update and counter transition in one visit to an inner loop.
-pub(super) fn loop_update_facts(
+pub(in crate::reorder) fn loop_update_facts(
     fetch: &dyn Fn(u64) -> Option<Instr>,
     sum: &SumBlock,
 ) -> Result<(Vec<String>, Vec<String>), String> {
@@ -306,7 +311,7 @@ pub(super) fn loop_update_facts(
     Ok((facts, transitions))
 }
 
-pub(super) fn inner_effect(
+pub(in crate::reorder) fn inner_effect(
     spec: &SumBlock,
     counter: u64,
     initial: &St8,

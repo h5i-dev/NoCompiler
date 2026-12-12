@@ -8,10 +8,8 @@ use crate::{
     memory::Regions,
     target::Target,
 };
-use nocompiler_typed::{
-    isa::Reg,
-    lin::{Lin, Names, Var},
-};
+use nocompiler_logic::integer::checked::lin::{Lin, Names, Var};
+use nocompiler_typed::isa::Reg;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 

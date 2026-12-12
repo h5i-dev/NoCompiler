@@ -38,6 +38,7 @@ jobs:
     outputs:
       code: ${{ steps.diff.outputs.code }}
       lean: ${{ steps.diff.outputs.lean }}
+      person: ${{ steps.diff.outputs.person }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -50,7 +51,7 @@ jobs:
           if [ "$EVENT" = pull_request ]; then
             scripts/ci/changes.sh "$BASE" | tee -a "$GITHUB_OUTPUT"
           else
-            printf 'code=true\nlean=true\n' | tee -a "$GITHUB_OUTPUT"
+            printf 'code=true\nlean=true\nperson=true\n' | tee -a "$GITHUB_OUTPUT"
           fi
 
   # The Lean library, then everything that needs it, each on its own runner. One `core`
@@ -147,6 +148,38 @@ jobs:
           read -ra targets <<< "$LAKE_TARGETS"
           ../scripts/ci/lake.sh build "${targets[@]}"
       - name: Save this group's Lean build
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && steps.lake.outcome == 'success' && steps.lean.outputs.build-hit != 'true' }}
+        uses: actions/cache/save@v4
+        with:
+          path: lean/.lake/build
+          key: ${{ steps.lean.outputs.build-key }}
+
+  # The person benchmark's function-level theorems (Person.Targets.Function, the roots of
+  # benchmarks/optimization/person/statements.toml) on top of the `lean` job's build, when the
+  # person files or the library they import change (scripts/ci/changes.sh, `person`). The kernel
+  # scans (Person.Targets.Scans) and the program theorem stay local (person README).
+  person:
+    needs: [changes, lean]
+    if: needs.changes.outputs.person == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Lean (elan and this job's cached build)
+        id: lean
+        uses: ./.github/actions/lean
+        with:
+          build-cache: person
+      - uses: actions/download-artifact@v4
+        with:
+          name: lean-build
+          path: ${{ runner.temp }}/lean-build
+      - run: scripts/ci/lean-build-artifact.sh unpack "$RUNNER_TEMP/lean-build"
+      - name: lake build Person.Targets.Function
+        id: lake
+        working-directory: lean
+        run: ../scripts/ci/lake.sh build Person.Targets.Function
+      - name: Save this job's Lean build
         if: ${{ !cancelled() && github.ref == 'refs/heads/main' && steps.lake.outcome == 'success' && steps.lean.outputs.build-hit != 'true' }}
         uses: actions/cache/save@v4
         with:
@@ -779,7 +812,7 @@ jobs:
   # purpose (`changes`, typed-plan), fails when any job failed or was cancelled.
   ci-ok:
     if: always()
-    needs: [changes, core, thumb-oracles, check, macos, test, toolkit-gates, installer, rust-typed]
+    needs: [changes, core, person, thumb-oracles, check, macos, test, toolkit-gates, installer, rust-typed]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

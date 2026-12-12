@@ -3,9 +3,9 @@
 #![allow(unused_imports)]
 
 use crate::{rules, sigpre};
-use nocompiler_typed::{
+use nocompiler_proof::{
+    axioms::{AxiomPolicy, Evidence},
     lean_runtime::{self, Completion, Limits, Mode, Run},
-    prove::{AxiomPolicy, Evidence},
 };
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
@@ -95,7 +95,7 @@ pub(crate) fn source_spec(spec: &str) -> (String, Option<String>) {
 /// Assemble and link `spec` (`FILE.s[:fn]`) as the corpus harness does; read its code image.
 pub fn side(spec: &str, tag: &str, tmp: &Path) -> Result<Side, String> {
     // a linked ELF file (`FILE.elf:FUNCTION` or `FILE.elf:START:END`): read, not assembled
-    if let Some(side) = crate::deploy::elf_side(spec) {
+    if let Some(side) = crate::deployment::image::elf_side(spec) {
         return side;
     }
     let (src, f) = source_spec(spec);
@@ -138,7 +138,7 @@ pub fn side(spec: &str, tag: &str, tmp: &Path) -> Result<Side, String> {
     link(&local_text, &obj, &elf, tmp, tag)?;
     let bytes = std::fs::read(&elf).map_err(|e| e.to_string())?;
     if bytes.get(4) == Some(&1) && bytes.get(18..20) == Some(&[40, 0]) {
-        return crate::deploy::read_thumb_side(
+        return crate::deployment::image::read_thumb_side(
             spec,
             &elf.to_string_lossy(),
             &src,

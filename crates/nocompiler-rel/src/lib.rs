@@ -4,20 +4,17 @@
 
 pub mod a64;
 mod a64_infer;
-pub(crate) mod analysis;
 pub mod api;
 pub mod cert_cli;
 pub(crate) mod cert_edit;
 pub mod check;
 pub mod checker;
 pub mod cli;
-pub mod cutplane;
-pub mod deploy;
+pub mod deployment;
 pub mod emu;
 pub mod equiv_cli;
 pub mod equivalence;
 pub mod infer;
-pub(crate) mod rowquery;
 /// `safe prove` moved to `nocompiler_typed::safe_prove`; this path stays.
 pub mod kernel {
     pub use nocompiler_typed::safe_prove::*;
@@ -34,6 +31,7 @@ pub mod rules;
 pub mod segment;
 pub mod sigpre;
 pub mod smt;
+pub(crate) mod symbolic;
 pub mod thumb;
 mod thumb_infer;
 

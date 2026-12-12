@@ -70,9 +70,9 @@ pub enum DevCommand {
     /// Check lemmas and report their provenance.
     Lemmas(cli::LemmaArgs),
     /// The dead map of a function and its leaf callees for a lockstep (Lean-checked table).
-    FnMask(crate::analysis::fnmask::FnMaskArgs),
+    FnMask(crate::deployment::analysis::fnmask::FnMaskArgs),
     /// Enumerate candidate RV64 code address origins from a static ELF.
-    AddrOrigins(crate::analysis::addr_origins::AddrOriginsArgs),
+    AddrOrigins(crate::deployment::analysis::addr_origins::AddrOriginsArgs),
     /// Run the RV64 straight-line Rust checker on linked ELF ranges
     /// (`--left FILE:ENTRY:SIZE --right FILE:ENTRY:SIZE`).
     CheckRanges(cli::CheckArgs),
@@ -147,21 +147,21 @@ pub struct EquivArgs {
 #[derive(Args)]
 pub struct FunctionOptions {
     /// Output registers (default: a0 on RV64, x0 on AArch64).
-    #[arg(long, default_value = "a0")]
-    outs: String,
+    #[arg(long)]
+    outs: Option<String>,
     /// Unobserved stack bytes below the entry stack pointer.
     #[arg(long)]
     zone: Option<u64>,
     /// Bytes below the entry stack pointer where the right function's entry memory may differ
     /// (RV64 general checker; `total_equiv_left_zone` in kernel mode).
-    #[arg(long, default_value_t = 0)]
-    entry_zone: u64,
+    #[arg(long)]
+    entry_zone: Option<u64>,
     /// Additional entry fact in the selected proof route's term syntax (repeatable).
     #[arg(long)]
     pre: Vec<String>,
     /// RV64 entry registers that hold sign-extended 32-bit values.
-    #[arg(long, default_value = "")]
-    sext: String,
+    #[arg(long)]
+    sext: Option<String>,
     /// RV64 signed entry range REG:LO:HI (repeatable).
     #[arg(long)]
     range: Vec<String>,
@@ -176,12 +176,12 @@ pub struct FunctionOptions {
     /// (0: off; default 60).
     #[arg(long)]
     goal_secs: Option<u64>,
-    /// After a rejection with an open goal, assume it and check again, up to N times.
-    #[arg(long, default_value_t = 0)]
-    goal_rounds: u32,
-    /// Which checker runs.
-    #[arg(long, value_enum, default_value_t = Strategy::Auto)]
-    strategy: Strategy,
+    /// After a rejection with an open goal, assume it and check again, up to N times (default 0).
+    #[arg(long)]
+    goal_rounds: Option<u32>,
+    /// Which checker runs (default auto).
+    #[arg(long, value_enum)]
+    strategy: Option<Strategy>,
     /// Omit the typed checker's unary facts at cuts (RV64 STy, AArch64 point types).
     #[arg(long)]
     no_sty: bool,
@@ -224,7 +224,7 @@ pub struct DevOptions {
     sides: bool,
 }
 
-fn proof_target(value: &str) -> Result<Target, &'static str> {
+pub(crate) fn proof_target(value: &str) -> Result<Target, &'static str> {
     match value {
         "riscv64-unknown-elf" => Ok(Target::Riscv64),
         "aarch64-unknown-elf" => Ok(Target::Aarch64),
@@ -249,20 +249,20 @@ fn whole_elf(arg: &str) -> bool {
 }
 
 impl FunctionOptions {
-    /// The first option given that only two functions take.
-    fn first_set(&self) -> Option<&'static str> {
+    /// The first option given (whatever its value) that only two functions take.
+    fn first_given(&self) -> Option<&'static str> {
         [
-            ("--outs", self.outs != "a0"),
+            ("--outs", self.outs.is_some()),
             ("--zone", self.zone.is_some()),
-            ("--entry-zone", self.entry_zone != 0),
+            ("--entry-zone", self.entry_zone.is_some()),
             ("--pre", !self.pre.is_empty()),
-            ("--sext", !self.sext.is_empty()),
+            ("--sext", self.sext.is_some()),
             ("--range", !self.range.is_empty()),
             ("--region", !self.region.is_empty()),
             ("--lemmas", self.lemmas.is_some()),
             ("--goal-secs", self.goal_secs.is_some()),
-            ("--goal-rounds", self.goal_rounds != 0),
-            ("--strategy", self.strategy != Strategy::Auto),
+            ("--goal-rounds", self.goal_rounds.is_some()),
+            ("--strategy", self.strategy.is_some()),
             ("--no-sty", self.no_sty),
             ("--no-cap", self.no_cap),
             ("--target", self.target.is_some()),
@@ -292,13 +292,13 @@ impl EquivArgs {
             || self.scope.is_some_and(|s| s > Scope::Function)
             || whole_elf(&self.orig)
             || whole_elf(&self.cand)
-            || self.replacement.first_set().is_some();
+            || self.replacement.first_given().is_some();
         if !program {
             return Ok(Route::Functions);
         }
         let only = self
             .functions
-            .first_set()
+            .first_given()
             .or_else(|| self.dev.first_function_only());
         if let Some(flag) = only {
             return Err(format!(
@@ -376,6 +376,14 @@ impl EquivArgs {
         if self.dev.sides && mode == VerificationMode::Prove {
             return usage("--sides applies to `equiv check`");
         }
+        // Two functions are proved equivalent (`Rel` certificates); no Lean theorem states a
+        // function-level refinement for the generated proof to target.
+        if self.property == Some(Property::Refinement) {
+            return usage(
+                "--property refinement: two functions are proved equivalent only (no function-level \
+                 refinement theorem); omit --property or give --property equivalence",
+            );
+        }
         let f = self.functions;
         let d = self.dev;
         let o = Opts {
@@ -383,18 +391,18 @@ impl EquivArgs {
             right: self.cand,
             outs: f.outs,
             zone: f.zone,
-            entry_zone: f.entry_zone,
+            entry_zone: f.entry_zone.unwrap_or(0),
             pre: f.pre,
-            sext: f.sext,
+            sext: f.sext.unwrap_or_default(),
             range: f.range,
             region: f.region,
             keep: self.keep,
             lemmas: f.lemmas,
             goal_secs: f.goal_secs,
-            goal_rounds: f.goal_rounds,
-            kernel: d.kernel || nocompiler_typed::prove::kernel_only(),
+            goal_rounds: f.goal_rounds.unwrap_or(0),
+            kernel: d.kernel || nocompiler_proof::axioms::kernel_only(),
             require_typed: d.require_typed,
-            strategy: f.strategy,
+            strategy: f.strategy.unwrap_or(Strategy::Auto),
             cert: self.cert,
             mode,
             infer: self.infer.map_or("", Inference::as_str).into(),
@@ -481,7 +489,7 @@ fn prove_functions(o: &Opts, target: Option<Target>) -> (Map<String, Value>, u8)
         prove::set_setting("REL_TARGET", target.as_str().into());
     }
     let preflight = [(&o.left, "left"), (&o.right, "right")].map(|(spec, side)| {
-        if let Some(elf_path) = crate::deploy::elf_path(spec) {
+        if let Some(elf_path) = crate::deployment::image::elf_path(spec) {
             return std::fs::read(elf_path)
                 .map_err(|e| format!("{side}: {elf_path}: {e}"))
                 .and_then(|bytes| {
@@ -701,6 +709,21 @@ mod tests {
         // an option of the other route is an error
         assert!(route(&format!("prove {o} c.s --function f --outs a1")).is_err());
         assert!(route(&format!("prove {o} c.s --function f --strategy dag")).is_err());
+        // given with its default value, still given: not silently dropped
+        for flag in [
+            "--outs a0",
+            "--entry-zone 0",
+            "--goal-rounds 0",
+            "--strategy auto",
+            "--sext a0",
+        ] {
+            assert!(
+                route(&format!("prove {o} c.s --function f {flag}")).is_err(),
+                "{flag}"
+            );
+        }
+        // --stack-zone 0 asks for the replacement route like any other value
+        assert_eq!(route("prove o.s c.s --stack-zone 0"), r("o.s", "c.s"));
         assert!(route("prove o.elf:g c.s --function f").is_err());
     }
 

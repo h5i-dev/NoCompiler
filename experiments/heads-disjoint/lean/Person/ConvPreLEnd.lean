@@ -11,7 +11,7 @@ open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.Rel.Reorder
 def decP := decLem (RC.hints ++ XL.hints)
   (Person.Conv.FastPath.LoadDecision.decS (decWxP Person.Conv.FastPath.Reorder.LevelDecision.decV) (decWxP Person.Conv.FastPath.Reorder.LevelDecision.decV))
 
-def preLRuns := preLB.runs Lowered.isa decP Person.Conv.Code.cLc Person.ConvHotGen.Elf.Drc
+def preLRuns := preLB.runs Lowered.isa decP Person.Conv.Code.cLc Person.Generated.HotPatch.Elf.Drc
 def preLE : Rel.Side × Path × List JRec :=
   match preLRuns with
   | some (e :: _) => e

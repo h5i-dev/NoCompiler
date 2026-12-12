@@ -3,7 +3,7 @@ import Person.Requant.Shared
 import Person.Requant.Contract
 import NoCompiler.Rel.Reorder.Checker
 
-/-! # The conv reorder block's certificate (both sides), as `nocompiler-rel cert explore --emit-replay` emits it for `conv/next4.cert` -/
+/-! # The conv reorder block's certificate (both sides), `nocompiler-rel cert convert --to lean conv/cert/replay.cert --labels-right conv/cert/reorder-img-labels-r.json` (line 2) -/
 
 set_option maxRecDepth 200000
 namespace Person.Generated.Replay.Certificate

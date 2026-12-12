@@ -16,9 +16,9 @@
 
 #![allow(unused_imports)]
 
-use nocompiler_typed::{
+use nocompiler_proof::{
+    axioms::{AxiomPolicy, Evidence},
     lean_runtime::{self, Completion, Limits, Mode, Run},
-    prove::{AxiomPolicy, Evidence},
 };
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
@@ -100,7 +100,7 @@ mod tests {
 
     #[test]
     fn scoped_axiom_report_and_trust_modes() {
-        use nocompiler_typed::prove::reported_axioms;
+        use nocompiler_proof::axioms::reported_axioms;
         let native_policy = AxiomPolicy::Native(&["native_decide"]);
         let kernel = AxiomPolicy::Kernel;
         let report = |theorem: &str, axioms: &[&str]| {

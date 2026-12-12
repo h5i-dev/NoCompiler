@@ -449,7 +449,7 @@ registers and slots of the guarded ELF replay. -/
 theorem left_nest_head_of_facts {s v : State}
     (entry : Entry Person.ConvHot.Drc Person.ConvHot.ec s) (guard : Person.ConvGuard.Guard s)
     (pc : v.pc = 0x8d69c)
-    (zero : ∀ w : Nat → Word, Person.ConvCert.replayCert.R.left.rank.eval (Rel.regN v) v.mem w = 0)
+    (zero : ∀ w : Nat → Word, Person.Generated.Replay.Certificate.replayCert.R.left.rank.eval (Rel.regN v) v.mem w = 0)
     (pointers : Person.Fast.LeftSharedSlots.Holds s v)
     (parameters : SavedParameters s v) (inputs : InputShapeRegisters s v)
     (shape : SavedShape s v) (remaining : RemainingPins s v)
@@ -467,7 +467,7 @@ theorem left_nest_head_of_facts {s v : State}
     ⟨pc, pc, remaining.1, remaining.1, trivial, trivial,
       regs, regs, memory.symm, memory.symm, facts⟩
   have rank : (S.rank.eval (Rel.regN v) v.mem ρ.w).toNat = 0 := by
-    change (Person.ConvCert.replayCert.R.left.rank.eval (Rel.regN v) v.mem ρ.w).toNat = 0
+    change (Person.Generated.Replay.Certificate.replayCert.R.left.rank.eval (Rel.regN v) v.mem ρ.w).toNat = 0
     rw [zero]
     rfl
   have count := (left_nest_count guard shape).1
@@ -678,7 +678,7 @@ theorem left_nest_head {s v : State} {T : Typed.TokEnv} {ι : Typed.Val} {F : Ty
     (entry : Entry Person.ConvHot.Drc Person.ConvHot.ec s)
     (pre : Person.Conv.FastPath.CandidatePre.σL.Pre T ι F s) (guard : Person.ConvGuard.Guard s)
     (pc : v.pc = 0x8d69c)
-    (zero : ∀ w : Nat → Word, Person.ConvCert.replayCert.R.left.rank.eval (Rel.regN v) v.mem w = 0)
+    (zero : ∀ w : Nat → Word, Person.Generated.Replay.Certificate.replayCert.R.left.rank.eval (Rel.regN v) v.mem w = 0)
     (frame : ∀ x, ¬ (Spec.stackRegion s 352).mem x → v.mem x = s.mem x)
     (pointers : Person.Fast.LeftSharedSlots.Holds s v)
     (parameters : SavedParameters s v) (inputs : InputShapeRegisters s v)

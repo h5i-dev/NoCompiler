@@ -233,7 +233,7 @@ pub(super) fn cert_defs(cert: &str) -> Result<(String, usize), String> {
 }
 
 pub(super) fn table_thms(cert: &str) -> Result<String, String> {
-    let dec = nocompiler_typed::prove::decide_tactic();
+    let dec = nocompiler_proof::axioms::decide_tactic();
     let (mut t, n) = cert_defs(cert)?;
     let ents = 0..n;
     let mut v = Vec::new();

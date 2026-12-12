@@ -1,7 +1,7 @@
 //! Lean's normaliser (Rel/Symbolic/Arithmetic/Norm.lean), definition for definition: the same
 //! canonical terms, so the queries built from them are Lean's.
 
-use super::term::*;
+use crate::symbolic::term::*;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;

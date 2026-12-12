@@ -14,8 +14,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use nocompiler_rv::isa::{Instr, Reg, decode};
 
 use super::continuations::IndirectCalls;
-use super::elf::{Text, rd};
 use super::rv64::{cjump, fetch, upper};
+use crate::deployment::elf::{Text, rd};
 
 /// A dead map (pc, the registers that may differ) and the exception pcs.
 pub(crate) type DeadMapX = (Vec<(u64, Vec<u8>)>, Vec<u64>);

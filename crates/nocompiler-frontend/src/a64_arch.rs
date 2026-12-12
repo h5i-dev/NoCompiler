@@ -10,10 +10,10 @@ use crate::{
     memory::{Region, Regions, Requirements},
     target::Target,
 };
+use nocompiler_logic::integer::checked::lin::{Lin, Var};
 use nocompiler_typed::{
     a64::parse::{AddSubOp, Addr, Func, Ins, Label, ValOp, XReg},
     isa::Reg,
-    lin::{Lin, Var},
 };
 use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -790,7 +790,7 @@ mod tests {
         abi::{FieldKind, Permission},
         machine::MachineFunc,
     };
-    use nocompiler_typed::lin::Names;
+    use nocompiler_logic::integer::checked::lin::Names;
 
     #[test]
     fn a64_copy_loop_gets_valid_invariant_and_stack() {

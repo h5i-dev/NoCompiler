@@ -1,8 +1,8 @@
 //! `map` jumps: the reads a map summary checks and the zone it may write.
 
-use super::*;
+use crate::reorder::*;
 
-pub(super) fn replay_map_misses(
+pub(in crate::reorder) fn replay_map_misses(
     path: &[T],
     mut memory: &T,
     base: &T,
@@ -62,7 +62,7 @@ pub(super) fn replay_map_misses(
 }
 
 /// The stack interval reserved for a map includes every produced byte.
-pub(super) fn replay_map_zone(
+pub(in crate::reorder) fn replay_map_zone(
     path: &[T],
     frame: &MapFrame,
     above: u64,
@@ -106,7 +106,7 @@ pub(super) fn replay_map_zone(
     Some(goal)
 }
 
-pub(super) fn map_read_checks(spec: &SumBlock) -> Result<Vec<String>, String> {
+pub(in crate::reorder) fn map_read_checks(spec: &SumBlock) -> Result<Vec<String>, String> {
     let start = spec.start.clone().ok_or("missing map start")?;
     let base = spec.base.clone().ok_or("missing map base")?;
     let bound = spec.bound.clone().ok_or("missing map bound")?;

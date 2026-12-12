@@ -3,9 +3,9 @@
 #![allow(unused_imports)]
 
 use crate::{rules, sigpre};
-use nocompiler_typed::{
+use nocompiler_proof::{
+    axioms::{AxiomPolicy, Evidence},
     lean_runtime::{self, Completion, Limits, Mode, Run},
-    prove::{AxiomPolicy, Evidence},
 };
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
@@ -540,7 +540,7 @@ theorem uni_ok : cert.uniOkWith fnL fnR = true := (and5 all_ok).2.2.2.2
         if let Some(c) = rel_cert(&lr.out) {
             match crate::certificate::format_certificate(
                 &c,
-                crate::certificate::Isa::Rv64,
+                crate::certificate::Target::Riscv64,
                 Some(&self.l.labels),
                 Some(&self.r.labels),
             ) {
@@ -747,7 +747,7 @@ pub(crate) fn general(
             given = Some(with_ez(text));
         } else {
             match crate::certificate::parse_certificate_lean(
-                crate::certificate::Isa::Rv64,
+                crate::certificate::Target::Riscv64,
                 &text,
                 Some(outs64.clone()),
                 Some(zone),
@@ -840,7 +840,7 @@ pub(crate) fn general(
             .filter(|t| !t.trim().is_empty())
             .filter_map(|t| {
                 crate::certificate::parse_certificate_lean(
-                    crate::certificate::Isa::Rv64,
+                    crate::certificate::Target::Riscv64,
                     t,
                     Some(outs64.clone()),
                     Some(zone),
@@ -1147,7 +1147,7 @@ pub(crate) fn general(
     // the certificate as text: what to edit when it is rejected (then `--cert cert.txt`)
     match crate::certificate::format_certificate(
         &cert,
-        crate::certificate::Isa::Rv64,
+        crate::certificate::Target::Riscv64,
         Some(&l.labels),
         Some(&r.labels),
     ) {

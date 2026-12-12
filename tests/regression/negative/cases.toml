@@ -581,7 +581,7 @@ timeout = 900
 id = "elf-et-rel"
 label = "semantic-negative"
 plan = "§4 binding: an ET_REL input"
-what = "nocompiler equiv verify on a relocatable object (aarch64-sum.rel): invalid input"
+what = "nocompiler equiv prove on a relocatable object (aarch64-sum.rel): invalid input"
 run = ["{bin}/nocompiler", "equiv", "prove", "lean/RelTests/deployment-fixtures/aarch64-sum.rel:sum", "lean/RelTests/deployment-fixtures/aarch64-sum.rel:sum", "--scope", "region"]
 
 [[case]]

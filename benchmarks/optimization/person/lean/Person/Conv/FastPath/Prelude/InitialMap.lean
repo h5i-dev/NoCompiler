@@ -19,7 +19,7 @@ abbrev J0 : MapSpec := replaySpec.maps[0]'(by decide)
 
 /-- The pack map: `J0` with the filter's facts weakened to `factFilter` (the filter's first `2n`
     bytes wholly below `Sp` or wholly above the 2384-byte stack window) and `factNoWrap` (no wrap up
-    to its last byte), as `conv/scripts/regen-certs.sh` (map-facts.lines) now emits them. Only the prelude and the repack
+    to its last byte), written here by hand (`conv/cert/map-facts.lines` keeps the placement order). Only the prelude and the repack
     edge establish these facts; no other check of `DataR` uses them. -/
 abbrev J : MapSpec :=
   { J0 with C := { J0.C with facts := J0.C.facts.take 3 ++

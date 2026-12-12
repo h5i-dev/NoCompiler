@@ -1,6 +1,5 @@
-//! Text edits of a certificate in the text notation, for certificates derived from another:
-//! `cert relocate` (one side's code moved by a fixed offset) and `cert splice` (lines inserted
-//! after an anchor). Both copy every other line unchanged.
+//! `cert relocate`: a certificate in the text notation with one side's code moved by a fixed
+//! offset (the same code linked elsewhere). Every other line is copied unchanged.
 
 use std::fmt::Write as _;
 
@@ -24,30 +23,6 @@ pub struct RelocateArgs {
     /// Where the moved labels go.
     #[arg(long, value_name = "OUT.json", requires = "labels")]
     labels_out: Option<String>,
-    /// A comment line put first (`# …`).
-    #[arg(long)]
-    header: Option<String>,
-    /// Write the certificate here (default: stdout).
-    #[arg(short, long, value_name = "OUT.cert")]
-    out: Option<String>,
-}
-
-#[derive(Args)]
-pub struct SpliceArgs {
-    /// The certificate (text notation).
-    file: String,
-    /// The lines to insert.
-    #[arg(long, value_name = "FILE")]
-    lines: String,
-    /// Insert after the first line starting with this prefix; repeated, each searched from the
-    /// previous match on.
-    #[arg(
-        long,
-        value_name = "PREFIX",
-        required = true,
-        allow_hyphen_values = true
-    )]
-    after: Vec<String>,
     /// A comment line put first (`# …`).
     #[arg(long)]
     header: Option<String>,
@@ -157,22 +132,6 @@ impl RelocateArgs {
             let text = format!("{{{}}}\n", items.join(", "));
             std::fs::write(output, text).map_err(|e| format!("{output}: {e}"))?;
         }
-        write_out(&self.out, with_header(&self.header, lines))
-    }
-}
-
-impl SpliceArgs {
-    pub fn run(&self) -> Result<String, String> {
-        let mut lines: Vec<String> = read(&self.file)?.lines().map(str::to_string).collect();
-        let insert: Vec<String> = read(&self.lines)?.lines().map(str::to_string).collect();
-        let mut at = 0;
-        for (n, prefix) in self.after.iter().enumerate() {
-            let from = if n == 0 { 0 } else { at + 1 };
-            at = (from..lines.len())
-                .find(|&k| lines[k].starts_with(prefix.as_str()))
-                .ok_or(format!("no line starting with `{prefix}`"))?;
-        }
-        lines.splice(at + 1..at + 1, insert);
         write_out(&self.out, with_header(&self.header, lines))
     }
 }
