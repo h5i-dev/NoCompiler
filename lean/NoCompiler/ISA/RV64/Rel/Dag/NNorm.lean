@@ -9,6 +9,7 @@ split) and the fuel induction over the mutual normalizers (`norm_spec`). A norma
 that extends `ds'`, `r` evaluates to `v`.
 -/
 namespace NoCompiler.ISA.RV64.Rel.DagN
+open NoCompiler.Rel.DagN
 open NoCompiler.Rel
 open NoCompiler NoCompiler.Rel
 open NoCompiler.Rel.Dag (eval_const eval_atom eval_add eval_scale eval_sub)

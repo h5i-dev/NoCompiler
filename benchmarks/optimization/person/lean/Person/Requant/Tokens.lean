@@ -66,11 +66,11 @@ set_option hygiene false in
     check of the unfolding of a requant goal exceeds 8 GB). -/
 macro "goal_unfold_at" : tactic => `(tactic| (
   simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at h
-  simp only [NoCompiler.ISA.RV64.Rel.Bv.B_evp] at h
-  simp only [NoCompiler.ISA.RV64.Rel.Bv.evp_var, NoCompiler.ISA.RV64.Rel.Bv.evp_lit, NoCompiler.ISA.RV64.Rel.Bv.evp_rop,
-    NoCompiler.ISA.RV64.Rel.Bv.evp_rwop, NoCompiler.ISA.RV64.Rel.Bv.evp_uop, NoCompiler.ISA.RV64.Rel.Bv.evp_sh,
-    NoCompiler.ISA.RV64.Rel.Bv.evp_shw, NoCompiler.ISA.RV64.Rel.Bv.evp_b2w, NoCompiler.ISA.RV64.Rel.Bv.evp_blit,
-    NoCompiler.ISA.RV64.Rel.Bv.evp_br, NoCompiler.ISA.RV64.Rel.Bv.evp_bnot, NoCompiler.ISA.RV64.Rel.Bv.evp_ite,
+  simp only [NoCompiler.Rel.Bv.B_evp] at h
+  simp only [NoCompiler.Rel.Bv.evp_var, NoCompiler.Rel.Bv.evp_lit, NoCompiler.Rel.Bv.evp_rop,
+    NoCompiler.Rel.Bv.evp_rwop, NoCompiler.Rel.Bv.evp_uop, NoCompiler.Rel.Bv.evp_sh,
+    NoCompiler.Rel.Bv.evp_shw, NoCompiler.Rel.Bv.evp_b2w, NoCompiler.Rel.Bv.evp_blit,
+    NoCompiler.Rel.Bv.evp_br, NoCompiler.Rel.Bv.evp_bnot, NoCompiler.Rel.Bv.evp_ite,
     Bool.cond_true, Bool.cond_false, Bool.cond_decide] at h
   simp only [NoCompiler.evalBr, NoCompiler.evalR,
     NoCompiler.evalRW, NoCompiler.evalU, NoCompiler.w32, NoCompiler.evalSh, NoCompiler.evalShW,

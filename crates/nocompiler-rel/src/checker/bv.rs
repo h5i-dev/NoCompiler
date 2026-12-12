@@ -21,8 +21,8 @@ use crate::prove::*;
 // Loop-free functions with branches (`Rel.BvEquiv`, `--strategy bitvector`)
 
 pub(crate) const BV_SIMPS: &str = "List.cons.injEq, and_true, evalR, evalRW, evalSh, evalShW, evalBr, evalU, w32, bool64, \
-sext32, zext32, NoCompiler.ISA.RV64.Rel.Bv.sll_bv, NoCompiler.ISA.RV64.Rel.Bv.srl_bv, NoCompiler.ISA.RV64.Rel.Bv.sra_bv, NoCompiler.ISA.RV64.Rel.Bv.sll32_bv, NoCompiler.ISA.RV64.Rel.Bv.srl32_bv, NoCompiler.ISA.RV64.Rel.Bv.sra32_bv, \
-NoCompiler.ISA.RV64.Rel.Bv.ror_bv, NoCompiler.ISA.RV64.Rel.Bv.rol_bv, NoCompiler.ISA.RV64.Rel.Bv.ror32_bv, NoCompiler.ISA.RV64.Rel.Bv.rol32_bv";
+sext32, zext32, NoCompiler.Rel.Bv.sll_bv, NoCompiler.Rel.Bv.srl_bv, NoCompiler.Rel.Bv.sra_bv, NoCompiler.Rel.Bv.sll32_bv, NoCompiler.Rel.Bv.srl32_bv, NoCompiler.Rel.Bv.sra32_bv, \
+NoCompiler.Rel.Bv.ror_bv, NoCompiler.Rel.Bv.rol_bv, NoCompiler.Rel.Bv.ror32_bv, NoCompiler.Rel.Bv.rol32_bv";
 
 pub(crate) fn evp_simps() -> String {
     [
@@ -201,14 +201,14 @@ pub(crate) fn prove_bv(
             let mut hs: Vec<String> = (0..list_len(cl))
                 .map(|k| {
                     format!(
-                        "  have hL{k} := (NoCompiler.ISA.RV64.Rel.Bv.B_evp _ _).symm.trans (hL _ {})",
+                        "  have hL{k} := (NoCompiler.Rel.Bv.B_evp _ _).symm.trans (hL _ {})",
                         mem(k)
                     )
                 })
                 .collect();
             hs.extend((0..list_len(cr)).map(|k| {
                 format!(
-                    "  have hR{k} := (NoCompiler.ISA.RV64.Rel.Bv.B_evp _ _).symm.trans (hR _ {})",
+                    "  have hR{k} := (NoCompiler.Rel.Bv.B_evp _ _).symm.trans (hR _ {})",
                     mem(k)
                 )
             }));
@@ -221,7 +221,7 @@ pub(crate) fn prove_bv(
 {}
   clear hL hR
   -- a step may already close the goal (contradicting path conditions): the rest runs on what is left
-  all_goals (try simp only [List.map_cons, List.map_nil, NoCompiler.ISA.RV64.Rel.Bv.W_evp, {evp}] at *)
+  all_goals (try simp only [List.map_cons, List.map_nil, NoCompiler.Rel.Bv.W_evp, {evp}] at *)
   all_goals (try simp only [pre] at hpre)
   all_goals (try simp only [{BV_SIMPS}] at *)
   all_goals bv_decide (config := {{ timeout := {sat} }})
