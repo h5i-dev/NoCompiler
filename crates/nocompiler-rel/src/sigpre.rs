@@ -22,8 +22,8 @@
 //! Nothing here is trusted: the Rust checker is not, and the Lean side states the regions and
 //! ranges it assumes in its theorem.
 
-use nocompiler_typed::formula::Formula;
-use nocompiler_typed::lin::{Lin, Var};
+use nocompiler_logic::integer::checked::formula::Formula;
+use nocompiler_logic::integer::checked::lin::{Lin, Var};
 use nocompiler_typed::sig::{CapKind, Sig};
 use nocompiler_typed::syntax::Mode;
 use std::collections::HashMap;
@@ -176,7 +176,7 @@ pub fn from_asm(src: &str, name: Option<&str>) -> Result<SigPre, String> {
             .ok_or(format!("no signature for {n}"))?,
         None => prog.sigs.first().ok_or("no signature")?,
     };
-    let mut names = nocompiler_typed::lin::Names::default();
+    let mut names = nocompiler_logic::integer::checked::lin::Names::default();
     let s = nocompiler_typed::sig::resolve(ss, *line, &mut names)?;
     Ok(of_sig(&s))
 }

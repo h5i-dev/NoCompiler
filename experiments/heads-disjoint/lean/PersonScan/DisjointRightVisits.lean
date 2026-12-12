@@ -12,8 +12,8 @@ namespace Person.Program.Linux
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Reorder
 open Person.Fast
 open Person.ConvNest (c0R c1R)
-open Person.ConvNest.OutputZoneRows (coordinateFacts gapFacts)
-open Person.ConvFinal (cRcF)
+open Person.Conv.FastPath.Right.OutputZoneRows (coordinateFacts gapFacts)
+open Person.Conv.FinalImage (cRcF)
 open Person.ConvHot (Drc)
 
 private abbrev M := PairCellReorder.mach
@@ -116,8 +116,8 @@ theorem right_pair_branch {w : Nat → Word} {N k : Nat} {s : State}
 theorem right_visit_branch {entry s : State} {N k : Nat}
     {T : Typed.TokEnv} {ι : Typed.Val} {F : Typed.TokFp}
     (inv : R.Inv M NoCompiler.ISA.RV64.Rel.Lowered.isa (FirstCellInputs.blockWords entry) N k s)
-    (pre : Person.ConvCandPre.σL.Pre T ι F entry) (guard : Person.ConvGuard.Guard entry)
-    (layout : ∀ c ∈ Person.ConvCandPre.σL.entryCaps, ∀ x, c.fp ι F x →
+    (pre : Person.Conv.FastPath.CandidatePre.σL.Pre T ι F entry) (guard : Person.ConvGuard.Guard entry)
+    (layout : ∀ c ∈ Person.Conv.FastPath.CandidatePre.σL.entryCaps, ∀ x, c.fp ι F x →
       ¬ (Spec.stackRegion entry 2384).mem x)
     (ra : aligned (s.reg 1) 4) (sp : aligned (s.reg 2) 16) :
     ∃ ρ : Env, (∀ j, j < 32 → ρ.w j = FirstCellInputs.blockWords entry j) ∧
@@ -175,8 +175,8 @@ def RightNextPairStep (w : Nat → Word) (N : Nat) : Prop :=
 /-- **visitsR** (all but the repack step, which is the hypothesis `next`). -/
 theorem right_visitsP {entry : State} {N : Nat}
     {T : Typed.TokEnv} {ι : Typed.Val} {F : Typed.TokFp}
-    (pre : Person.ConvCandPre.σL.Pre T ι F entry) (guard : Person.ConvGuard.Guard entry)
-    (layout : ∀ c ∈ Person.ConvCandPre.σL.entryCaps, ∀ x, c.fp ι F x →
+    (pre : Person.Conv.FastPath.CandidatePre.σL.Pre T ι F entry) (guard : Person.ConvGuard.Guard entry)
+    (layout : ∀ c ∈ Person.Conv.FastPath.CandidatePre.σL.entryCaps, ∀ x, c.fp ι F x →
       ¬ (Spec.stackRegion entry 2384).mem x)
     (entrySP : aligned (entry.reg 2) 16)
     (next : RightNextPairStep (FirstCellInputs.blockWords entry) N) :

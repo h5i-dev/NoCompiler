@@ -16,22 +16,22 @@ private abbrev callerMap := Person.Program.Caller.ReturnEvidence.Kdead
 /-- Lift the existing per-instruction dead-register check to the whole
 ConvEval epilogue. The incoming a1 need not agree. -/
 theorem paired_epilogue {Z : Word → Prop} {l r finish : RV64Mixed.State}
-    (path : Core.Steps (RV64Mixed.Step Person.Orig.imgL Perm.top)
+    (path : Core.Steps (RV64Mixed.Step Person.Program.Original.imgL Perm.top)
       (fun s => s.integer.pc ∈ Person.Program.Caller.Evidence.epilogue ∧
         s.integer.exit = none) l finish)
-    (reads : ∀ s, Core.Steps (RV64Mixed.Step Person.Orig.imgL Perm.top) (inP fullDom) l s →
+    (reads : ∀ s, Core.Steps (RV64Mixed.Step Person.Program.Original.imgL Perm.top) (inP fullDom) l s →
       s.integer.pc ∈ Person.Program.Caller.Evidence.epilogue →
-      ∀ raw op, Person.Orig.imgL.fetch s.integer.pc = some raw →
+      ∀ raw op, Person.Program.Original.imgL.fetch s.integer.pc = some raw →
         RV64Mixed.decodeFetched raw = some op →
         ∀ e ∈ RV64MixedLower.evs (raw.1, op) s, NoCompiler.Rel.Replacement.MissesRd Z e)
     (agree : AgV (vAt callerMap l.integer.pc) Z l r) :
     ∃ u, Core.Steps (RV64Mixed.Step Person.ConvHot.imgR Perm.top) (inP fullDom) r u ∧
       AgV (vAt callerMap finish.integer.pc) Z finish u := by
   have go {s t : RV64Mixed.State}
-      (steps : Core.Steps (RV64Mixed.Step Person.Orig.imgL Perm.top)
+      (steps : Core.Steps (RV64Mixed.Step Person.Program.Original.imgL Perm.top)
         (fun s => s.integer.pc ∈ Person.Program.Caller.Evidence.epilogue ∧
           s.integer.exit = none) s t) :
-      Core.Steps (RV64Mixed.Step Person.Orig.imgL Perm.top) (inP fullDom) l s →
+      Core.Steps (RV64Mixed.Step Person.Program.Original.imgL Perm.top) (inP fullDom) l s →
       ∀ v, AgV (vAt callerMap s.integer.pc) Z s v →
         ∃ u, Core.Steps (RV64Mixed.Step Person.ConvHot.imgR Perm.top) (inP fullDom) v u ∧
           AgV (vAt callerMap t.integer.pc) Z t u := by
@@ -76,14 +76,14 @@ from the adjacent slot. -/
 theorem returned_link {OS : Type} {model : Model OS} {choose : Selector OS}
     {call entry : Config OS} {saved before after : State}
     (callPc : call.cpu.integer.pc = 0x89f40)
-    (edge : Next (machine model Person.Orig.imgL choose) call entry)
+    (edge : Next (machine model Person.Program.Original.imgL choose) call entry)
     (save : SavedConv entry.cpu.integer saved) (sp : before.reg 2 = saved.reg 2)
     (frame : ∀ i < 16, before.mem (saved.reg 2 + 304 + BitVec.ofNat 64 i) =
       saved.mem (saved.reg 2 + 304 + BitVec.ofNat 64 i))
     (restore : RestoredConv before after) :
     after.reg 1 = 0x89f44 ∧ after.reg 8 = call.cpu.integer.reg 8 ∧
       after.reg 2 = call.cpu.integer.reg 2 := by
-  have ordinary : Person.Orig.imgL.fetch call.cpu.integer.pc ≠ some (.ordinary, 0x00000073) := by
+  have ordinary : Person.Program.Original.imgL.fetch call.cpu.integer.pc ≠ some (.ordinary, 0x00000073) := by
     rw [callPc, dispatcher_link_words.1]
     decide
   have hw := (hardware_projection ordinary edge).1
@@ -97,7 +97,7 @@ theorem caller_return_from_dispatch {OS : Type} {model : Model OS}
     {chooseL chooseR : Selector OS} {call entry l r : Config OS} {saved before : State}
     {Z : Word → Prop} {Inv : Execution OS → Execution OS → Prop}
     (callPc : call.cpu.integer.pc = 0x89f40)
-    (edge : Next (machine model Person.Orig.imgL chooseL) call entry)
+    (edge : Next (machine model Person.Program.Original.imgL chooseL) call entry)
     (save : SavedConv entry.cpu.integer saved) (sp : before.reg 2 = saved.reg 2)
     (frame : ∀ i < 16, before.mem (saved.reg 2 + 304 + BitVec.ofNat 64 i) =
       saved.mem (saved.reg 2 + 304 + BitVec.ofNat 64 i))
@@ -109,7 +109,7 @@ theorem caller_return_from_dispatch {OS : Type} {model : Model OS}
             let r' := {r with cpu := {r.cpu with integer := r.cpu.integer.setPc 0x89f44}}
             AgV (vAt Person.Program.Caller.Evidence.dispatcherMap 0x89f44) Z l'.cpu r'.cpu →
               Inv (.current l') (.current r')) :
-    BoundaryRule (machine model Person.Orig.imgL chooseL)
+    BoundaryRule (machine model Person.Program.Original.imgL chooseL)
       (machine model Person.ConvHot.imgR chooseR) Inv (.current l) (.current r) :=
   caller_return_rule restore.pc (returned_link callPc edge save sp frame restore).1
     restore.live agree exeL exeR post
@@ -129,12 +129,12 @@ theorem dispatcher_load_from_restored {OS : Type} {model : Model OS}
     (exeR : model.executable r.os r.cpu.integer.pc .ordinary)
     (accessL : RV64Mixed.Allowed (model.permissions l.os) (.integer (.load .ld 11 8 24)) l.cpu)
     (accessR : RV64Mixed.Allowed (model.permissions r.os) (.integer (.load .ld 11 8 24)) r.cpu)
-    (post : ∀ l' r', RV64Mixed.Step Person.Orig.imgL Perm.top l.cpu l' →
+    (post : ∀ l' r', RV64Mixed.Step Person.Program.Original.imgL Perm.top l.cpu l' →
       RV64Mixed.Step Person.ConvHot.imgR Perm.top r.cpu r' →
       l'.integer.pc = 0x89f48 → r'.integer.pc = 0x89f48 →
       l'.integer.reg Reg.a1 = r'.integer.reg Reg.a1 →
       Inv (.current {l with cpu := l'}) (.current {r with cpu := r'})) :
-    BoundaryRule (machine model Person.Orig.imgL chooseL)
+    BoundaryRule (machine model Person.Program.Original.imgL chooseL)
       (machine model Person.ConvHot.imgR chooseR) Inv (.current l) (.current r) := by
   have addr : ea l.cpu.integer 8 24 = ea caller 8 24 := by
     rw [resumed]

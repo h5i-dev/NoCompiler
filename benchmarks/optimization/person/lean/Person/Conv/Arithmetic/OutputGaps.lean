@@ -2,7 +2,7 @@ import NoCompiler.ISA.RV64.Spec
 
 /-! Byte disjointness of the output and the block frame, including an
 output whose one-past-the-end address is the end of the address space. -/
-namespace Person.ConvNest.OutputGaps
+namespace Person.Conv.Arithmetic.OutputGaps
 open NoCompiler
 
 theorem outside_of_region_gaps {out sp x : Word} {len reserved : Nat}
@@ -35,4 +35,4 @@ theorem gaps_of_disjoint {out sp : Word} {len : Nat} (nonempty : 0 < len)
     apply disjoint sp overlap
     change (sp - sp).toNat < 2384
     simp
-end Person.ConvNest.OutputGaps
+end Person.Conv.Arithmetic.OutputGaps

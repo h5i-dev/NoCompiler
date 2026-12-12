@@ -23,18 +23,18 @@ set_option nocompiler.native true
 namespace Person.RqFastL4
 open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context NoCompiler.Deployment.RV64
 
-theorem hg_slow_1_ok : HandGoal hg_slow_1 := @Person.RqGoals.slow_1
-theorem hg_goal_2_ok : HandGoal hg_goal_2 := @Person.RqGoals.goal_2
-theorem hg_goal_3_ok : HandGoal hg_goal_3 := @Person.RqGoals.goal_3
-theorem hg_goal_4_ok : HandGoal hg_goal_4 := @Person.RqGoals.goal_4
-theorem hg_goal_5_ok : HandGoal hg_goal_5 := @Person.RqGoals.goal_5
-theorem hg_goal_6_ok : HandGoal hg_goal_6 := @Person.RqGoals.goal_6
-theorem hg_goal_7_ok : HandGoal hg_goal_7 := @Person.RqGoals.goal_7
-theorem hg_goal_8_ok : HandGoal hg_goal_8 := @Person.RqGoals.goal_8
-theorem hg_goal_9_ok : HandGoal hg_goal_9 := @Person.RqGoals.goal_9
-theorem hg_goal_10_ok : HandGoal hg_goal_10 := @Person.RqGoals.goal_10
-theorem hg_goal_11_ok : HandGoal hg_goal_11 := @Person.RqGoals.goal_11
-theorem hg_goal_12_ok : HandGoal hg_goal_12 := @Person.RqGoals.goal_12
+theorem hg_slow_1_ok : HandGoal hg_slow_1 := @Person.Requant.Goals.slow_1
+theorem hg_goal_2_ok : HandGoal hg_goal_2 := @Person.Requant.Goals.goal_2
+theorem hg_goal_3_ok : HandGoal hg_goal_3 := @Person.Requant.Goals.goal_3
+theorem hg_goal_4_ok : HandGoal hg_goal_4 := @Person.Requant.Goals.goal_4
+theorem hg_goal_5_ok : HandGoal hg_goal_5 := @Person.Requant.Goals.goal_5
+theorem hg_goal_6_ok : HandGoal hg_goal_6 := @Person.Requant.Goals.goal_6
+theorem hg_goal_7_ok : HandGoal hg_goal_7 := @Person.Requant.Goals.goal_7
+theorem hg_goal_8_ok : HandGoal hg_goal_8 := @Person.Requant.Goals.goal_8
+theorem hg_goal_9_ok : HandGoal hg_goal_9 := @Person.Requant.Goals.goal_9
+theorem hg_goal_10_ok : HandGoal hg_goal_10 := @Person.Requant.Goals.goal_10
+theorem hg_goal_11_ok : HandGoal hg_goal_11 := @Person.Requant.Goals.goal_11
+theorem hg_goal_12_ok : HandGoal hg_goal_12 := @Person.Requant.Goals.goal_12
 theorem hand_ok : HandOk hand := (HandOk.cons hg_slow_1_ok (HandOk.cons hg_goal_2_ok (HandOk.cons hg_goal_3_ok (HandOk.cons hg_goal_4_ok (HandOk.cons hg_goal_5_ok (HandOk.cons hg_goal_6_ok (HandOk.cons hg_goal_7_ok (HandOk.cons hg_goal_8_ok (HandOk.cons hg_goal_9_ok (HandOk.cons hg_goal_10_ok (HandOk.cons hg_goal_11_ok (HandOk.cons hg_goal_12_ok HandOk.nil))))))))))))
 
 theorem chkL : fnL.check codeL = true := by nocompiler_check

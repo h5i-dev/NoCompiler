@@ -59,18 +59,18 @@ theorem query_step_pc {E : SysEnv} {img : RV64Mixed.Image} {s t : RV64Mixed.Stat
 /-- The checked hardware prefix reaches the query under every environment.
 The query contract then forces the original ELF to resume at 0xd0a70. -/
 theorem startup_query_resume {E : SysEnv} (preserves : QueryPreserving E) :
-    ∃ s t, ReachedM E Person.Orig.imgL fullDom Person.Program.Startup.Evidence.init s ∧
-      stepM E Person.Orig.imgL s t ∧ t.integer.pc = 0xd0a70#64 ∧
+    ∃ s t, ReachedM E Person.Program.Original.imgL fullDom Person.Program.Startup.Evidence.init s ∧
+      stepM E Person.Program.Original.imgL s t ∧ t.integer.pc = 0xd0a70#64 ∧
       ∃ result, t = {s with integer := s.integer.sysRet result} := by
   obtain ⟨s, path, fetch, live, pc, number, arg, _⟩ :=
     Person.Program.Startup.Evidence.reaches_brk_query
-  have lift {u v} (walk : Core.Steps (RV64Mixed.Step Person.Orig.imgL Perm.top)
-      (inP fullDom) u v) : Core.Steps (stepM E Person.Orig.imgL) (inP fullDom) u v := by
+  have lift {u v} (walk : Core.Steps (RV64Mixed.Step Person.Program.Original.imgL Perm.top)
+      (inP fullDom) u v) : Core.Steps (stepM E Person.Program.Original.imgL) (inP fullDom) u v := by
     induction walk with
     | refl => exact .refl _
     | step inside hw _ ih => exact .step inside (stepM_of_step hw) ih
   let t := {s with integer := E.next s.integer}
-  have step : stepM E Person.Orig.imgL s t := .inr ⟨fetch, live, rfl⟩
+  have step : stepM E Person.Program.Original.imgL s t := .inr ⟨fetch, live, rfl⟩
   have query : IsQuery s.integer := ⟨number, arg⟩
   exact ⟨s, t, lift path, step, by rw [query_step_pc preserves query fetch step, pc]; rfl,
     query_step preserves query fetch step⟩

@@ -289,6 +289,28 @@ impl<'a> Reader<'a> {
     }
 }
 
+/// A little-endian `u16` at `off`, `None` past the end (for callers that walk a header by
+/// offsets instead of through a [`Reader`]).
+pub fn u16_le(b: &[u8], off: usize) -> Option<u16> {
+    Some(u16::from_le_bytes(
+        b.get(off..off.checked_add(2)?)?.try_into().ok()?,
+    ))
+}
+
+/// A little-endian `u32` at `off`, `None` past the end.
+pub fn u32_le(b: &[u8], off: usize) -> Option<u32> {
+    Some(u32::from_le_bytes(
+        b.get(off..off.checked_add(4)?)?.try_into().ok()?,
+    ))
+}
+
+/// The NUL-terminated string at `off` (lossy UTF-8), `None` past the end or unterminated.
+pub fn cstr_lossy(b: &[u8], off: usize) -> Option<String> {
+    let s = b.get(off..)?;
+    let e = s.iter().position(|x| *x == 0)?;
+    Some(String::from_utf8_lossy(&s[..e]).into_owned())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

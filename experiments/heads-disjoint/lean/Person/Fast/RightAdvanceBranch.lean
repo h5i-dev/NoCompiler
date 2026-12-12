@@ -4,7 +4,7 @@ namespace Person.Fast.RightCellReplay.Advance
 
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen
 open PersonFullUse PersonEndpointUse
-open Person.ConvFinal (cRcF)
+open Person.Conv.FinalImage (cRcF)
 
 set_option maxRecDepth 60000
 set_option maxHeartbeats 1200000

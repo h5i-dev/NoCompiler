@@ -3,9 +3,9 @@
 #![allow(unused_imports)]
 
 use crate::{rules, sigpre};
-use nocompiler_typed::{
+use nocompiler_proof::{
+    axioms::{AxiomPolicy, Evidence},
     lean_runtime::{self, Completion, Limits, Mode, Run},
-    prove::{AxiomPolicy, Evidence},
 };
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
@@ -281,7 +281,7 @@ pub(crate) fn write_slots(
         "that `bv_decide` and `omega` did not prove. Replace each `sorry` with a proof, put this"
             .into(),
         format!("file next to `{base}`, and add `(proof lean {fname} NAME)`"),
-        "to each lemma; `nocompiler-rel dev lemmas FILE.lem --lean-check` checks the statements. -/"
+        "to each lemma; `nocompiler equiv dev lemmas FILE.lem --lean-check` checks the statements. -/"
             .into(),
         String::new(),
         "open NoCompiler".into(),

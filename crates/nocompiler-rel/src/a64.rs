@@ -12,7 +12,8 @@
 //!
 //! Nothing here is trusted: the verdict is a Lean theorem whose axioms are checked.
 
-use nocompiler_typed::prove::Evidence;
+use crate::certificate::CertRegisters;
+use nocompiler_proof::axioms::Evidence;
 use serde_json::{Map, Value, json};
 use std::path::Path;
 
@@ -33,15 +34,11 @@ pub fn is_a64(s: &Side) -> bool {
 
 /// The result registers: `--outs` in AArch64 names (`x0,x1`); RISC-V's default `a0` is `x0`.
 pub fn outs(o: &Opts) -> Result<Vec<u8>, String> {
-    let text = if o.outs == "a0" {
-        "x0"
-    } else {
-        o.outs.as_str()
-    };
+    let text = o.outs.as_deref().unwrap_or("x0");
     text.split(',')
         .filter(|x| !x.trim().is_empty())
         .map(|x| {
-            crate::certificate::Isa::A64
+            nocompiler_typed::target::Target::Aarch64
                 .regidx(x.trim())
                 .map(|r| r as u8)
                 .ok_or(format!("--outs: unknown AArch64 register {x}"))
@@ -338,7 +335,7 @@ fn region_a64(text: &str) -> Result<String, String> {
     if p.len() != 3 && !(p.len() == 4 && p[3] == "ro") {
         return Err(format!("{text}: REG:OFF:LEN[:ro] expected"));
     }
-    let r = crate::certificate::Isa::A64
+    let r = nocompiler_typed::target::Target::Aarch64
         .regidx(p[0])
         .ok_or(format!("{text}: unknown AArch64 register"))?;
     let num = |t: &str| -> Result<i64, String> {
@@ -536,7 +533,7 @@ pub fn general(
             let t = crate::certificate::parse_expr(
                 p,
                 &std::collections::BTreeMap::new(),
-                crate::certificate::Isa::A64,
+                nocompiler_typed::target::Target::Aarch64,
             )
             .map_err(|e| format!("--pre {p}: {e}"))?;
             given_pre.push(crate::certificate::lean(&t));
@@ -549,7 +546,7 @@ pub fn general(
             let t = crate::certificate::parse_expr(
                 &f,
                 &std::collections::BTreeMap::new(),
-                crate::certificate::Isa::A64,
+                nocompiler_typed::target::Target::Aarch64,
             )
             .map_err(|e| format!("buffer fact {f}: {e}"))?;
             given_pre.push(crate::certificate::lean(&t));
@@ -576,7 +573,7 @@ pub fn general(
             text
         } else {
             match crate::certificate::parse_certificate_lean(
-                crate::certificate::Isa::A64,
+                nocompiler_typed::target::Target::Aarch64,
                 &text,
                 Some(outs64.clone()),
                 Some(zone),
@@ -626,7 +623,7 @@ pub fn general(
             .iter()
             .map(|text| {
                 crate::certificate::parse_certificate_lean(
-                    crate::certificate::Isa::A64,
+                    nocompiler_typed::target::Target::Aarch64,
                     text,
                     Some(outs64.clone()),
                     Some(zone),
@@ -760,7 +757,7 @@ end RelCheck
     std::fs::write(&cert_lean, format!("{cert}\n")).map_err(|e| e.to_string())?;
     match crate::certificate::format_certificate(
         &cert,
-        crate::certificate::Isa::A64,
+        nocompiler_typed::target::Target::Aarch64,
         Some(&l.labels),
         Some(&r.labels),
     ) {

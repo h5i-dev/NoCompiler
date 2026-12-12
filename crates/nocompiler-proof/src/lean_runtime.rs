@@ -270,6 +270,15 @@ pub fn memory_bytes(value: &str) -> Option<u64> {
     number.parse::<u64>().ok()?.checked_mul(1 << shift)
 }
 
+/// A `clap` value parser for memory limits (`--mem 8G`): a positive byte count with an optional
+/// K, M, G or T suffix, kept as written.
+pub fn memory_limit(value: &str) -> Result<String, &'static str> {
+    memory_bytes(value)
+        .filter(|n| *n > 0)
+        .map(|_| value.to_owned())
+        .ok_or("expected a positive byte count with an optional K, M, G or T suffix")
+}
+
 fn memory_mib(value: &str) -> Option<u64> {
     let mb = memory_bytes(value)? >> 20;
     (mb > 0).then_some(mb)

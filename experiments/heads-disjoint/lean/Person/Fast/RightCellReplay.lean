@@ -29,7 +29,7 @@ theorem checked :
     Person.Fast.PersonFullUse.play code Person.ConvHot.Drc cuts fuel entry seed tree = some outcomes :=
   Gen.replayOut_eq_some accepted
 
-theorem linked : ∀ pc w, code.fetch pc = some w → Person.ConvFinal.cRcF.fetch pc = some w :=
+theorem linked : ∀ pc w, code.fetch pc = some w → Person.Conv.FinalImage.cRcF.fetch pc = some w :=
   Person.Fast.PersonFinalMatches.rightMatched (by decide +kernel) (by decide) (by decide)
 
 #print axioms checked
@@ -38,7 +38,7 @@ end Person.Fast.RightCellReplay.Advance
 namespace Person.Fast.RightCellReplay.Advance
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen
 open Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse
-open Person.ConvFinal (cRcF)
+open Person.Conv.FinalImage (cRcF)
 open Person.ConvHot (Drc)
 
 private def resultByte : Tm :=
@@ -152,7 +152,7 @@ theorem accepted :
     (Person.Fast.PersonFullUse.play code Person.ConvHot.Drc cuts fuel entry seed tree).isSome = true := by
   decide +kernel
 
-theorem linked : ∀ pc w, code.fetch pc = some w → Person.ConvFinal.cRcF.fetch pc = some w :=
+theorem linked : ∀ pc w, code.fetch pc = some w → Person.Conv.FinalImage.cRcF.fetch pc = some w :=
   Person.Fast.PersonFinalMatches.rightMatched (by decide +kernel) (by decide) (by decide)
 
 end Person.Fast.RightCellReplay.EvenArgs
@@ -174,7 +174,7 @@ theorem accepted :
     (Person.Fast.PersonFullUse.play code Person.ConvHot.Drc cuts fuel entry seed tree).isSome = true := by
   decide +kernel
 
-theorem linked : ∀ pc w, code.fetch pc = some w → Person.ConvFinal.cRcF.fetch pc = some w :=
+theorem linked : ∀ pc w, code.fetch pc = some w → Person.Conv.FinalImage.cRcF.fetch pc = some w :=
   Person.Fast.PersonFinalMatches.rightMatched (by decide +kernel) (by decide) (by decide)
 
 end Person.Fast.RightCellReplay.OddArgs
@@ -196,7 +196,7 @@ theorem accepted :
     (Person.Fast.PersonFullUse.play code Person.ConvHot.Drc cuts fuel entry seed tree).isSome = true := by
   decide +kernel
 
-theorem linked : ∀ pc w, code.fetch pc = some w → Person.ConvFinal.cRcF.fetch pc = some w :=
+theorem linked : ∀ pc w, code.fetch pc = some w → Person.Conv.FinalImage.cRcF.fetch pc = some w :=
   Person.Fast.PersonFinalMatches.rightMatched (by decide +kernel) (by decide) (by decide)
 
 end Person.Fast.RightCellReplay.NextPair
@@ -205,7 +205,7 @@ namespace Person.Fast.RightCellReplay
 
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen
 open PersonFullUse PersonEndpointUse
-open Person.ConvFinal (cRcF)
+open Person.Conv.FinalImage (cRcF)
 open Person.ConvHot (Drc)
 
 abbrev Prefix (s : State) (P : State → Prop) :=

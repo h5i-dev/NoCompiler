@@ -1,12 +1,12 @@
 //! Signatures with their variables resolved (the note's 署名), and the conversion from
 //! the syntax tree.
 
-use crate::formula::Formula;
 use crate::isa::Reg;
-use crate::lin::{Lin, Names, TWO64, Var};
 use crate::syntax::{
     FnKind, Mode, RangeKind, SCap, SCapKind, SField, SFormula, SLin, SRegTy, SSig,
 };
+use nocompiler_logic::integer::checked::formula::Formula;
+use nocompiler_logic::integer::checked::lin::{Lin, Names, TWO64, Var};
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Debug, PartialEq, Eq)]

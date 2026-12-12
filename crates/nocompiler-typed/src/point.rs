@@ -1,8 +1,8 @@
 //! Stored program-point types and joins shared by the ISA checkers.
 
-use crate::formula::Formula;
-use crate::lin::{Lin, Var};
 use crate::sig::{CapKind, SigCap};
+use nocompiler_logic::integer::checked::formula::Formula;
+use nocompiler_logic::integer::checked::lin::{Lin, Var};
 use std::collections::BTreeMap;
 use std::ops::Add;
 

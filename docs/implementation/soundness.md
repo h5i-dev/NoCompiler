@@ -67,4 +67,4 @@ The ranked theorem says that a whole function run is safe. The type-guided relat
 
 ## The Rust checker mirrors the layers
 
-The Rust typed checker has the same split: a shared point record (register bindings, ordered facts, typed slots, held capabilities), a shared transfer over lowered operations, a shared point scheduler with edge, loop and call-boundary checks, and shared entailment and certificate code; each ISA supplies its parser, lowering, ABI and architectural extensions. Its verdict is only ever `checked`; it becomes a theorem through the Lean checker ([checker.md](checker.md)).
+The Rust typed checker has the same split: a shared point record (register bindings, ordered facts, typed slots, held capabilities), a shared transfer over lowered operations, a shared point scheduler with edge, loop and call-boundary checks, and shared entailment and certificate code; each ISA supplies its parser, lowering, ABI and architectural extensions. Its verdict is only ever `checked`; it becomes a theorem through the Lean checker ([typed.md](typed.md)).

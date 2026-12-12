@@ -34,7 +34,7 @@ A Rust checker, an inference procedure or a solver only proposes certificates: a
 
 ## Proof modes
 
-A checker verdict becomes a theorem by evaluating a Boolean checker on the program and its certificate (`Fn.check f code = true`, `Rel.checkVH … = true`, the ELF binding checks). Two modes:
+A checker verdict becomes a theorem by evaluating a Boolean checker on the program and its certificate (`Fn.check f code = true`, `ISA.RV64.Rel.checkVH … = true`, the ELF binding checks). Two modes:
 
 | Mode | Selected by | The check runs as | Axioms accepted |
 | --- | --- | --- | --- |

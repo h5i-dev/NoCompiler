@@ -1,0 +1,7 @@
+  # nonlinear facts for the store/load aliasing (decLem): sizes, then row-major indices in range
+  use mulBound H, W, 128, 128
+  use rowMajor p, P, 2 * j + 1, OD, 16384, 256
+  use rowMajor p, P, D - 1, D, 16384, 256
+  use rowMajor y, H, x, W, 128, 128
+  use rowMajor y * W + x, H * W, oc, OD, 16384, 256
+  use rowMajor y * W + x, H * W, D - 1, D, 16384, 256

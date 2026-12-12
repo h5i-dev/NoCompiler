@@ -15,7 +15,7 @@
 //!
 //! Nothing here is trusted: the verdict is a Lean theorem whose axioms are checked.
 
-use nocompiler_typed::prove::Evidence;
+use nocompiler_proof::axioms::Evidence;
 use serde_json::{Map, Value, json};
 use std::path::Path;
 
@@ -32,11 +32,7 @@ pub fn is_thumb(s: &Side) -> bool {
 /// The result registers: `--outs` in AAPCS32 names (`r0,r1`, `sp`, `lr`, `ip`, `fp`);
 /// RISC-V's default `a0` is `r0`.
 pub fn outs(o: &Opts) -> Result<Vec<u8>, String> {
-    let text = if o.outs == "a0" {
-        "r0"
-    } else {
-        o.outs.as_str()
-    };
+    let text = o.outs.as_deref().unwrap_or("r0");
     text.split(',')
         .filter(|x| !x.trim().is_empty())
         .map(|x| {
@@ -236,7 +232,7 @@ pub fn general(
             let t = crate::certificate::parse_expr(
                 p,
                 &std::collections::BTreeMap::new(),
-                crate::certificate::Isa::Thumb,
+                crate::certificate::Target::Thumb,
             )
             .map_err(|e| format!("--pre {p}: {e}"))?;
             given_pre.push(crate::certificate::lean(&t));
@@ -263,7 +259,7 @@ pub fn general(
             text
         } else {
             match crate::certificate::parse_certificate_lean(
-                crate::certificate::Isa::Thumb,
+                crate::certificate::Target::Thumb,
                 &text,
                 Some(outs64),
                 Some(zone),
@@ -314,7 +310,7 @@ pub fn general(
             .iter()
             .map(|text| {
                 crate::certificate::parse_certificate_lean(
-                    crate::certificate::Isa::Thumb,
+                    crate::certificate::Target::Thumb,
                     text,
                     Some(outs64.clone()),
                     Some(zone),
@@ -396,7 +392,7 @@ pub fn general(
     std::fs::write(&cert_lean, format!("{cert}\n")).map_err(|e| e.to_string())?;
     match crate::certificate::format_certificate(
         &cert,
-        crate::certificate::Isa::Thumb,
+        crate::certificate::Target::Thumb,
         Some(&l.labels),
         Some(&r.labels),
     ) {

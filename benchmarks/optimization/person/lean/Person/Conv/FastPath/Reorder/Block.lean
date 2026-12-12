@@ -6,7 +6,7 @@ import Person.Conv.FastPath.Decision
 /-!
 # ConvPerChannel's loop interchange, checked by the reorder rule
 
-`RC` is conv/cert/reorder.cert's reorder block (`nocompiler-rel cert to-lean`, labels
+`RC` is conv/cert/reorder.cert's reorder block (`nocompiler-rel cert convert --to lean`, labels
 conv/cert/reorder-labels-r.json), checked on the codes of `Person.Conv.FastPath.Reorder.Code`.
 -/
 namespace Person.ConvReorder

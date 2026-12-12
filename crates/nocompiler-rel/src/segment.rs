@@ -604,7 +604,11 @@ pub fn generate_segment(plan: &ReplayPlan, shared_image: bool) -> Result<String,
         .seeds
         .iter()
         .map(|text| {
-            crate::certificate::parse_expr(text, &BTreeMap::new(), crate::certificate::Isa::Rv64)
+            crate::certificate::parse_expr(
+                text,
+                &BTreeMap::new(),
+                crate::certificate::Target::Riscv64,
+            )
         })
         .collect::<Result<Vec<_>, _>>()?;
     let mut graph = Graph::default();

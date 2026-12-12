@@ -3,7 +3,7 @@ import Person.Conv.FastPath.Prelude.InitialMap
 
 /-! Close the rank arithmetic at the candidate's first cell once the
 cut's saved slots and buffer contents are identified by the replay. -/
-namespace Person.Fast.RightRankZero
+namespace Person.Conv.FastPath.Prelude.RightRankZero
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
 open Person.Fast.PairCellRightSegment
 
@@ -78,12 +78,12 @@ theorem inv_of_first_cut {w : Nat → Word} {ρ : Env} {v : State}
   exact ⟨N, positive, ⟨ρ, cut, alignedLink, uf, baseRegs, rankZero, nEq, buffers⟩⟩
 
 #print axioms inv_of_first_cut
-end Person.Fast.RightRankZero
+end Person.Conv.FastPath.Prelude.RightRankZero
 
-namespace Person.Fast.RightRankZero
+namespace Person.Conv.FastPath.Prelude.RightRankZero
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
 open Person.Fast.PairCellRightSegment
-open PersonInitialMap (Ready RankZero MapEntry RepackedHead Packed J)
+open Person.Conv.FastPath.Prelude.InitialMap (Ready RankZero MapEntry RepackedHead Packed J)
 
 private theorem pack_source {p : Env} {t : State} (entry : MapEntry p t) :
     p.m J.C.mem = t.mem := by
@@ -97,7 +97,7 @@ set_option maxRecDepth 12000 in
 private theorem filter_frame {p : Env} {t v : State}
     (entry : MapEntry p t)
     (baseEq : J.base.W p = t.reg 2 + 136) (depthBound : (J.NN p).toNat ≤ 256)
-    (frame : NoCompiler.Machine.MemoryFrame (PersonInitialMap.scratch (t.reg 2) ++ PersonInitialMap.packRegion p)
+    (frame : NoCompiler.Machine.MemoryFrame (Person.Conv.FastPath.Prelude.InitialMap.scratch (t.reg 2) ++ Person.Conv.FastPath.Prelude.InitialMap.packRegion p)
       t.mem v.mem) {i : Word} (hi : i < p.w 35) :
     v.mem (p.w 34 + i) = t.mem (p.w 34 + i) ∧
       v.mem (p.w 34 + p.w 35 + i) = t.mem (p.w 34 + p.w 35 + i) := by
@@ -107,9 +107,9 @@ private theorem filter_frame {p : Env} {t v : State}
   change t.reg 2 = r.w 33 at sp
   rw [pin 33 (by decide +kernel)] at sp
   have top := facts (.br .bltu (.var 33) (.lit 0x1000000000000000)) (by decide +kernel)
-  have side := facts PersonInitialMapRows.factFilter (by simp)
-  have nowrap := facts PersonInitialMapRows.factNoWrap (by simp)
-  rw [PersonInitialMapRows.factFilter, orT_B, Bool.or_eq_true] at side
+  have side := facts Person.Conv.FastPath.Prelude.InitialMapRows.factFilter (by simp)
+  have nowrap := facts Person.Conv.FastPath.Prelude.InitialMapRows.factNoWrap (by simp)
+  rw [Person.Conv.FastPath.Prelude.InitialMapRows.factFilter, orT_B, Bool.or_eq_true] at side
   change BitVec.ult (r.w 33) 0x1000000000000000#64 = true at top
   change (!(BitVec.ult (r.w 34 + 2#64 * r.w 35 - 1#64) (r.w 34))) = true at nowrap
   change (!(BitVec.ult (r.w 33) (r.w 34 + 2#64 * r.w 35))) = true ∨
@@ -124,9 +124,9 @@ private theorem filter_frame {p : Env} {t v : State}
     simpa only [BitVec.sub_zero] using h
   have hi' := BitVec.lt_def.mp hi
   have outside (x : Word) (hx : x.toNat < (t.reg 2).toNat ∨ (t.reg 2).toNat + 2384 ≤ x.toNat) :
-      ¬ NoCompiler.Machine.Footprint.mem (PersonInitialMap.scratch (t.reg 2) ++ PersonInitialMap.packRegion p) x := by
+      ¬ NoCompiler.Machine.Footprint.mem (Person.Conv.FastPath.Prelude.InitialMap.scratch (t.reg 2) ++ Person.Conv.FastPath.Prelude.InitialMap.packRegion p) x := by
     rintro ⟨region, member, hit⟩
-    simp only [List.mem_append, PersonInitialMap.scratch, PersonInitialMap.packRegion,
+    simp only [List.mem_append, Person.Conv.FastPath.Prelude.InitialMap.scratch, Person.Conv.FastPath.Prelude.InitialMap.packRegion,
       List.mem_singleton] at member
     rcases member with rfl | rfl
     · change (x - (t.reg 2 + 72#64)).toNat < 56 at hit
@@ -142,7 +142,7 @@ pair's actual source address, regardless of the channel index. -/
 theorem buffers_of_pair_map {p r : Env} {t v : State}
     (entry : MapEntry p t) (packedWords : Packed p v.mem)
     (baseEq : J.base.W p = t.reg 2 + 136) (depthBound : (J.NN p).toNat ≤ 256)
-    (frame : NoCompiler.Machine.MemoryFrame (PersonInitialMap.scratch (t.reg 2) ++ PersonInitialMap.packRegion p)
+    (frame : NoCompiler.Machine.MemoryFrame (Person.Conv.FastPath.Prelude.InitialMap.scratch (t.reg 2) ++ Person.Conv.FastPath.Prelude.InitialMap.packRegion p)
       t.mem v.mem)
     (sp : r.w 2 = t.reg 2)
     (filter : r.w 16 + 2#64 * r.w 39 * r.w 31 = p.w 34)
@@ -310,4 +310,4 @@ theorem inv_of_first_map_cell {w : Nat → Word} {p r : Env} {t v : State}
 
 #print axioms inv_of_first_map_cell
 #print axioms buffers_of_map
-end Person.Fast.RightRankZero
+end Person.Conv.FastPath.Prelude.RightRankZero

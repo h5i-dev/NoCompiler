@@ -41,7 +41,7 @@ private theorem odd_offset (p : Word) :
 /-- Project the concrete post-pack register values onto the recurrent
 cut at the first pixel of the new pair. -/
 theorem regs_of_repack {ρ p : Env} {t v : State} (saved : RepackSaved ρ t)
-    (head : PersonInitialMap.RepackedHead p t v) (depth : p.w 35 = ρ.w 31) :
+    (head : Person.Conv.FastPath.Prelude.InitialMap.RepackedHead p t v) (depth : p.w 35 = ρ.w 31) :
     ∀ q ∈ rightNestSpec.C.regsL, Rel.regN v q.1.val = q.2.W (nextPairEnv ρ v) := by
   have bias := (head.keptArgs (24, 44) (by decide)).trans saved.bias
   have param1 := (head.keptArgs (25, 45) (by decide)).trans saved.firstParam
@@ -86,7 +86,7 @@ private def indexed (r : Nat) : Tm := .rop .add (.var r) (.rop .mul (.lit 8) (.v
 /-- Translate the suffix's exact slot effects to the terms used by the
 nonoverlapping recurrent cut. -/
 theorem slots_of_repack {ρ p : Env} {t v : State} (saved : RepackSaved ρ t)
-    (head : PersonInitialMap.RepackedHead p t v)
+    (head : Person.Conv.FastPath.Prelude.InitialMap.RepackedHead p t v)
     (filter : ρ.w 16 + 2#64 * (ρ.w 39 + 1#64) * ρ.w 31 = p.w 34) :
     ∀ q ∈ rightNestSpec.C.slotsL, q.2.1 = 8 ∧
       loadVal .ld v.mem (q.1.W (nextPairEnv ρ v)) = q.2.2.W (nextPairEnv ρ v) := by

@@ -9,9 +9,9 @@
 //! The test is the checker's own Presburger procedure, asked whether the precondition implies
 //! `false`; an `Unknown` answer warns about nothing.
 
-use nocompiler_typed::formula::Formula;
-use nocompiler_typed::lin::Names;
-use nocompiler_typed::presburger::{Verdict, prove};
+use nocompiler_logic::integer::checked::formula::Formula;
+use nocompiler_logic::integer::checked::lin::Names;
+use nocompiler_logic::integer::checked::omega::{Verdict, prove};
 use nocompiler_typed::sig::{Scope, resolve_for};
 use nocompiler_typed::syntax::{FnKind, SSig};
 use nocompiler_typed::target::Target;

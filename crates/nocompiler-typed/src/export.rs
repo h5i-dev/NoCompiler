@@ -1,4 +1,4 @@
-//! Export of a checked program for the Lean checker (docs/implementation/checker.md): signatures,
+//! Export of a checked program for the Lean checker (docs/implementation/typed.md): signatures,
 //! the per-instruction state types (the record), loops, entry-register variables and the
 //! variable numbering, as a Lean file of `NoCompiler.Typed` definitions or as JSON.
 //!
@@ -7,11 +7,11 @@
 
 use crate::asm::{Func, Program};
 use crate::check::{Cap, Checker, FnExport, Report, State};
-use crate::formula::Formula;
 use crate::isa::{Instr, Reg, Target};
-use crate::lin::Lin;
 use crate::sig::{CapKind, Sig, SigCap};
 use crate::syntax::Mode;
+use nocompiler_logic::integer::checked::formula::Formula;
+use nocompiler_logic::integer::checked::lin::Lin;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write as _;
@@ -122,7 +122,7 @@ pub fn exported_sig(s: &Sig, ck: &Checker) -> Sig {
     exported_sig_at(s, ck, None)
 }
 
-/// The equations `ℓ_sym = address` a linked image gives (docs/implementation/checker.md).
+/// The equations `ℓ_sym = address` a linked image gives (docs/implementation/typed.md).
 fn sym_eqs(ck: &Checker, image: Option<&BTreeMap<String, u64>>) -> Vec<Formula> {
     sym_eqs_used(ck, image, None)
 }
@@ -147,8 +147,14 @@ fn sym_eqs_used(
 /// order, then its `out` variables, then every other variable below `fresh` in increasing
 /// order. A bijection of `[0, n)`, so the Lean checker's bounds (`< fresh`) are kept; the same
 /// signature text gets the same numbering in every file and function.
-fn canon(sig: &Sig, fresh: u32) -> BTreeMap<crate::lin::Var, crate::lin::Var> {
-    use crate::lin::Var;
+fn canon(
+    sig: &Sig,
+    fresh: u32,
+) -> BTreeMap<
+    nocompiler_logic::integer::checked::lin::Var,
+    nocompiler_logic::integer::checked::lin::Var,
+> {
+    use nocompiler_logic::integer::checked::lin::Var;
     let mut top = fresh;
     for v in sig
         .params
@@ -176,20 +182,28 @@ fn canon(sig: &Sig, fresh: u32) -> BTreeMap<crate::lin::Var, crate::lin::Var> {
         .collect()
 }
 
-fn as_lins(m: &BTreeMap<crate::lin::Var, crate::lin::Var>) -> BTreeMap<crate::lin::Var, Lin> {
+fn as_lins(
+    m: &BTreeMap<
+        nocompiler_logic::integer::checked::lin::Var,
+        nocompiler_logic::integer::checked::lin::Var,
+    >,
+) -> BTreeMap<nocompiler_logic::integer::checked::lin::Var, Lin> {
     m.iter().map(|(a, b)| (*a, Lin::var(*b))).collect()
 }
 
-fn ren_lin(e: &Lin, m: &BTreeMap<crate::lin::Var, Lin>) -> Lin {
+fn ren_lin(e: &Lin, m: &BTreeMap<nocompiler_logic::integer::checked::lin::Var, Lin>) -> Lin {
     e.subst_all(m).unwrap_or_else(|| e.clone())
 }
 
-fn ren_formula(f: &Formula, m: &BTreeMap<crate::lin::Var, Lin>) -> Formula {
+fn ren_formula(
+    f: &Formula,
+    m: &BTreeMap<nocompiler_logic::integer::checked::lin::Var, Lin>,
+) -> Formula {
     f.map_lin(&mut |e| e.subst_all(m))
         .unwrap_or_else(|| f.clone())
 }
 
-fn ren_cap(c: &SigCap, m: &BTreeMap<crate::lin::Var, Lin>) -> SigCap {
+fn ren_cap(c: &SigCap, m: &BTreeMap<nocompiler_logic::integer::checked::lin::Var, Lin>) -> SigCap {
     let kind = match &c.kind {
         CapKind::Bytes {
             base,
@@ -221,9 +235,15 @@ fn ren_cap(c: &SigCap, m: &BTreeMap<crate::lin::Var, Lin>) -> SigCap {
 }
 
 /// A signature in another numbering.
-fn rename_sig(s: &Sig, vm: &BTreeMap<crate::lin::Var, crate::lin::Var>) -> Sig {
+fn rename_sig(
+    s: &Sig,
+    vm: &BTreeMap<
+        nocompiler_logic::integer::checked::lin::Var,
+        nocompiler_logic::integer::checked::lin::Var,
+    >,
+) -> Sig {
     let m = as_lins(vm);
-    let v = |x: &crate::lin::Var| *vm.get(x).unwrap_or(x);
+    let v = |x: &nocompiler_logic::integer::checked::lin::Var| *vm.get(x).unwrap_or(x);
     let mut e = s.clone();
     e.params = s.params.iter().map(v).collect();
     e.out_vars = s.out_vars.iter().map(v).collect();
@@ -248,7 +268,7 @@ fn hi_lo(d: i128) -> (i128, i128) {
 fn sym_addrs(
     ck: &Checker,
     image: Option<&BTreeMap<String, u64>>,
-) -> BTreeMap<crate::lin::Var, Lin> {
+) -> BTreeMap<nocompiler_logic::integer::checked::lin::Var, Lin> {
     let Some(img) = image else {
         return BTreeMap::new();
     };
@@ -262,7 +282,7 @@ fn sym_addrs(
 /// `--image`): the Lean checker then finds constant offsets for accesses at `auipc`'s literal
 /// addresses, so fields are read (`capSub` compares bases by entailment, and the entry
 /// constraint has `ℓ_sym = address`). Expressions that would overflow are kept as they are.
-fn pin_state(st: &State, m: &BTreeMap<crate::lin::Var, Lin>) -> State {
+fn pin_state(st: &State, m: &BTreeMap<nocompiler_logic::integer::checked::lin::Var, Lin>) -> State {
     if m.is_empty() {
         return st.clone();
     }
@@ -329,7 +349,11 @@ pub fn exported_sig_used(
         let l = Lin::var(*v);
         e.pre.push(Formula::Ge(l.clone()));
         e.pre.push(
-            Formula::le(&l.add_const(size).unwrap(), &Lin::konst(crate::lin::TWO64)).unwrap(),
+            Formula::le(
+                &l.add_const(size).unwrap(),
+                &Lin::konst(nocompiler_logic::integer::checked::lin::TWO64),
+            )
+            .unwrap(),
         );
         if align > 1 {
             e.pre.push(Formula::Dvd(align, l));
@@ -363,7 +387,7 @@ pub fn used_syms(
     rep: &Report,
 ) -> BTreeMap<String, std::collections::BTreeSet<String>> {
     use std::collections::BTreeSet;
-    let by_var: BTreeMap<crate::lin::Var, &str> =
+    let by_var: BTreeMap<nocompiler_logic::integer::checked::lin::Var, &str> =
         ck.sym_vars.iter().map(|(n, v)| (*v, n.as_str())).collect();
     let mut used: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     for (name, s) in &ck.sigs {
@@ -457,7 +481,7 @@ pub fn to_lean(prog: &Program, ck: &Checker, rep: &Report, module: &str) -> Stri
 
 /// `to_lean` against a linked image: entries and callees at their linked addresses (callees
 /// in other files too), and `ℓ_sym = address` in every signature's `pre` and every point's
-/// facts, so `auipc`'s literal meets the data capabilities (docs/implementation/checker.md).
+/// facts, so `auipc`'s literal meets the data capabilities (docs/implementation/typed.md).
 pub fn to_lean_image(
     prog: &Program,
     ck: &Checker,
@@ -577,7 +601,7 @@ pub(crate) fn write_search_check(out: &mut String, id: &str) {
     let _ = writeln!(
         out,
         "{SEARCH_CHECK_START}{id} : fn_{id}.check code = true := by {}\n",
-        crate::prove::decide_tactic()
+        nocompiler_proof::axioms::decide_tactic()
     );
 }
 
@@ -738,7 +762,7 @@ pub fn to_lean_text(
     let mut o = String::new();
     let _ = writeln!(
         o,
-        "-- Generated by nocompiler-typed (docs/implementation/checker.md). Hints only: the Lean checker"
+        "-- Generated by nocompiler-typed (docs/implementation/typed.md). Hints only: the Lean checker"
     );
     let _ = writeln!(
         o,
@@ -798,7 +822,7 @@ pub fn to_lean_text(
             .map(|g| canon(&exported_sig_used(g, ck, image, fused), ex.fresh))
             .unwrap_or_default();
         let lm = as_lins(&vm);
-        let vv = |x: &crate::lin::Var| vm.get(x).unwrap_or(x).0;
+        let vv = |x: &nocompiler_logic::integer::checked::lin::Var| vm.get(x).unwrap_or(x).0;
         let feqs: Vec<Formula> = sym_eqs_used(ck, image, fused)
             .iter()
             .map(|f| ren_formula(f, &lm))
@@ -813,12 +837,12 @@ pub fn to_lean_text(
             .filter(|(_, sd)| unused(&sd.name))
             .filter_map(|(i, _)| ex.borrow_ids.get(n_own + i).copied())
             .collect();
-        let drop_vars: std::collections::BTreeSet<crate::lin::Var> = ck
-            .sym_vars
-            .iter()
-            .filter(|(n, _)| unused(n))
-            .map(|(_, v)| *v)
-            .collect();
+        let drop_vars: std::collections::BTreeSet<nocompiler_logic::integer::checked::lin::Var> =
+            ck.sym_vars
+                .iter()
+                .filter(|(n, _)| unused(n))
+                .map(|(_, v)| *v)
+                .collect();
         let mut bids: Vec<u32> = ex
             .borrow_ids
             .iter()
@@ -878,7 +902,7 @@ pub fn to_lean_text(
         }
         // callees (T's ask 6): each called function's entry address in the image with the
         // signature it is called at; only callees in the same file and section have a known
-        // address before linking (docs/implementation/checker.md)
+        // address before linking (docs/implementation/typed.md)
         // a callee called directly only at points the check never reached (a refuted branch's
         // `call abort`, no state there) is left out: the Lean checker only checks reached points
         let indirect = prog.indirect_callees.get(&func.name);
@@ -972,7 +996,7 @@ pub fn to_lean_text(
             }
         }
         // the pins first (on the old variables), the renumbering for the rest
-        let comp: BTreeMap<crate::lin::Var, Lin> = vm
+        let comp: BTreeMap<nocompiler_logic::integer::checked::lin::Var, Lin> = vm
             .iter()
             .map(|(old, new)| {
                 (
@@ -1075,7 +1099,7 @@ pub fn to_lean_text(
             shared.render(out, &n, t)
         });
         // θ per edge into an annotated point: (source word or none for the entry, target
-        // word, [(variable, expression)]) — a hint, re-checked (docs/implementation/checker.md)
+        // word, [(variable, expression)]) — a hint, re-checked (docs/implementation/typed.md)
         let th: Vec<String> = ex
             .thetas
             .iter()
@@ -1170,7 +1194,7 @@ pub fn to_lean_text(
                 o,
                 "set_option maxRecDepth 100000 in\n/-- Theorem D's check (`native_decide`, or the kernel under kernel-only). -/\ntheorem prog_checked : Prog.check code {env} prog = true := by\n  simp only [prog, Prog.check, NoCompiler.Generic.Typed.checkProgram, {}, Bool.true_and]\n  {}\n",
                 chks.join(", "),
-                crate::prove::decide_tactic()
+                nocompiler_proof::axioms::decide_tactic()
             );
             if !ext.is_empty() {
                 let _ = writeln!(
@@ -1272,7 +1296,7 @@ pub fn to_lean_linked(
     let mut o = String::new();
     let _ = writeln!(
         o,
-        "-- Generated by nocompiler-typed link --prove (docs/implementation/checker.md \"Linked programs\").\nimport NoCompiler.Typed.Checker.Soundness.Prog\n"
+        "-- Generated by nocompiler-typed link --prove (docs/implementation/typed.md \"Linked programs\").\nimport NoCompiler.Typed.Checker.Soundness.Prog\n"
     );
     for b in &bodies {
         let _ = writeln!(o, "{b}\n");
@@ -1482,7 +1506,12 @@ pub fn to_json_image(
 ) -> Value {
     let eqs = sym_eqs(ck, image);
     let names: Vec<Value> = (0..ck.names.len())
-        .map(|i| json!(ck.names.name(crate::lin::Var(i as u32))))
+        .map(|i| {
+            json!(
+                ck.names
+                    .name(nocompiler_logic::integer::checked::lin::Var(i as u32))
+            )
+        })
         .collect();
     let sigs: serde_json::Map<String, Value> = ck
         .sigs

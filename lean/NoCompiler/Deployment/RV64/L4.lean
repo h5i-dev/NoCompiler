@@ -3,7 +3,7 @@ import NoCompiler.Deployment.RV64.Miss
 open NoCompiler.ISA.RV64.Rel
 
 /-!
-Generic pieces for generated L4 instances (`nocompiler-rel l4`, docs/specification/replacement.md).
+Generic pieces for generated L4 instances (`nocompiler proof export --modules`, docs/specification/replacement.md).
 
 `segCovers`: a Bool check that the segment `s` of a segment list is the one `Elf.segmentAt` finds
 for every address of `[lo, hi)`: `s` is in the list, its pages contain the range, and every

@@ -15,7 +15,7 @@ set_option maxRecDepth 12000
 set_option maxHeartbeats 400000
 
 private noncomputable def fileL (i : Nat) : Option UInt8 :=
-  if i < Person.Orig.origSize then getP 17 Person.Orig.origTree i else none
+  if i < Person.Program.Original.origSize then getP 17 Person.Program.Original.origTree i else none
 
 private noncomputable def fileR (i : Nat) : Option UInt8 :=
   if 0x238 ≤ i ∧ i < 0x238 + 56 then Person.ConvHot.phdrBytes[i - 0x238]? else fileL i
@@ -30,9 +30,9 @@ private def imageMem (elf : Elf) (file : Nat → Option UInt8) (a : Word) : NoCo
     then BitVec.ofNat 8 ((file offset).getD 0).toNat
     else 0
 
-private theorem imageMemL (a : Word) : (Person.Orig.elfL.byte a).getD 0 =
-    imageMem Person.Orig.elfL fileL a := by
-  have file (i : Nat) : Person.Orig.elfL.bytes.data[i]? = fileL i := treeBytes_get _ _ _ _
+private theorem imageMemL (a : Word) : (Person.Program.Original.elfL.byte a).getD 0 =
+    imageMem Person.Program.Original.elfL fileL a := by
+  have file (i : Nat) : Person.Program.Original.elfL.bytes.data[i]? = fileL i := treeBytes_get _ _ _ _
   unfold Elf.byte imageMem
   simp only [file]
   split <;> simp_all <;> split <;> simp_all
@@ -76,11 +76,11 @@ def valid (m : Mem) : Bool :=
       let p := shapeAt m (tensorAt m k)
       decide (0x10000 ≤ p.toNat ∧ p.toNat + 4 ≤ 0x8241c ∧ (loadVal .lw m p).toNat ≤ 4)
 
-private theorem checkedL : valid (imageMem Person.Orig.elfL fileL) = true := by decide +kernel
+private theorem checkedL : valid (imageMem Person.Program.Original.elfL fileL) = true := by decide +kernel
 private theorem checkedR : valid (imageMem Person.ConvHot.elfP fileR) = true := by decide +kernel
 
 theorem ranked {m : Mem}
-    (image : m = (fun a => (Person.Orig.elfL.byte a).getD 0) ∨
+    (image : m = (fun a => (Person.Program.Original.elfL.byte a).getD 0) ∨
       m = (fun a => (Person.ConvHot.elfP.byte a).getD 0))
     {k : Nat} (index : k < 89) :
     let d := shapeAt m (tensorAt m k)
@@ -102,12 +102,12 @@ private def typesOk (m : Mem) : Bool :=
     let typ := tensorType m (tensorAt m k)
     decide (typ = 2 ∨ typ = 9)
 
-private theorem typesL : typesOk (imageMem Person.Orig.elfL fileL) = true := by decide +kernel
+private theorem typesL : typesOk (imageMem Person.Program.Original.elfL fileL) = true := by decide +kernel
 private theorem typesR : typesOk (imageMem Person.ConvHot.elfP fileR) = true := by decide +kernel
 
 /-- The actual model uses only the two checked conversion paths, int32 and int8. -/
 theorem type_of_model {m : Mem}
-    (image : m = (fun a => (Person.Orig.elfL.byte a).getD 0) ∨
+    (image : m = (fun a => (Person.Program.Original.elfL.byte a).getD 0) ∨
       m = (fun a => (Person.ConvHot.elfP.byte a).getD 0))
     {k : Nat} (index : k < 89) :
     tensorType m (tensorAt m k) = 2 ∨ tensorType m (tensorAt m k) = 9 := by
@@ -127,14 +127,14 @@ private def safeReads (m : Mem) : Bool :=
     (shapeReads m (tensorAt m k)).all fun (a, n) =>
       decide (0x10000 ≤ a.toNat ∧ a.toNat + n ≤ 0x8241c)
 
-private theorem checkedReadsL : safeReads (imageMem Person.Orig.elfL fileL) = true := by decide +kernel
+private theorem checkedReadsL : safeReads (imageMem Person.Program.Original.elfL fileL) = true := by decide +kernel
 private theorem checkedReadsR : safeReads (imageMem Person.ConvHot.elfP fileR) = true := by decide +kernel
 
 /-- The actual pointer decoder may read runtime memory, since the
 certificate bounds each byte used by the descriptor lookup in readonly
 ELF pages. This lifts the static tensor shape fact to a live mapping. -/
 theorem shape_at_live {image : Mem} {runtime : Mem} {k : Nat}
-    (boundImage : image = (fun a => (Person.Orig.elfL.byte a).getD 0) ∨
+    (boundImage : image = (fun a => (Person.Program.Original.elfL.byte a).getD 0) ∨
       image = (fun a => (Person.ConvHot.elfP.byte a).getD 0))
     (index : k < 89)
     (readonly : ∀ a : Word, 0x10000 ≤ a.toNat → a.toNat < 0x8241c → runtime a = image a) :
@@ -181,7 +181,7 @@ theorem shape_at_live {image : Mem} {runtime : Mem} {k : Nat}
 /-- Type conversion in the live allocator reads the original model's type
 byte from the same immutable descriptor as its shape. -/
 theorem tensor_type_at_live {image runtime : Mem} {k : Nat}
-    (boundImage : image = (fun a => (Person.Orig.elfL.byte a).getD 0) ∨
+    (boundImage : image = (fun a => (Person.Program.Original.elfL.byte a).getD 0) ∨
       image = (fun a => (Person.ConvHot.elfP.byte a).getD 0))
     (index : k < 89)
     (readonly : ∀ a : Word, 0x10000 ≤ a.toNat → a.toNat < 0x8241c → runtime a = image a) :
@@ -227,7 +227,7 @@ theorem tensor_type_at_live {image runtime : Mem} {k : Nat}
 /-- A runtime tensor pointing into either checked model has a bounded copy
 length, provided its dimension header remains byte-for-byte intact. -/
 theorem length_of_model_shape {image : Mem} {s t : State} {k offset : Nat}
-    (boundImage : image = (fun a => (Person.Orig.elfL.byte a).getD 0) ∨
+    (boundImage : image = (fun a => (Person.Program.Original.elfL.byte a).getD 0) ∨
       image = (fun a => (Person.ConvHot.elfP.byte a).getD 0))
     (index : k < 89) (size : offset ≤ 192)
     (prepared : Person.Program.Caller.Provenance.ShapeMemcpyEntry s t)
@@ -247,8 +247,8 @@ theorem length_of_model_shape {image : Mem} {s t : State} {k offset : Nat}
     (Nat.le_trans (ranked boundImage index).2.2 (by decide)) size
 
 theorem bound_instruction {img : RV64Mixed.Image} {pc : Word} {raw : BitVec 32}
-    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
-    (source : Person.Orig.imgL.fetch pc = some (.ordinary, raw))
+    (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
+    (source : Person.Program.Original.imgL.fetch pc = some (.ordinary, raw))
     (conv : ¬ Person.ConvHot.Dc.mem pc) (requant : ¬ Person.ConvHot.Dq.mem pc) :
     img.fetch pc = some (.ordinary, raw) := by
   rcases image with rfl | rfl
@@ -262,7 +262,7 @@ theorem publish_dims {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
     {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop}
     {s t : NoCompiler.Deployment.Linux.Config OS}
-    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (pc : s.cpu.integer.pc = 0x8748c)
     (edge : NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall) s t) :
     t.cpu.integer.pc = 0x87490 ∧
@@ -271,7 +271,7 @@ theorem publish_dims {OS : Type} {img : RV64Mixed.Image}
         t.cpu.integer.mem x = s.cpu.integer.mem x) := by
   have fetched : img.fetch s.cpu.integer.pc = some (.ordinary, 0xfeaabc23) := by
     rw [pc]
-    exact bound_instruction image (by rw [Person.Orig.fetchL]; decide +kernel) (by decide) (by decide)
+    exact bound_instruction image (by rw [Person.Program.Original.fetchL]; decide +kernel) (by decide) (by decide)
   have safe : img.fetch s.cpu.integer.pc ≠ some (.ordinary, 0x00000073) := by
     rw [fetched]
     decide
@@ -331,14 +331,14 @@ private def lookupTerm : Tm :=
   add (mul (.lit 24) (.var 11)) (ld (add (add (mul (.lit 16) index) alloc) (.lit 8)))
 
 private theorem tensorLookupBound {img : RV64Mixed.Image}
-    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR) :
+    (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR) :
     checked img.fetch 0x89700 tensorLookup = true := by
-  have source : checked Person.Orig.imgL.fetch 0x89700 tensorLookup = true := by
-    rw [Person.Orig.fetchL]
+  have source : checked Person.Program.Original.imgL.fetch 0x89700 tensorLookup = true := by
+    rw [Person.Program.Original.fetchL]
     decide +kernel
   rcases image with rfl | rfl
   · exact source
-  · rw [checked_congr (g := Person.Orig.imgL.fetch), source]
+  · rw [checked_congr (g := Person.Program.Original.imgL.fetch), source]
     intro row member
     have all : tensorLookup.all (fun r =>
       decide (¬ Person.ConvHot.Dc.mem r.pc ∧ ¬ Person.ConvHot.Dq.mem r.pc)) = true := by decide
@@ -349,7 +349,7 @@ private theorem tensorLookupBound {img : RV64Mixed.Image}
 16-byte subgraph descriptor and 24-byte eval tensor records. -/
 theorem eval_tensor_lookup_effect {img : RV64Mixed.Image} {P : NoCompiler.Perm}
     {s t : RV64Mixed.State}
-    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (pc : s.integer.pc = 0x896e0) (live : s.integer.exit = none)
     (run : Core.Run (RV64Mixed.Step img P) (fun u => u.integer.pc ∈ tensorLookup.map Row.pc) s t) :
     t.integer.pc = 0x89700 ∧ t.integer.reg 10 = 24 * s.integer.reg 11 + lookupTensorBase s.integer ∧
@@ -379,7 +379,7 @@ theorem eval_tensor_lookup_effect {img : RV64Mixed.Image} {P : NoCompiler.Perm}
 
 theorem eval_tensor_lookup {img : RV64Mixed.Image} {P : NoCompiler.Perm}
     {s t : RV64Mixed.State}
-    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (pc : s.integer.pc = 0x896e0) (live : s.integer.exit = none)
     (run : Core.Run (RV64Mixed.Step img P) (fun u => u.integer.pc ∈ tensorLookup.map Row.pc) s t) :
     t.integer.pc = 0x89700 ∧ t.integer.reg 10 = 24 * s.integer.reg 11 + lookupTensorBase s.integer ∧
@@ -390,15 +390,15 @@ theorem eval_tensor_lookup {img : RV64Mixed.Image} {P : NoCompiler.Perm}
 def EvalLookupPC (s : State) : Prop := s.pc ∈ tensorLookup.map Row.pc ∨ s.pc = 0x89700
 
 private theorem tensor_lookup_no_ecall {img : RV64Mixed.Image} {p : Word}
-    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (inside : p ∈ tensorLookup.map Row.pc) : img.fetch p ≠ some (.ordinary, 0x73) := by
   obtain ⟨row, member, eq⟩ := List.mem_map.mp inside
   have valid : tensorLookup.all (fun r =>
-    fetchG Person.Orig.getL 0x8341c r.pc != some (.ordinary, 0x00000073)) = true := by decide +kernel
+    fetchG Person.Program.Original.getL 0x8341c r.pc != some (.ordinary, 0x00000073)) = true := by decide +kernel
   have outside : tensorLookup.all (fun r =>
     decide (¬ Person.ConvHot.Dc.mem r.pc ∧ ¬ Person.ConvHot.Dq.mem r.pc)) = true := by decide
-  have source : Person.Orig.imgL.fetch row.pc ≠ some (.ordinary, 0x73) := by
-    rw [Person.Orig.fetchL]
+  have source : Person.Program.Original.imgL.fetch row.pc ≠ some (.ordinary, 0x73) := by
+    rw [Person.Program.Original.fetchL]
     exact bne_iff_ne.mp (List.all_eq_true.mp valid row member)
   rw [← eq]
   rcases image with rfl | rfl
@@ -409,7 +409,7 @@ private theorem tensor_lookup_no_ecall {img : RV64Mixed.Image} {p : Word}
 private theorem tensor_lookup_process_prefix {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → NoCompiler.Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
     {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {s t : NoCompiler.Deployment.Linux.Config OS}
-    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (run : Core.Run (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
       (fun c => c.cpu.integer.pc ∈ tensorLookup.map Row.pc) s t) :
     Core.Run (RV64Mixed.Step img Perm.top) (fun c => c.integer.pc ∈ tensorLookup.map Row.pc) s.cpu t.cpu := by
@@ -423,7 +423,7 @@ returns it to the actual caller without modifying the memory. -/
 theorem eval_tensor_process {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → NoCompiler.Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
     {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {s t : NoCompiler.Deployment.Linux.Config OS}
-    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (entry : s.cpu.integer.pc = 0x896e0) (live : s.cpu.integer.exit = none)
     (link : aligned (s.cpu.integer.reg 1) 4)
     (outsideLink : ¬ EvalLookupPC (s.cpu.integer.setPc (s.cpu.integer.reg 1)))
@@ -443,7 +443,7 @@ theorem eval_tensor_process {OS : Type} {img : RV64Mixed.Image}
   | done outside => exact (outside (Or.inr atReturn)).elim
   | @step n _ v _ _ one rest =>
     have effect := Person.Program.Tensor.EvalFrame.ordinary_process_effect image atReturn (raw := 0x00008067)
-      (by rw [Person.Orig.fetchL]; decide +kernel) (by decide) (by decide)
+      (by rw [Person.Program.Original.fetchL]; decide +kernel) (by decide) (by decide)
       (show RV64Mixed.decodeFetched (.ordinary, 0x00008067) =
         some (.integer (.jalr 0 1 0)) by decide) (by decide)
       (endState := u.cpu.integer.setPc (s.cpu.integer.reg 1))
@@ -489,13 +489,13 @@ private def vectorReadsOk (m : Mem) : Bool :=
   (List.range 89).all fun k => (vectorReads m k).all fun (a, n) =>
     decide (0x10000 ≤ a.toNat ∧ a.toNat + n ≤ 0x8241c)
 
-private theorem vectorReadsL : vectorReadsOk (imageMem Person.Orig.elfL fileL) = true := by decide +kernel
+private theorem vectorReadsL : vectorReadsOk (imageMem Person.Program.Original.elfL fileL) = true := by decide +kernel
 private theorem vectorReadsR : vectorReadsOk (imageMem Person.ConvHot.elfP fileR) = true := by decide +kernel
 
 /-- FlatBuffers vector lookup for each checked model tensor uses only the
 readonly ELF byte mapping. -/
 theorem tensor_at_live {image runtime : Mem} {k : Nat}
-    (boundImage : image = (fun a => (Person.Orig.elfL.byte a).getD 0) ∨
+    (boundImage : image = (fun a => (Person.Program.Original.elfL.byte a).getD 0) ∨
       image = (fun a => (Person.ConvHot.elfP.byte a).getD 0))
     (index : k < 89)
     (readonly : ∀ a : Word, 0x10000 ≤ a.toNat → a.toNat < 0x8241c → runtime a = image a) :

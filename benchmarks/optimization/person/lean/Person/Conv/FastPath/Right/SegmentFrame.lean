@@ -9,7 +9,8 @@ segment without a map jump (`frame_without_map`, `preserve_without_map`). -/
 namespace Person.Fast.PairCellRightSegment
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
 open NoCompiler.ISA.RV64.Rel.Replacement.Context (domSubAll_sub)
-open Person.Fast.R (certSpec replayCode)
+open Person.Conv.FastPath.Right.Check (certSpec)
+open Person.Generated.Replay.Right (replayCode)
 
 def spec : Spec := { certSpec with
   C := { certSpec.C with facts := Person.Fast.PairCellRightFrame.cutFacts }
@@ -103,18 +104,18 @@ theorem calls :
   change C ∈ [Person.RqContract.callR0] at member
   cases List.mem_singleton.mp member
   change CallC.Sem (NoCompiler.ISA.RV64.Rel.Lowered.machU Person.RqContract.u) NoCompiler.ISA.RV64.Rel.Lowered.isa.ra
-    Person.ConvFinal.cRcF Person.ConvHot.Drc Person.RqContract.callR0
+    Person.Conv.FinalImage.cRcF Person.ConvHot.Drc Person.RqContract.callR0
   have included := domSubAll_sub (D' := Person.RqContract.DL) (D := Person.ConvHot.Drc)
     (by native_decide)
-  have bound := Person.ConvCodes.instrEqDom_sound
-    (c := Person.RqFastL4.codeR) (c' := Person.ConvFinal.cRcF) (D := Person.RqContract.DL)
+  have bound := Person.Conv.Code.instrEqDom_sound
+    (c := Person.RqFastL4.codeR) (c' := Person.Conv.FinalImage.cRcF) (D := Person.RqContract.DL)
     (by native_decide)
   apply CallC.sem_extend Person.RqContract.rqR0_sem
   · intro state live
     exact ⟨included state.pc live.1, live.2⟩
   · intro state next live
     change Step Person.RqFastL4.codeR Perm.top state next ↔
-      Step Person.ConvFinal.cRcF Perm.top state next
+      Step Person.Conv.FinalImage.cRcF Perm.top state next
     constructor
     · intro step
       cases step with
@@ -174,9 +175,9 @@ theorem packed_values {ρ : Env} (holds : bufferInv.Holds spec.C.mem ρ)
     ∀ i < 8 * (ρ.w 42).toNat,
       loadVal .ld (ρ.m 1) (ρ.w 2 + BitVec.ofNat 64 (136 + 8 * i)) =
         BitVec.ofInt 64
-          (Person.ConvCmp.fW (ρ.m 1) (ρ.w 16) (ρ.w 31).toNat
+          (Person.Conv.FastPath.Compare.fW (ρ.m 1) (ρ.w 16) (ρ.w 31).toNat
             (2 * (ρ.w 39).toNat + 1) i * 2 ^ 24 +
-           Person.ConvCmp.fW (ρ.m 1) (ρ.w 16) (ρ.w 31).toNat (2 * (ρ.w 39).toNat) i) := by
+           Person.Conv.FastPath.Compare.fW (ρ.m 1) (ρ.w 16) (ρ.w 31).toNat (2 * (ρ.w 39).toNat) i) := by
   intro i hi
   have small : i < 2 ^ 64 := by
     have h := (ρ.w 31).isLt
@@ -193,9 +194,9 @@ theorem packed_values {ρ : Env} (holds : bufferInv.Holds spec.C.mem ρ)
     at packed
   rw [BitVec.ofNat_add, BitVec.ofNat_mul, ← BitVec.add_assoc]
   rw [packed]
-  unfold Person.ConvCmp.fW Person.ConvCmp.sb
-  rw [BitVec.ofInt_add, BitVec.ofInt_mul, Person.NestVal.sext_ofInt64,
-    Person.NestVal.sext_ofInt64, Person.ConvNest.lb_val, Person.ConvNest.lb_val,
+  unfold Person.Conv.FastPath.Compare.fW Person.Conv.FastPath.Compare.sb
+  rw [BitVec.ofInt_add, BitVec.ofInt_mul, Person.Conv.FastPath.Folds.sext_ofInt64,
+    Person.Conv.FastPath.Folds.sext_ofInt64, Person.ConvNest.lb_val, Person.ConvNest.lb_val,
     BitVec.shiftLeft_eq_mul_twoPow]
   simp only [Nat.add_mul, Nat.one_mul, BitVec.ofNat_add, BitVec.ofNat_mul, BitVec.ofNat_toNat]
   congr 3 <;> ac_rfl
@@ -210,7 +211,7 @@ theorem packed_from_end {e : End} (checked : dotEntryOk e = true) {ρ : Env} {f0
         BitVec.ofInt 64 (f1 i * 2 ^ 24 + f0 i))
     (input : ∀ i < 8 * (ρ.w 42).toNat,
       ((ρ.w 14 + ρ.w 40 * ρ.w 31 + BitVec.ofNat 64 i)).toNat < (ρ.w 2).toNat) :
-    ρ.w (fb 0) = Person.ConvCmp.accR (ρ.w 42).toNat f0 f1
+    ρ.w (fb 0) = Person.Conv.FastPath.Compare.accR (ρ.w 42).toNat f0 f1
       (fun i => ((ρ.m 1) (ρ.w 14 + ρ.w 40 * ρ.w 31 + BitVec.ofNat 64 i)).toInt + 128) := by
   obtain ⟨J, head, member, g, k, a, wide, mem, count, pins⟩ := dot_entry checked path
   have startCounter : (J.bEnv head ρ).w 32 = 0 := pins (32, .lit 0) (by decide)
@@ -219,7 +220,7 @@ theorem packed_from_end {e : End} (checked : dotEntryOk e = true) {ρ : Env} {f0
   have startInput : (J.bEnv head ρ).w 34 = ρ.w 14 + ρ.w 40 * ρ.w 31 :=
     pins (34, .rop .add (.var 14) (.rop .mul (.var 40) (.var 31))) (by decide)
   have fact : J.Fact 0 head ρ := jumps _ member
-  have eq := Person.Fast.PairCellDotFold.dot_fact_of_buffer g k a wide fact
+  have eq := Person.Conv.FastPath.PairCell.DotFold.dot_fact_of_buffer g k a wide fact
     startCounter startSum (congrArg BitVec.toNat count) startBuffer mem stack depth buffer
     (fun i hi => by rw [startInput]; exact input i hi)
   simpa only [startInput] using eq

@@ -5,11 +5,11 @@ import Person.Conv.Arithmetic.Lane
 
 `nc_pair_dot` sums `(x + 128) · (w0 + 2^24·w1)` over the input bytes `x` and the packed weights
 (`pdot`). For at most 256 terms its low and high 24-bit lanes (as the patch extracts them) are the
-two channels' 32-bit dot products of the original (`ConvCell.dot`): `fuse_lo`, `fuse_hi`.
+two channels' 32-bit dot products of the original (`Person.Conv.Arithmetic.Cell.dot`): `fuse_lo`, `fuse_hi`.
 -/
 
-namespace Person.ConvFuse
-open NoCompiler Person.ConvCell
+namespace Person.Conv.Arithmetic.Fuse
+open NoCompiler Person.Conv.Arithmetic.Cell
 
 /-- An input byte as `nc_pair_dot` uses it: `lb` then `+128`. -/
 def xin (M : Word → Byte) (x : Word) (i : Nat) : BitVec 64 :=
@@ -89,7 +89,7 @@ theorem fuse_lo (M : Word → Byte) (x f0 f1 : Word) (n : Nat) (hn : n ≤ 256) 
     rw [BitVec.le_def, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
     show 32640 * n ≤ 8355840; omega
   obtain ⟨r1, r2⟩ := lane_range _ _ hK h1 h2
-  rw [pdot_split, Person.ConvLane.lo_lane _ _ r1 r2, cdot_trunc]
+  rw [pdot_split, Person.Conv.Arithmetic.Lane.lo_lane _ _ r1 r2, cdot_trunc]
 
 /-- The low lane as a 64-bit value is channel `f0`'s 64-bit dot product. -/
 theorem lane_lo64 (M : Word → Byte) (x f0 f1 : Word) (n : Nat) (hn : n ≤ 256) :
@@ -99,12 +99,12 @@ theorem lane_lo64 (M : Word → Byte) (x f0 f1 : Word) (n : Nat) (hn : n ≤ 256
     rw [BitVec.le_def, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
     show 32640 * n ≤ 8355840; omega
   obtain ⟨r1, r2⟩ := lane_range _ _ hK h1 h2
-  rw [pdot_split, Person.ConvLane.lo_lane _ _ r1 r2]
+  rw [pdot_split, Person.Conv.Arithmetic.Lane.lo_lane _ _ r1 r2]
 
 /-- The high lane (`(P - lo) >>> 24`, with `lo` the low lane) is channel `f1`'s dot product. -/
 theorem fuse_hi (M : Word → Byte) (x f0 f1 : Word) (n : Nat) (hn : n ≤ 256) :
     (((pdot M x f0 f1 n) - ((pdot M x f0 f1 n) <<< 40).sshiftRight 40) >>> 24).setWidth 32 =
       dot M x f1 n := by
-  rw [lane_lo64 M x f0 f1 n hn, pdot_split, Person.ConvLane.hi_lane, cdot_trunc]
+  rw [lane_lo64 M x f0 f1 n hn, pdot_split, Person.Conv.Arithmetic.Lane.hi_lane, cdot_trunc]
 
-end Person.ConvFuse
+end Person.Conv.Arithmetic.Fuse

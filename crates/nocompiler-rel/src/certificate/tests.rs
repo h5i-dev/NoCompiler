@@ -10,30 +10,40 @@ fn expressions_round_trip() {
         "a0 & 7 == 0",
         "a1 <u 2**62",
     ] {
-        let t = parse_expr(s, &names, Isa::Rv64).unwrap();
+        let t = parse_expr(s, &names, Target::Riscv64).unwrap();
         let back = text(&tidy(t.clone()), &BTreeMap::new(), 0);
         assert_eq!(
-            parse_expr(&back, &names, Isa::Rv64).unwrap(),
+            parse_expr(&back, &names, Target::Riscv64).unwrap(),
             t,
             "{s} -> {back}"
         );
     }
     assert_eq!(
-        parse_expr("-1", &names, Isa::Rv64).unwrap(),
+        parse_expr("-1", &names, Target::Riscv64).unwrap(),
         T::Lit(u64::MAX)
     );
-    assert_eq!(parse_expr("2**64", &names, Isa::Rv64).unwrap(), T::Lit(0));
-    assert!(parse_expr("a0 $ a1", &names, Isa::Rv64).is_err());
-    assert!(parse_expr("foo + 1", &names, Isa::Rv64).is_err());
+    assert_eq!(
+        parse_expr("2**64", &names, Target::Riscv64).unwrap(),
+        T::Lit(0)
+    );
+    assert!(parse_expr("a0 $ a1", &names, Target::Riscv64).is_err());
+    assert!(parse_expr("foo + 1", &names, Target::Riscv64).is_err());
 }
 
 #[test]
 fn sep_is_an_entry_fact() {
     let names = BTreeMap::new();
-    let with = parse_certificate_lean(Isa::Rv64, "sep a0, 8*a2, a1, 64\n", None, None, None, None)
-        .unwrap();
+    let with = parse_certificate_lean(
+        Target::Riscv64,
+        "sep a0, 8*a2, a1, 64\n",
+        None,
+        None,
+        None,
+        None,
+    )
+    .unwrap();
     let by_hand = parse_certificate_lean(
-        Isa::Rv64,
+        Target::Riscv64,
         "pre a0 <=u a0 + 8*a2\npre a1 <=u a1 + 64\npre a0 + 8*a2 <=u a1 || a1 + 64 <=u a0\n",
         None,
         None,
@@ -44,7 +54,7 @@ fn sep_is_an_entry_fact() {
     assert_eq!(with, by_hand);
     // with a cut: the fact is the cut's too (proved on arrival, assumed after)
     let cut = parse_certificate_lean(
-        Isa::Rv64,
+        Target::Riscv64,
         "sep a0, 8, a1, 8\ncut L 0x1000 R 0x2000\n",
         None,
         None,
@@ -53,7 +63,7 @@ fn sep_is_an_entry_fact() {
     )
     .unwrap();
     for f in sep_facts("a0, 8, a1, 8").unwrap() {
-        let fact = lean(&parse_expr(&f, &names, Isa::Rv64).unwrap());
+        let fact = lean(&parse_expr(&f, &names, Target::Riscv64).unwrap());
         assert_eq!(cut.matches(&fact).count(), 2, "{cut}");
     }
     for bad in [
@@ -63,14 +73,14 @@ fn sep_is_an_entry_fact() {
         "sep a0 8 a1 8",
     ] {
         assert!(
-            parse_certificate_lean(Isa::Rv64, bad, None, None, None, None).is_err(),
+            parse_certificate_lean(Target::Riscv64, bad, None, None, None, None).is_err(),
             "{bad}"
         );
     }
     // commas inside calls are not separators
     assert!(
         parse_certificate_lean(
-            Isa::Rv64,
+            Target::Riscv64,
             "sep max(a0, a1), 8, a2, 8\n",
             None,
             None,
@@ -85,21 +95,21 @@ fn sep_is_an_entry_fact() {
 fn use_is_a_lemma_hint() {
     // a row-major index bound, written in a cut with its variable names
     let src = "cut L 0x1000 R 0x2000\n  vars p oc\n  use rowMajor p, a2, oc, a3, 2**16, 2**16\n";
-    let c = parse_certificate_lean(Isa::Rv64, src, None, None, None, None).unwrap();
+    let c = parse_certificate_lean(Target::Riscv64, src, None, None, None, None).unwrap();
     assert!(
         c.contains("lemmas := [{ lem := .rowMajor, args := ["),
         "{c}"
     );
     // printed back as a `use` line, and the same certificate again
-    let back = format_certificate(&c, Isa::Rv64, None, None).unwrap();
+    let back = format_certificate(&c, Target::Riscv64, None, None).unwrap();
     assert!(back.contains("use rowMajor "), "{back}");
     assert_eq!(
-        parse_certificate_lean(Isa::Rv64, &back, None, None, None, None).unwrap(),
+        parse_certificate_lean(Target::Riscv64, &back, None, None, None, None).unwrap(),
         c
     );
     assert!(
         parse_certificate_lean(
-            Isa::Rv64,
+            Target::Riscv64,
             "use mulBound a0, a1, 256, 256\n",
             None,
             None,
@@ -110,7 +120,7 @@ fn use_is_a_lemma_hint() {
     );
     assert!(
         parse_certificate_lean(
-            Isa::Rv64,
+            Target::Riscv64,
             "use mulLe a0, a1, a2, a3, 8, 8\n",
             None,
             None,
@@ -130,7 +140,7 @@ fn use_is_a_lemma_hint() {
         "use rowMajor",
     ] {
         assert!(
-            parse_certificate_lean(Isa::Rv64, bad, None, None, None, None).is_err(),
+            parse_certificate_lean(Target::Riscv64, bad, None, None, None, None).is_err(),
             "{bad}"
         );
     }
@@ -140,13 +150,13 @@ fn use_is_a_lemma_hint() {
 fn separate_cut_memory_round_trips() {
     let input =
         "entry-mem-r 7\ncut L 0x1000 R 0x2000\n  mem 4\n  mem-r 5\n  keep-mem-l\n  keep-mem-r\n";
-    let encoded = parse_certificate_lean(Isa::Rv64, input, None, None, None, None).unwrap();
+    let encoded = parse_certificate_lean(Target::Riscv64, input, None, None, None, None).unwrap();
     assert!(encoded.contains("entryMemR := 7"));
     assert!(encoded.contains("memRight := (.some 5)"));
-    let decoded = format_certificate(&encoded, Isa::Rv64, None, None).unwrap();
+    let decoded = format_certificate(&encoded, Target::Riscv64, None, None).unwrap();
     assert!(decoded.contains("  mem 4\n  mem-r 5\n  keep-mem-l\n  keep-mem-r\n"));
     assert_eq!(
-        parse_certificate_lean(Isa::Rv64, &decoded, None, None, None, None).unwrap(),
+        parse_certificate_lean(Target::Riscv64, &decoded, None, None, None, None).unwrap(),
         encoded
     );
 }
@@ -154,7 +164,7 @@ fn separate_cut_memory_round_trips() {
 #[test]
 fn exit_addresses_round_trip() {
     let encoded = parse_certificate_lean(
-        Isa::Rv64,
+        Target::Riscv64,
         "exit 0x11120\nexit 0x2000\n",
         None,
         None,
@@ -166,10 +176,10 @@ fn exit_addresses_round_trip() {
         encoded.contains("exits := [0x11120#64, 0x2000#64]"),
         "{encoded}"
     );
-    let decoded = format_certificate(&encoded, Isa::Rv64, None, None).unwrap();
+    let decoded = format_certificate(&encoded, Target::Riscv64, None, None).unwrap();
     assert!(decoded.contains("exit 0x11120\nexit 0x2000\n"), "{decoded}");
     assert_eq!(
-        parse_certificate_lean(Isa::Rv64, &decoded, None, None, None, None).unwrap(),
+        parse_certificate_lean(Target::Riscv64, &decoded, None, None, None, None).unwrap(),
         encoded
     );
     // an odd address, a missing or extra operand, an unknown label
@@ -180,7 +190,7 @@ fn exit_addresses_round_trip() {
         "exit nowhere\n",
     ] {
         assert!(
-            parse_certificate_lean(Isa::Rv64, bad, None, None, None, None).is_err(),
+            parse_certificate_lean(Target::Riscv64, bad, None, None, None, None).is_err(),
             "{bad}"
         );
     }
@@ -237,7 +247,7 @@ reorder L 0x1004 exit 0x1020 R 0x2004 exit 0x2020
 
 #[test]
 fn reorder_block() {
-    let ros = parse_certificate(REORDER_SRC, Isa::Rv64, None, None, None, None)
+    let ros = parse_certificate(REORDER_SRC, Target::Riscv64, None, None, None, None)
         .unwrap()
         .reorders;
     assert_eq!(ros.len(), 1);
@@ -262,7 +272,7 @@ fn reorder_gen_src() -> String {
 
 #[test]
 fn reorder_gen_block() {
-    let ros = parse_certificate(&reorder_gen_src(), Isa::Rv64, None, None, None, None)
+    let ros = parse_certificate(&reorder_gen_src(), Target::Riscv64, None, None, None, None)
         .unwrap()
         .reorders;
     assert_eq!(ros.len(), 1);
@@ -276,7 +286,7 @@ fn reorder_block_parts() {
         + "  block\n  bind sp = sp - 32\n  keep L sp + 24 = s0\n  wzone R 16 0\n\
            \x20 prelude L at 0x1000\n  prelude L free t0\n  prelude L fact a2 <u 9\n\
            \x20 exit vars e\n  exit L t0 = e\n  exit L fact e == a2\n  exit R sp = sp\n";
-    let ros = parse_certificate(&src, Isa::Rv64, None, None, None, None)
+    let ros = parse_certificate(&src, Target::Riscv64, None, None, None, None)
         .unwrap()
         .reorders;
     let b = &ros[0];
@@ -293,7 +303,7 @@ fn reorder_block_parts() {
     assert!(!b.contains("preR"));
     // `block` needs both exits
     let bad = REORDER_SRC.to_string() + "  block\n  exit L sp = sp\n";
-    assert!(parse_certificate(&bad, Isa::Rv64, None, None, None, None).is_err());
+    assert!(parse_certificate(&bad, Target::Riscv64, None, None, None, None).is_err());
 }
 
 /// The slot and cut-variable block of `RelTests/Reorder/Basic.lean` (`RC2`): `out` kept at
@@ -330,7 +340,7 @@ reorder L 0x5008 exit 0x5028 R 0x2004 exit 0x2020
 
 #[test]
 fn reorder_slot_cvar() {
-    let ros = parse_certificate(REORDER2_SRC, Isa::Rv64, None, None, None, None)
+    let ros = parse_certificate(REORDER2_SRC, Target::Riscv64, None, None, None, None)
         .unwrap()
         .reorders;
     println!("{}", ros[0]);
@@ -358,7 +368,7 @@ fn reorder_rejects() {
         "reorder L 0x1004 R 0x2004\n",
     ] {
         assert!(
-            parse_certificate(bad, Isa::Rv64, None, None, None, None).is_err(),
+            parse_certificate(bad, Target::Riscv64, None, None, None, None).is_err(),
             "{bad}"
         );
     }
@@ -386,7 +396,7 @@ sum L 0x1008 exit 0x101c
 
 #[test]
 fn sum_block() {
-    let ct = parse_certificate(SUM_SRC, Isa::Rv64, None, None, None, None).unwrap();
+    let ct = parse_certificate(SUM_SRC, Target::Riscv64, None, None, None, None).unwrap();
     assert_eq!(ct.sums.len(), 1);
     println!("{}", ct.sums[0].1);
     assert_eq!(ct.sums[0], (0, SUM_LEAN.to_string()));
@@ -419,7 +429,7 @@ map L 0xc00c exit 0xc034
 
 #[test]
 fn map_block() {
-    let ct = parse_certificate(MAP_SRC, Isa::Rv64, None, None, None, None).unwrap();
+    let ct = parse_certificate(MAP_SRC, Target::Riscv64, None, None, None, None).unwrap();
     println!("{}", ct.sums[0].1);
     assert_eq!(ct.sums[0], (0, MAP_LEAN.to_string()));
 }
@@ -440,7 +450,7 @@ fn sum_rejects() {
         "sum L 0x1008 exit 0x101c\n  rank L t0\n",
     ] {
         assert!(
-            parse_certificate(bad, Isa::Rv64, None, None, None, None).is_err(),
+            parse_certificate(bad, Target::Riscv64, None, None, None, None).is_err(),
             "{bad}"
         );
     }
@@ -476,14 +486,14 @@ reorder L 0x6004 exit 0x602c R 0x7004 exit 0x7028
 
 #[test]
 fn reorder_hint_block() {
-    let ros = parse_certificate(REORDER_HINT_SRC, Isa::Rv64, None, None, None, None)
+    let ros = parse_certificate(REORDER_HINT_SRC, Target::Riscv64, None, None, None, None)
         .unwrap()
         .reorders;
     println!("{}", ros[0]);
     assert_eq!(ros[0], REORDER_HINT_LEAN);
     // a bound over the 32-bit limit is rejected
     let bad = REORDER_HINT_SRC.replace("0x3fffffff, 2", "0x3fffffff, 3");
-    assert!(parse_certificate(&bad, Isa::Rv64, None, None, None, None).is_err());
+    assert!(parse_certificate(&bad, Target::Riscv64, None, None, None, None).is_err());
 }
 
 /// `RH` in `RelTests/Reorder/Hint.lean`.
@@ -536,7 +546,7 @@ sum L 0x800c exit 0x8020
 
 #[test]
 fn reorder_jump_block() {
-    let ros = parse_certificate(REORDER_JUMP_SRC, Isa::Rv64, None, None, None, None)
+    let ros = parse_certificate(REORDER_JUMP_SRC, Target::Riscv64, None, None, None, None)
         .unwrap()
         .reorders;
     println!("{}", ros[0]);
@@ -613,7 +623,7 @@ sum R 0xa010 exit 0xa024
 
 #[test]
 fn reorder_link_block() {
-    let ros = parse_certificate(REORDER_LINK_SRC, Isa::Rv64, None, None, None, None)
+    let ros = parse_certificate(REORDER_LINK_SRC, Target::Riscv64, None, None, None, None)
         .unwrap()
         .reorders;
     println!("{}", ros[0]);
@@ -628,7 +638,7 @@ fn reorder_link_if() {
         "link sum L 0 == sum R 0",
         "link if L a0 + c == R a0 + c - 1 then R sum0 == L sum0",
     );
-    let ros = parse_certificate(&src, Isa::Rv64, None, None, None, None)
+    let ros = parse_certificate(&src, Target::Riscv64, None, None, None, None)
         .unwrap()
         .reorders;
     let want = "links := [((.ite (.bnot (.br .beq (.rop .add (.var 20) (.var 64)) \
@@ -641,7 +651,7 @@ fn reorder_link_if() {
                 "link sum L 0 == sum R 0",
                 "link if L c == R c then L sum0 == R sum0"
             ),
-            Isa::Rv64,
+            Target::Riscv64,
             None,
             None,
             None,
@@ -743,7 +753,7 @@ fn reorder_buf_src() -> String {
 
 #[test]
 fn reorder_buf_block() {
-    let ros = parse_certificate(&reorder_buf_src(), Isa::Rv64, None, None, None, None)
+    let ros = parse_certificate(&reorder_buf_src(), Target::Riscv64, None, None, None, None)
         .unwrap()
         .reorders;
     println!("{}", ros[0]);
@@ -755,7 +765,7 @@ fn reorder_buf_block() {
 
 #[test]
 fn reorder_map_block() {
-    let ros = parse_certificate(REORDER_MAP_SRC, Isa::Rv64, None, None, None, None)
+    let ros = parse_certificate(REORDER_MAP_SRC, Target::Riscv64, None, None, None, None)
         .unwrap()
         .reorders;
     println!("{}", ros[0]);
@@ -767,7 +777,7 @@ const REORDER_MAP_LEAN: &str = r#"{ left := { C := { pcL := 0xe004#64, pcR := 0x
 
 #[test]
 fn reorder_zonehi_block() {
-    let ros = parse_certificate(REORDER_ZONEHI_SRC, Isa::Rv64, None, None, None, None)
+    let ros = parse_certificate(REORDER_ZONEHI_SRC, Target::Riscv64, None, None, None, None)
         .unwrap()
         .reorders;
     println!("{}", ros[0]);

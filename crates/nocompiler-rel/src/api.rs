@@ -60,7 +60,7 @@ pub fn export(req: &ExportRequest) -> Result<Value, String> {
     args.generate()
 }
 
-/// `nocompiler export ORIG.elf[:FUNC] [CAND.s] -o OUT.lean`.
+/// `nocompiler proof export ORIG.elf[:FUNC] [CAND.s] -o OUT.lean`.
 #[derive(Clone, Debug)]
 pub struct ExportFileRequest {
     /// `ORIG.elf:FUNC` or `ORIG.elf:START:END` (RV64, static).
@@ -78,7 +78,7 @@ pub struct ExportFileRequest {
     pub keep: Option<PathBuf>,
 }
 
-/// `nocompiler export`: one Lean file of definitions and the ELF binding
+/// `nocompiler proof export`: one Lean file of definitions and the ELF binding
 /// (`l4gen/export.rs`), whatever the checkers say; the report names its constants.
 pub fn export_file(req: &ExportFileRequest) -> Result<Value, String> {
     use crate::l4gen::export;

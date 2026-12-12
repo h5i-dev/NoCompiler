@@ -7,12 +7,12 @@ open NoCompiler.ISA.RV64.Rel
 
 set_option maxHeartbeats 3000000
 set_option maxRecDepth 12000
-namespace PersonInitialMap
+namespace Person.Conv.FastPath.Prelude.InitialMap
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
 open Person.Fast Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse
-open Person.ConvFinal (cRcF)
+open Person.Conv.FinalImage (cRcF)
 open Person.ConvHot (Drc)
-open Person.Fast.R (replaySpec)
+open Person.Generated.Replay.Right (replaySpec)
 
 /-- The pack map as `DataR` records it. Its filter facts (`F + 2 * n <=u Sp`, no wrap to `F + 2 * n`)
     are a placement order; `J` replaces them (below). -/
@@ -20,11 +20,11 @@ abbrev J0 : MapSpec := replaySpec.maps[0]'(by decide)
 
 /-- The pack map: `J0` with the filter's facts weakened to `factFilter` (the filter's first `2n`
     bytes wholly below `Sp` or wholly above the 2384-byte stack window) and `factNoWrap` (no wrap up
-    to its last byte), as `conv/scripts/regen-certs.sh` (map-facts.lines) now emits them. Only the prelude and the repack
+    to its last byte), written here by hand (`conv/cert/map-facts.lines` keeps the placement order). Only the prelude and the repack
     edge establish these facts; no other check of `DataR` uses them. -/
 abbrev J : MapSpec :=
   { J0 with C := { J0.C with facts := J0.C.facts.take 3 ++
-    [PersonInitialMapRows.factFilter, PersonInitialMapRows.factNoWrap] } }
+    [Person.Conv.FastPath.Prelude.InitialMapRows.factFilter, Person.Conv.FastPath.Prelude.InitialMapRows.factNoWrap] } }
 abbrev IM := mach cRcF
 abbrev II := isa RRepackStep.code
 abbrev step := NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cRcF
@@ -35,14 +35,14 @@ abbrev Summary := Core.ReplaySummaryOn step inside inside
 /-- The map with the filter below the stack window, and above it: `MapSpec.hOut` asks each load
     on one side of the buffer, so each case is checked separately. -/
 def Jb : MapSpec :=
-  { J with C := { J.C with facts := J0.C.facts.take 3 ++ [PersonInitialMapRows.factBelow,
-    PersonInitialMapRows.factNoWrapB] } }
+  { J with C := { J.C with facts := J0.C.facts.take 3 ++ [Person.Conv.FastPath.Prelude.InitialMapRows.factBelow,
+    Person.Conv.FastPath.Prelude.InitialMapRows.factNoWrapB] } }
 def Ja : MapSpec :=
-  { J with C := { J.C with facts := J0.C.facts.take 3 ++ [PersonInitialMapRows.factAbove,
-    PersonInitialMapRows.factNoWrap] } }
+  { J with C := { J.C with facts := J0.C.facts.take 3 ++ [Person.Conv.FastPath.Prelude.InitialMapRows.factAbove,
+    Person.Conv.FastPath.Prelude.InitialMapRows.factNoWrap] } }
 
-abbrev packDecB := decN (decTabN PersonInitialMapRows.rowsBelow Path.lookup)
-abbrev packDecA := decN (decTabN PersonInitialMapRows.rowsAbove Path.lookup)
+abbrev packDecB := decN (decTabN Person.Conv.FastPath.Prelude.InitialMapRows.rowsBelow Path.lookup)
+abbrev packDecA := decN (decTabN Person.Conv.FastPath.Prelude.InitialMapRows.rowsAbove Path.lookup)
 
 theorem mapCheckedB : Jb.check II packDecB RRepackStep.code Drc = true := by
   decide +kernel
@@ -57,9 +57,9 @@ theorem inv_cases {w0 : Nat → Word} {ρb : Env} {j : Word} {u : State}
   obtain ⟨ρ, cut, rest⟩ := h
   have facts := cut.2.2.2.2.2.2.2.2.2.2
   have prior : ∀ f ∈ J0.C.facts.take 3, f.B ρ = true := fun f hf => facts f (List.mem_append_left _ hf)
-  have filter := facts PersonInitialMapRows.factFilter (by simp)
-  have noWrap := facts PersonInitialMapRows.factNoWrap (by simp)
-  rw [PersonInitialMapRows.factFilter, orT_B, Bool.or_eq_true] at filter
+  have filter := facts Person.Conv.FastPath.Prelude.InitialMapRows.factFilter (by simp)
+  have noWrap := facts Person.Conv.FastPath.Prelude.InitialMapRows.factNoWrap (by simp)
+  rw [Person.Conv.FastPath.Prelude.InitialMapRows.factFilter, orT_B, Bool.or_eq_true] at filter
   have rebuild (f g : Tm) (hf : f.B ρ = true) (hg : g.B ρ = true)
       (C' : Cut) (same : C' = { J.C with facts := J0.C.facts.take 3 ++ [f, g] }) :
       CutHolds (M := IM) II.ra C' ρ (ρ.w II.ra) u u := by
@@ -73,9 +73,9 @@ theorem inv_cases {w0 : Nat → Word} {ρb : Env} {j : Word} {u : State}
       rcases he with rfl | rfl
       · exact hf
       · exact hg
-  by_cases above : PersonInitialMapRows.factAbove.B ρ = true
+  by_cases above : Person.Conv.FastPath.Prelude.InitialMapRows.factAbove.B ρ = true
   · exact .inr ⟨ρ, rebuild _ _ above noWrap _ rfl, rest⟩
-  have below : PersonInitialMapRows.factBelow.B ρ = true := by
+  have below : Person.Conv.FastPath.Prelude.InitialMapRows.factBelow.B ρ = true := by
     rcases filter with h | h
     · exact h
     · exact absurd h above
@@ -85,7 +85,7 @@ theorem inv_cases {w0 : Nat → Word} {ρb : Env} {j : Word} {u : State}
   change (!(BitVec.ult (256#64) (ρ.w 35))) = true at small
   change (!(BitVec.ult (ρ.w 34 + 2#64 * ρ.w 35 - 1#64) (ρ.w 34))) = true at noWrap
   change ¬ (!(BitVec.ult (ρ.w 34) (ρ.w 33 + 0x950#64))) = true at above
-  have endOk : PersonInitialMapRows.factNoWrapB.B ρ = true := by
+  have endOk : Person.Conv.FastPath.Prelude.InitialMapRows.factNoWrapB.B ρ = true := by
     change (!(BitVec.ult (ρ.w 34 + 2#64 * ρ.w 35) (ρ.w 34))) = true
     simp only [BitVec.ult] at sp small noWrap above ⊢
     simp at sp small noWrap above ⊢
@@ -102,10 +102,10 @@ theorem pack_run {w0 : Nat → Word} {ρb : Env} (hbu : ρb.u = IM.uf)
       (J.base.W ρb).toNat + 8 * (J.NN ρb).toNat < 2 ^ 64 := by
   rcases inv_cases inv with below | above
   · exact map_sound (PersonFullUse.sound PersonFinalMatches.mapStep)
-      (decN_sound (decTabN_sound PersonInitialMapRows.rowsBelow_ok lookup_sound)) mapCheckedB
+      (decN_sound (decTabN_sound Person.Conv.FastPath.Prelude.InitialMapRows.rowsBelow_ok lookup_sound)) mapCheckedB
       w0 ρb hbu hbw _ 0 u n sf rfl positive below run
   · exact map_sound (PersonFullUse.sound PersonFinalMatches.mapStep)
-      (decN_sound (decTabN_sound PersonInitialMapRows.rowsAbove_ok lookup_sound)) mapCheckedA
+      (decN_sound (decTabN_sound Person.Conv.FastPath.Prelude.InitialMapRows.rowsAbove_ok lookup_sound)) mapCheckedA
       w0 ρb hbu hbw _ 0 u n sf rfl positive above run
 
 def packRegion (ρ : Env) : NoCompiler.Machine.Footprint := [⟨J.base.W ρ, 8 * (J.NN ρ).toNat⟩]
@@ -664,7 +664,7 @@ theorem finalImageBodyToRankZero {s : State}
     (pc : s.pc = 0x10e31c) (live : s.exit = none)
     (ra : aligned (s.reg 1) 4) (layout : BodyLayout s) :
     NoCompiler.Deployment.RV64.bindB Person.ConvHot.imgR cRcF = true ∧ Prefix s Result :=
-  ⟨Person.ConvFinal.bindR, fun run => bodyToRankZero pc live ra layout run⟩
+  ⟨Person.Conv.FinalImage.bindR, fun run => bodyToRankZero pc live ra layout run⟩
 
 #print axioms mapCheckedB
 #print axioms mapCheckedA
@@ -676,4 +676,4 @@ theorem finalImageBodyToRankZero {s : State}
 #print axioms packHeadToRankZero
 #print axioms finalImageBodyToRankZero
 
-end PersonInitialMap
+end Person.Conv.FastPath.Prelude.InitialMap

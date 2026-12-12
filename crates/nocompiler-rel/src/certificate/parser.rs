@@ -76,7 +76,7 @@ pub(in crate::certificate) struct ExprParser<'a> {
     pub(in crate::certificate) toks: Vec<String>,
     pub(in crate::certificate) i: usize,
     pub(in crate::certificate) names: &'a BTreeMap<String, u64>,
-    pub(in crate::certificate) isa: Isa,
+    pub(in crate::certificate) isa: Target,
 }
 
 pub(in crate::certificate) fn is_num(t: &str) -> bool {
@@ -321,7 +321,7 @@ pub(in crate::certificate) fn call(f: &str, a: Vec<T>) -> Result<T, String> {
     }
 }
 
-pub fn parse_expr(s: &str, names: &BTreeMap<String, u64>, isa: Isa) -> Result<T, String> {
+pub fn parse_expr(s: &str, names: &BTreeMap<String, u64>, isa: Target) -> Result<T, String> {
     ExprParser {
         isa,
         toks: expr_tokens(s)?,
@@ -438,7 +438,7 @@ pub(in crate::certificate) fn bounds_ok(name: &str, x: u64, y: u64) -> bool {
 pub(in crate::certificate) fn use_hint(
     rest: &str,
     names: &BTreeMap<String, u64>,
-    isa: Isa,
+    isa: Target,
 ) -> Result<(String, Vec<T>), String> {
     let usage = || {
         let ls: Vec<String> = LEMMAS
@@ -478,7 +478,7 @@ pub(in crate::certificate) fn use_hint(
 
 /// Certificate text as the Lean `Cert` term only ([`parse_certificate`]).
 pub fn parse_certificate_lean(
-    isa: Isa,
+    isa: Target,
     src: &str,
     outs: Option<Vec<u64>>,
     zone: Option<u64>,
@@ -492,7 +492,7 @@ pub fn parse_certificate_lean(
 /// blocks and its `sum` blocks. `outs`/`zone` are the defaults when the text has none.
 pub fn parse_certificate(
     src: &str,
-    isa: Isa,
+    isa: Target,
     outs: Option<Vec<u64>>,
     zone: Option<u64>,
     labels_l: Option<&Labels>,

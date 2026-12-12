@@ -2,7 +2,7 @@
 
 Shared by both checkers: the Rust checker (`crates/nocompiler-typed`, test `tests/corpus.rs`)
 runs every `*.s` file here, recursively, and the Lean checker runs the same files through the
-export (`lean/scripts/corpus.py`, docs/implementation/checker.md). Both must agree with the expected
+export (`lean/scripts/corpus.py`, docs/implementation/typed.md). Both must agree with the expected
 verdicts.
 
 ## Format

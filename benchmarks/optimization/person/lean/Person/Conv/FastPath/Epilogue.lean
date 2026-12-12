@@ -13,7 +13,7 @@ zone below the entry `sp`.
 
 namespace Person.ConvReorder
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
-open Person.ConvCodes (cLc cRc)
+open Person.Conv.Code (cLc cRc)
 open NoCompiler.ISA.RV64.Rel.Replacement.Context (stepOf)
 open NoCompiler.Rel.Replacement
 open NoCompiler.Rel.Reorder
@@ -41,7 +41,7 @@ def decE := decLem RCI.hints dec
 
 def epiCheckFor (cR : Code) : Bool :=
   checkWithChecks NoCompiler.ISA.RV64.Rel.Lowered.isa decE (defaultChecks NoCompiler.ISA.RV64.Rel.Lowered.isa decE keepE XE) (fun _ _ p => p)
-    cLc Person.ConvHotGen.Elf.Drc cR Person.ConvHotGen.Elf.Drc XE sideEL sideER
+    cLc Person.Generated.HotPatch.Elf.Drc cR Person.Generated.HotPatch.Elf.Drc XE sideEL sideER
 
 abbrev epiCheck := epiCheckFor cRc
 
@@ -95,7 +95,7 @@ theorem envB_pure {s : State} {w0 : Nat → Word} {t : Tm} (ht : Tm.pure 32 t = 
     equal outside the zone and the kept words in place, every pair of finished runs ends equal
     (`keepE`, memory outside 2400 bytes below the entry `sp`). The segment is `epiCheck`. -/
 theorem epi_final {cR : Code} (hck : epiCheckFor cR = true) {s uE vE l r : State} {w0 : Nat → Word} (hW : WB s w0)
-    (hretL : ¬ NoCompiler.ISA.RV64.Rel.Lowered.mach.inDom Person.ConvHotGen.Elf.Drc
+    (hretL : ¬ NoCompiler.ISA.RV64.Rel.Lowered.mach.inDom Person.Generated.HotPatch.Elf.Drc
       (NoCompiler.ISA.RV64.Rel.Lowered.mach.retPc (NoCompiler.ISA.RV64.Rel.Lowered.mach.reg s NoCompiler.ISA.RV64.Rel.Lowered.isa.ra)))
     (hretOk : NoCompiler.ISA.RV64.Rel.Lowered.mach.retOk (NoCompiler.ISA.RV64.Rel.Lowered.mach.reg s NoCompiler.ISA.RV64.Rel.Lowered.isa.ra))
     (hEL : BCI.R.left.Exit (M := NoCompiler.ISA.RV64.Rel.Lowered.mach) NoCompiler.ISA.RV64.Rel.Lowered.isa w0 uE)
@@ -105,10 +105,10 @@ theorem epi_final {cR : Code} (hck : epiCheckFor cR = true) {s uE vE l r : State
       (k.2.W (Gen.entryEnv (M := NoCompiler.ISA.RV64.Rel.Lowered.mach) s)).toNat 8 = uE.mem)
     (hkR : ∀ k ∈ BCI.keepR, writeLE vE.mem (k.1.W (Gen.entryEnv (M := NoCompiler.ISA.RV64.Rel.Lowered.mach) s))
       (k.2.W (Gen.entryEnv (M := NoCompiler.ISA.RV64.Rel.Lowered.mach) s)).toNat 8 = vE.mem)
-    (pL : Core.Steps (stepOf cLc) (inDom Person.ConvHotGen.Elf.Drc) s uE)
-    (pR : Core.Steps (stepOf cR) (inDom Person.ConvHotGen.Elf.Drc) s vE)
-    (runL : Core.Run (stepOf cLc) (inDom Person.ConvHotGen.Elf.Drc) uE l)
-    (runR : Core.Run (stepOf cR) (inDom Person.ConvHotGen.Elf.Drc) vE r) :
+    (pL : Core.Steps (stepOf cLc) (inDom Person.Generated.HotPatch.Elf.Drc) s uE)
+    (pR : Core.Steps (stepOf cR) (inDom Person.Generated.HotPatch.Elf.Drc) s vE)
+    (runL : Core.Run (stepOf cLc) (inDom Person.Generated.HotPatch.Elf.Drc) uE l)
+    (runR : Core.Run (stepOf cR) (inDom Person.Generated.HotPatch.Elf.Drc) vE r) :
     FinalFrom (M := NoCompiler.ISA.RV64.Rel.Lowered.mach) keepE NoCompiler.ISA.RV64.Rel.Lowered.isa [] 2400 s l r s.mem := by
   have hdec : DecSound decE := decLem_sound dec_sound
   have hx : BCI.exitOk NoCompiler.ISA.RV64.Rel.Lowered.isa.ra NoCompiler.ISA.RV64.Rel.Lowered.isa.sp EL0 ER0 = true := by native_decide
@@ -144,7 +144,7 @@ theorem epi_final {cR : Code} (hck : epiCheckFor cR = true) {s uE vE l r : State
     show ρ5.w i = _
     rw [h5w i hi, envB_lt hi]
   have hctx : Ctx (M := NoCompiler.ISA.RV64.Rel.Lowered.mach) NoCompiler.ISA.RV64.Rel.Lowered.isa (startEnv (M := NoCompiler.ISA.RV64.Rel.Lowered.mach) ρ5 uE vE) s
-      Person.ConvHotGen.Elf.Drc Person.ConvHotGen.Elf.Drc XE.entryMemR s.mem :=
+      Person.Generated.HotPatch.Elf.Drc Person.Generated.HotPatch.Elf.Drc XE.entryMemR s.mem :=
     ⟨by rw [hw _ NoCompiler.ISA.RV64.Rel.Lowered.sym.ra_lt]; exact hretL, by rw [hw _ NoCompiler.ISA.RV64.Rel.Lowered.sym.ra_lt]; exact hretL,
       by rw [hw _ NoCompiler.ISA.RV64.Rel.Lowered.sym.ra_lt]; exact hretOk, hw, h5u, fun h => absurd rfl h⟩
   exact checkWith_sound_at (Inv := fun _ => True) NoCompiler.ISA.RV64.Rel.Lowered.sym hdec hck

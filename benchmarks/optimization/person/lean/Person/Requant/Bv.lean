@@ -16,7 +16,7 @@ Axioms: `bv_decide` adds `Lean.ofReduceBool` (the SAT certificate is checked by 
 
 open NoCompiler NoCompiler.Rel
 
-namespace Person.RqBv
+namespace Person.Requant.Bv
 
 /-- The facts on the product of a word that is a sign-extended 32-bit value and a
     sign-extended 32-bit value, as `bv_decide` takes them. -/
@@ -85,7 +85,7 @@ elab "rq_prod_gen" : tactic => withMainContext do
         let (_, _, g) ← g.generalizeHyp #[{ expr := prod, xName? := `P }] hyps
         return [g]
 
-end Person.RqBv
+end Person.Requant.Bv
 
 set_option hygiene false in
 /-- A goal of the requant pair: unfold it to words (`goal_unfold_k`: through `NoCompiler.ISA.RV64.Rel.Bv.evp`, which the
@@ -99,6 +99,6 @@ macro "rq_bv" : tactic => `(tactic| (
     simp only [hc, Bool.cond_true, Bool.cond_false, Bool.false_eq_true, BitVec.one_mul] at h <;>
     first
       | (rq_prod_gen
-         simp only [Person.RqBv.neg_one_mul, Person.RqBv.two_mul] at *
+         simp only [Person.Requant.Bv.neg_one_mul, Person.Requant.Bv.two_mul] at *
          bv_decide)
       | bv_decide (config := { timeout := 300 })))

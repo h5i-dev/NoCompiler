@@ -111,7 +111,7 @@ pub(super) fn hot_patch_elf(h: &HotElf) -> Result<String, String> {
         ("HIMAX", hex(himax)),
         (
             "DECIDE",
-            nocompiler_typed::prove::decide_tactic().to_owned(),
+            nocompiler_proof::axioms::decide_tactic().to_owned(),
         ),
     ];
     vars.extend(new_seg_vars(

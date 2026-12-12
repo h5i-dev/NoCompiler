@@ -15,22 +15,22 @@ Every proof of `hfast` (`Person.Program.Replacement.FastPath`) refers to these:
   new segment, and the fast requant at `0x8dbf4` (`bindR`), requant through `callR`;
 - `σL`: the original's typed signature (`conv/typed/conv_orig.typed.s`, checked against person-orig by
   `nocompiler-typed check --image`, exported as `Person.ConvOrigTyped`);
-- `fin`, `D8`: the closed form's requant step and pair count (`ConvCmp.FL`/`FR`).
+- `fin`, `D8`: the closed form's requant step and pair count (`Person.Conv.FastPath.Compare.FL`/`FR`).
 The candidate's typed signature is not here yet: its annotated source types `nc_conv_body`
 only, not the entry path (the jump at `ec` and the guard at `0x10e000`). -/
 
 set_option maxRecDepth 100000
 
-namespace Person.ConvFinal
+namespace Person.Conv.FinalImage
 open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context NoCompiler.Deployment.RV64
 open NoCompiler.Deployment.RV64.Elf NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen
-open Person.ConvCodes (bindB_append bindB_zeros jumpW)
+open Person.Conv.Code (bindB_append bindB_zeros jumpW)
 open Person.RqContract (DL)
 
 abbrev cLc : Code := Person.ConvReorder.cL
 
-theorem bindL : bindB Person.Orig.imgL cLc = true := by
-  rw [bindB_eq, Person.Orig.fetchL]; decide +kernel
+theorem bindL : bindB Person.Program.Original.imgL cLc = true := by
+  rw [bindB_eq, Person.Program.Original.fetchL]; decide +kernel
 
 def cRcF : Code :=
   ⟨0x8d3e8#64, #[jumpW] ++ Array.replicate 514 0#32 ++
@@ -58,7 +58,7 @@ theorem callR :
     CallC.Sem (NoCompiler.ISA.RV64.Rel.Lowered.machU Person.RqContract.u) NoCompiler.ISA.RV64.Rel.Lowered.isa.ra
       cRcF Person.ConvHot.Drc Person.RqContract.callR := by
   have included := domSubAll_sub (D' := DL) (D := Person.ConvHot.Drc) (by native_decide)
-  have bound := Person.ConvCodes.instrEqDom_sound
+  have bound := Person.Conv.Code.instrEqDom_sound
     (c := Person.RqFastL4.codeR) (c' := cRcF) (D := DL) (by native_decide)
   apply CallC.sem_extend Person.RqContract.rqR_sem
   · intro s h
@@ -83,7 +83,7 @@ theorem callL :
     CallC.Sem (NoCompiler.ISA.RV64.Rel.Lowered.machU Person.RqContract.u) NoCompiler.ISA.RV64.Rel.Lowered.isa.ra
       cLc Person.ConvHot.Drc Person.RqContract.callL := by
   have included := domSubAll_sub (D' := DL) (D := Person.ConvHot.Drc) (by native_decide)
-  have bound := Person.ConvCodes.instrEqDom_sound
+  have bound := Person.Conv.Code.instrEqDom_sound
     (c := Person.RqFastL4.codeL) (c' := cLc) (D := DL) (by native_decide)
   apply CallC.sem_extend (Person.RqContract.rqL_sem Person.RqContract.u
     (fun k hk => by funext a b x; simp [Person.RqContract.u, hk]))
@@ -109,4 +109,4 @@ abbrev σL : Typed.Sig := NoCompiler.Typed.Export.conv_orig_rq_typed.sig_conv_or
 
 abbrev D8 := Person.ConvNest.D8L
 
-end Person.ConvFinal
+end Person.Conv.FinalImage

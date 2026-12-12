@@ -1,7 +1,7 @@
 import Person.Conv.FastPath.Right.Check
 import NoCompiler.Rel.Symbolic.Arithmetic.Decide
 
-namespace PersonInitialMapRows
+namespace Person.Conv.FastPath.Prelude.InitialMapRows
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Reorder
 set_option maxHeartbeats 2200000
 set_option maxRecDepth 12000
@@ -12,7 +12,7 @@ def factBelow : Tm := .bnot (.br .bltu (.var 33) (.rop .add (.var 34) (.rop .mul
 /-- The filter starts at or above the 2384-byte stack window's end, `Sp + 2384`. -/
 def factAbove : Tm := .bnot (.br .bltu (.var 34) (.rop .add (.var 33) (.lit 0x950#64)))
 
-/-- The map's filter fact (`conv/cert/map-facts.lines`): one of the two. The map is checked once per
+/-- The map's filter fact (weakened from `conv/cert/map-facts.lines`' `F + 2 * n <=u Sp`): one of the two. The map is checked once per
     case (`rowsBelow`, `rowsAbove`): `MapSpec.hOut` asks each load on one side of the buffer. -/
 def factFilter : Tm := orT factBelow factAbove
 
@@ -351,4 +351,4 @@ theorem rowsBelow_ok : TabNOk rowsBelow := ((((((row0B_ok.append row1B_ok).appen
 /-- The map's rows with the filter above the stack window: the filter loads from the buffer's end on. -/
 def rowsAbove : TabN := [row0A] ++ [row1A] ++ [row2A] ++ [row3A] ++ [row4A] ++ [row5A] ++ [row6A]
 theorem rowsAbove_ok : TabNOk rowsAbove := ((((((row0A_ok.append row1A_ok).append row2A_ok).append row3A_ok).append row4A_ok).append row5A_ok).append row6A_ok)
-end PersonInitialMapRows
+end Person.Conv.FastPath.Prelude.InitialMapRows

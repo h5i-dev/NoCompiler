@@ -6,7 +6,7 @@ import Person.Fast.RightCellReplay
 cell. A row may be on either side of the output and stack. -/
 namespace Person.Fast.RightCellFilter
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Reorder
-open Person.ConvNest.OutputZoneRows (coordinateFacts)
+open Person.Conv.FastPath.Right.OutputZoneRows (coordinateFacts)
 
 def filterRegion (ρ : Env) : Region :=
   ⟨ρ.w 16, (ρ.w 30 * ρ.w 31).toNat⟩
@@ -30,7 +30,7 @@ theorem row_byte {ρ : Env} {channel i : Word}
 The output disjointness comes from the checked operand gaps. The full
 frame disjointness is the typed filter capability's frame obligation. -/
 theorem outside_cell_writes {ρ : Env} {channel i : Word}
-    (coords : (factsPath Person.ConvNest.OutputZoneRows.coordinateFacts).Holds ρ)
+    (coords : (factsPath Person.Conv.FastPath.Right.OutputZoneRows.coordinateFacts).Holds ρ)
     (gaps : ∀ f ∈ OperandGapFacts.facts, f.B ρ = true)
     (stack : ∀ x, (filterRegion ρ).mem x → ¬ (zoneR (ρ.w 2) 0 2384).mem x)
     (channels : (ρ.w 30).toNat ≤ 256) (depth : (ρ.w 31).toNat ≤ 256)
@@ -51,8 +51,8 @@ theorem outside_cell_writes {ρ : Env} {channel i : Word}
 typed filter capability and the same block words used at rank zero. -/
 theorem frame_of_entry {s : State} {ρ : Env} {T : Typed.TokEnv}
     {ι : Typed.Val} {F : Typed.TokFp}
-    (pre : Person.ConvCandPre.σL.Pre T ι F s) (guard : Person.ConvGuard.Guard s)
-    (layout : ∀ c ∈ Person.ConvCandPre.σL.entryCaps, ∀ x, c.fp ι F x →
+    (pre : Person.Conv.FastPath.CandidatePre.σL.Pre T ι F s) (guard : Person.ConvGuard.Guard s)
+    (layout : ∀ c ∈ Person.Conv.FastPath.CandidatePre.σL.entryCaps, ∀ x, c.fp ι F x →
       ¬ (Spec.stackRegion s 2384).mem x)
     (shared : ∀ j, j < 32 → ρ.w j = FirstCellInputs.blockWords s j) :
     ∀ x, (filterRegion ρ).mem x → ¬ (zoneR (ρ.w 2) 0 2384).mem x := by
@@ -74,7 +74,7 @@ theorem frame_of_entry {s : State} {ρ : Env} {T : Typed.TokEnv}
 
 
 theorem lane_outside_cell_writes {ρ : Env} {i : Word} (lane : Fin 2)
-    (coords : (factsPath Person.ConvNest.OutputZoneRows.coordinateFacts).Holds ρ)
+    (coords : (factsPath Person.Conv.FastPath.Right.OutputZoneRows.coordinateFacts).Holds ρ)
     (gaps : ∀ f ∈ OperandGapFacts.facts, f.B ρ = true)
     (stack : ∀ x, (filterRegion ρ).mem x → ¬ (zoneR (ρ.w 2) 0 2384).mem x)
     (depth : (ρ.w 31).toNat ≤ 256) (byte : i.toNat < (ρ.w 31).toNat) :

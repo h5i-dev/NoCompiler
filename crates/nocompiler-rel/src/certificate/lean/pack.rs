@@ -296,7 +296,7 @@ impl Pool {
             .into_iter()
             .map(|r| self.row(one(r)?))
             .collect::<Result<Vec<_>, _>>()?;
-        Ok(format!("pool.tabN [{}]", rows.join(", ")))
+        Ok(format!("[{}]", rows.join(", ")))
     }
 
     fn tms(&mut self, n: &N) -> Result<String, String> {
@@ -304,7 +304,7 @@ impl Pool {
             .into_iter()
             .map(|t| self.term(one(t)?).map(|i| i.to_string()))
             .collect::<Result<Vec<_>, _>>()?;
-        Ok(format!("pool.tms [{}]", ids.join(", ")))
+        Ok(format!("[{}]", ids.join(", ")))
     }
 
     /// `[({ lem := .L, args := [t, …] }, row), …]`.
@@ -330,10 +330,9 @@ impl Pool {
             }
             let lem = lem.ok_or("hint without lem")?;
             let args = args.ok_or("hint without args")?;
-            let args = args.trim_start_matches("pool.tms ");
             out.push(format!("({lem}, {args}, {})", self.row(one(r)?)?));
         }
-        Ok(format!("pool.hints [{}]", out.join(", ")))
+        Ok(format!("[{}]", out.join(", ")))
     }
 
     /// `[(pc, tabN), …]`.
@@ -406,10 +405,7 @@ impl Pool {
                 },
                 _ => return Err(format!("entry path expected, got {}", show(path))),
             };
-            out.push(format!(
-                "({}, pool.side ({pc}) {regs} {mem}, (pool.path {p}).map normLit)",
-                show(k)
-            ));
+            out.push(format!("({}, {pc}, {regs}, {mem}, {p})", show(k)));
         }
         Ok(format!("[{}]", out.join(", ")))
     }
@@ -466,6 +462,8 @@ pub fn pack(src: &str, opts: &PackOptions) -> Result<(String, String), String> {
     let mut cert_ids: HashMap<String, usize> = HashMap::new();
     let mut out_defs: Vec<String> = Vec::new();
     let mut cert_uses = 0;
+    // `dataValid`'s conjuncts after `pool.valid`: each index list in range
+    let mut checks: Vec<String> = Vec::new();
     for d in &defs {
         if UNUSED.contains(&d.name.as_str()) {
             continue;
@@ -479,15 +477,49 @@ pub fn pack(src: &str, opts: &PackOptions) -> Result<(String, String), String> {
             one(&ns).cloned().map_err(|e| format!("{}: {e}", d.name))
         };
         let ctx = |e: String| format!("{}: {e}", d.name);
+        let ids = format!("{}Ids", d.name);
+        // an index list `ids : ty`, the definition from it, and its range check
+        let mut indexed = |ty: &str, body: String, def: String, check: String| {
+            out_defs.push(format!("def {ids} : {ty} := {body}\n"));
+            checks.push(check);
+            def
+        };
         let new_body = match (d.name.as_str(), d.ty.as_str()) {
             ("replayCert", _) if opts.cert_def.is_some() => opts.cert_def.clone().unwrap(),
-            (_, "TabN") => pool.tab_n(&parsed()?).map_err(ctx)?,
-            (_, "List (Hint × (Path × Tm × Bool))") => pool.hints(&parsed()?).map_err(ctx)?,
-            (_, "List (Word × TabN)") => pool.by_pc(&parsed()?).map_err(ctx)?,
-            (_, "List Tm") if d.name != "replayValues" => pool.tms(&parsed()?).map_err(ctx)?,
-            (_, t) if t.starts_with("List (Nat × NoCompiler.Rel.Side × Path)") => {
-                pool.entries(&parsed()?).map_err(ctx)?
-            }
+            (_, "TabN") => indexed(
+                "List RowIds",
+                pool.tab_n(&parsed()?).map_err(ctx)?,
+                format!("pool.tabN {ids}"),
+                format!("pool.rowsOk {ids}"),
+            ),
+            (_, "List (Hint × (Path × Tm × Bool))") => indexed(
+                "List (NLemma × List Nat × RowIds)",
+                pool.hints(&parsed()?).map_err(ctx)?,
+                format!("pool.hints {ids}"),
+                format!("pool.hintsOk {ids}"),
+            ),
+            (_, "List (Word × TabN)") => indexed(
+                "List (Word × List RowIds)",
+                pool.by_pc(&parsed()?).map_err(ctx)?,
+                format!("{ids}.map fun (pc, rows) => (pc, pool.tabN rows)"),
+                format!("({ids}.all fun (_, rows) => pool.rowsOk rows)"),
+            ),
+            (_, "List Tm") if d.name != "replayValues" => indexed(
+                "List Nat",
+                pool.tms(&parsed()?).map_err(ctx)?,
+                format!("pool.tms {ids}"),
+                format!("pool.idsOk {ids}"),
+            ),
+            (_, t) if t.starts_with("List (Nat × NoCompiler.Rel.Side × Path)") => indexed(
+                "List (Nat × Option Word × Array Nat × Nat × Nat)",
+                pool.entries(&parsed()?).map_err(ctx)?,
+                format!(
+                    "{ids}.map fun (k, pc, regs, mem, p) => (k, pool.side pc regs mem, (pool.path p).map normLit)"
+                ),
+                format!(
+                    "({ids}.all fun (_, _, regs, mem, p) => pool.sideOk regs mem && decide (p < pool.paths.size))"
+                ),
+            ),
             ("smtCerts", _) => {
                 let mut ids = Vec::new();
                 for it in list(&parsed()?).map_err(ctx)? {
@@ -510,7 +542,12 @@ pub fn pack(src: &str, opts: &PackOptions) -> Result<(String, String), String> {
                     "def smtCertTable : Array RowCert := #[{}]\n",
                     certs.join(", ")
                 ));
-                format!("RowCert.ofIds smtCertTable [{}]", ids.join(", "))
+                out_defs.push(format!(
+                    "def smtCertsIds : List (Option Nat) := [{}]\n",
+                    ids.join(", ")
+                ));
+                checks.push("RowCert.idsOk smtCertTable smtCertsIds".into());
+                "RowCert.ofIds smtCertTable smtCertsIds".into()
             }
             _ => {
                 out_defs.push(if d.ty.is_empty() {
@@ -545,13 +582,19 @@ pub fn pack(src: &str, opts: &PackOptions) -> Result<(String, String), String> {
         .join(", ");
     let paths = pool.paths.join(", ");
     let mut out = head;
-    let _ = writeln!(
-        out,
-        "def pool : Pool := {{ terms := TermTable.decode #[{nodes}], paths := #[{paths}] }}"
-    );
+    let _ = writeln!(out, "def pool : Pool := Pool.ofTable #[{nodes}] #[{paths}]");
     for d in out_defs {
         out.push_str(&d);
     }
+    // the indices are in range and the table well formed (Lean `Pool.checked`)
+    let _ = writeln!(
+        out,
+        "def dataValid : Bool := {}",
+        std::iter::once("pool.valid".to_string())
+            .chain(checks)
+            .collect::<Vec<_>>()
+            .join(" && ")
+    );
     out.push_str(&tail);
     let stats = format!(
         "terms: {} uses, {} distinct; paths: {} uses, {} distinct; certificates: {} uses, {} distinct; bytes: {} -> {}\n",
@@ -583,13 +626,18 @@ mod tests {
         )
         .unwrap();
         assert!(out.contains(
-            "def pool : Pool := { terms := TermTable.decode #[.var 32, .lit 0x0#64, .br .beq 0 1], paths := #[[(2, true)]] }"
+            "def pool : Pool := Pool.ofTable #[.var 32, .lit 0x0#64, .br .beq 0 1] #[[(2, true)]]"
         ));
-        assert!(out.contains("def replayFacts : TabN := pool.tabN [(0, 2, true)]"));
+        assert!(out.contains("def replayFactsIds : List RowIds := [(0, 2, true)]"));
+        assert!(out.contains("def replayFacts : TabN := pool.tabN replayFactsIds"));
+        assert!(out.contains(
+            "def dataValid : Bool := pool.valid && pool.rowsOk replayFactsIds && RowCert.idsOk smtCertTable smtCertsIds"
+        ));
         assert!(!out.contains("replayExits"));
         assert!(out.contains("def replayValues : List Tm := [(.var 1)]"));
         assert!(out.contains("def smtCertTable : Array RowCert := #[(false, [[.hyp 0]])]"));
-        assert!(out.contains("RowCert.ofIds smtCertTable [some 0, none, some 0]"));
+        assert!(out.contains("def smtCertsIds : List (Option Nat) := [some 0, none, some 0]"));
+        assert!(out.contains("RowCert.ofIds smtCertTable smtCertsIds"));
         assert!(out.starts_with("import NoCompiler.Rel.Symbolic.TermTable\nimport X\n"));
         assert!(out.ends_with("end A\n"));
     }

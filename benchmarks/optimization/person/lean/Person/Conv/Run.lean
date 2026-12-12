@@ -7,7 +7,7 @@ The one-sided facts of the ConvPerChannel proof (`Person.Conv.FastPath.Equiv`): 
 decoded), loops by `Core.Reach.wf` on a counter.
 -/
 
-namespace Person.ConvRun
+namespace Person.Conv.Run
 open NoCompiler
 
 /-- The words `ws` sit at `T` in `c`. -/
@@ -283,4 +283,4 @@ theorem canWrite_sub0 {P : Perm} {x : Word} {N n : Nat} (h : P.canWrite x N) (ho
 
 theorem regs_eq (s : State) (r : Reg) (h : r ≠ 0) : s.regs r = s.reg r := by simp [State.reg, h]
 
-end Person.ConvRun
+end Person.Conv.Run

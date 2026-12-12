@@ -80,7 +80,7 @@ private def contextLoadTerm (stub : ContextStub) : Tm :=
   .ld .ld (.mvar 0) (.rop .add (.ld .ld (.mvar 0) contextObjectTerm) (.lit stub.offset))
 
 private noncomputable def contextStubCheck (stub : ContextStub) : Bool :=
-  bindF (fetchG Person.Orig.getL 0x8341c) stub.code && unpatched stub.code &&
+  bindF (fetchG Person.Program.Original.getL 0x8341c) stub.code && unpatched stub.code &&
     (play stub.code stub.domain stub.cuts 3 stub.entry [] stub.tree).isSome &&
     (outs stub.code stub.domain stub.cuts 3 stub.entry stub.tree).all (fun o =>
       o.1.pc == some (stub.entry + 12) && Gen.get o.1 10 == contextObjectTerm &&
@@ -105,8 +105,8 @@ theorem context_stub_effect {stub : ContextStub} {s : State} {obj : Word}
   have cert := List.all_eq_true.mp contextStubsChecked stub site
   simp only [contextStubCheck, Bool.and_eq_true] at cert
   obtain ⟨⟨⟨binding, same⟩, accepted⟩, checked⟩ := cert
-  have hlo : bindB Person.Orig.imgL stub.code = true := by
-    rw [bindB_eq, Person.Orig.fetchL]
+  have hlo : bindB Person.Program.Original.imgL stub.code = true := by
+    rw [bindB_eq, Person.Program.Original.fetchL]
     exact binding
   refine ⟨⟨hlo, bindFinal hlo same⟩, ?_⟩
   intro _ _ run
@@ -438,10 +438,10 @@ theorem store_callback {s : State} (pc : s.pc = 0x9095c) (live : s.exit = none)
   exact ⟨u, m, ⟨entry, done, ra, registered⟩, steps, progress, rest⟩
 
 theorem dispatcher_link_words :
-    Person.Orig.imgL.fetch 0x89f40 = some (.ordinary, 0x000600e7) ∧
+    Person.Program.Original.imgL.fetch 0x89f40 = some (.ordinary, 0x000600e7) ∧
     Person.ConvHot.imgR.fetch 0x89f40 = some (.ordinary, 0x000600e7) := by
-  have old : Person.Orig.imgL.fetch 0x89f40 = some (.ordinary, 0x000600e7) := by
-    rw [Person.Orig.fetchL]
+  have old : Person.Program.Original.imgL.fetch 0x89f40 = some (.ordinary, 0x000600e7) := by
+    rw [Person.Program.Original.fetchL]
     decide +kernel
   exact ⟨old, (Person.ConvHot.hfetch _ (by decide +kernel) (by decide +kernel)).symm.trans old⟩
 

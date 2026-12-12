@@ -6,7 +6,7 @@ open NoCompiler.ISA.RV64.Rel
 /-!
 # The hot region's exit facts (W's list, item 7)
 
-For `Person.ConvFast.fastEquiv_of_regionEqVZ` over `Drc` from the patch's entry `ec`:
+For `Person.Conv.FastPath.Equiv.fastEquiv_of_regionEqVZ` over `Drc` from the patch's entry `ec`:
 
 * `hret` — the entry's `ra` is outside `Drc`: a conjunct of the typed entry facts (`PtRa Pt`), so
   H-entry (`hentryc`) carries it; `hret_of` reads it back.
@@ -20,7 +20,7 @@ For `Person.ConvFast.fastEquiv_of_regionEqVZ` over `Drc` from the patch's entry 
   candidate's 96 + 2288 bytes; the walk goes through the callees, the same code in both images).
 -/
 
-namespace Person.ConvHotExit
+namespace Person.Program.Replacement.HotExit
 open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context
 open NoCompiler.Deployment.RV64
 open Person.ConvHot
@@ -62,24 +62,24 @@ theorem exitHyp_of_rets {E : SysEnv} {imgL : RV64Mixed.Image} {P : Dom} {s0 : RV
   exact List.all_eq_true.mp hok _ (h u l' ru hu hD st hl hnD)
 
 /-- The tool's return sites: the one caller's. -/
-theorem rets_eq : Person.ConvHotGen.HotScans.rets = [0x8be18] := rfl
+theorem rets_eq : Person.Generated.HotPatch.Scans.rets = [0x8be18] := rfl
 
 /-- The observed registers at the end: those live at the caller's return site (the tool's dead map
     there, seeded with every caller-saved register dead: `ra`, `sp`, `gp`, `tp`, `s0`–`s11`). -/
-def Vret : RV64MixedLower.Reg → Bool := vAt Person.ConvHotGen.HotScans.K 0x8be18
+def Vret : RV64MixedLower.Reg → Bool := vAt Person.Generated.HotPatch.Scans.K 0x8be18
 
 /-- **`hexit`** for the tool's maps, observing `Vret`. -/
 theorem hexit {E : SysEnv} {imgL : RV64Mixed.Image} {P : Dom} {s0 : RV64Mixed.State}
-    (h : ExitRetHyp E imgL P s0 Drc Person.ConvHotGen.HotScans.rets) :
-    ExitHyp E imgL P s0 Drc Person.ConvHotGen.HotScans.K Vret :=
+    (h : ExitRetHyp E imgL P s0 Drc Person.Generated.HotPatch.Scans.rets) :
+    ExitHyp E imgL P s0 Drc Person.Generated.HotPatch.Scans.K Vret :=
   exitHyp_of_rets h (by native_decide)
 
 /-- **`hexs`** for the tool's stack map, a zone of 2400 bytes (the candidate's 2384). -/
 theorem hexs_2400 {E : SysEnv} {imgL : RV64Mixed.Image} {P : Dom} {s0 : RV64Mixed.State}
-    (h : RetSpHyp E imgL P s0 Drc ec Person.ConvHotGen.HotScans.rets) :
-    ExitStackHyp E imgL P s0 Drc ec 2400 Person.ConvHotGen.HotScans.S :=
+    (h : RetSpHyp E imgL P s0 Drc ec Person.Generated.HotPatch.Scans.rets) :
+    ExitStackHyp E imgL P s0 Drc ec 2400 Person.Generated.HotPatch.Scans.S :=
   exitStackHyp_of_ret h (by native_decide)
 
-end Person.ConvHotExit
+end Person.Program.Replacement.HotExit
 
-#print axioms Person.ConvHotExit.hexs_2400
+#print axioms Person.Program.Replacement.HotExit.hexs_2400

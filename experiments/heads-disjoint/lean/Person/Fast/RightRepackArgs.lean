@@ -4,7 +4,7 @@ namespace Person.Fast.RightCellReplay.NextPair
 
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
 open PersonFullUse PersonEndpointUse
-open Person.ConvFinal (cRcF)
+open Person.Conv.FinalImage (cRcF)
 
 private def loadSlot (off : Word) : Tm :=
   .ld .ld (.mvar 0) (.rop .add (.var 2) (.lit off))

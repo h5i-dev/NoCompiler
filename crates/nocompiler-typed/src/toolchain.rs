@@ -1,5 +1,5 @@
 //! The assembler/linker toolchain and settings shared by the checkers' drivers (moved from
-//! `nocompiler-rel`: prove.rs, deploy.rs, cli.rs; the old paths re-export these).
+//! `nocompiler-rel`: prove.rs, deployment/image.rs, cli.rs).
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -40,7 +40,7 @@ pub fn root() -> PathBuf {
 }
 
 pub fn lean_dir() -> PathBuf {
-    crate::prove::default_lean_dir()
+    nocompiler_proof::lean_dir::default_lean_dir()
 }
 
 /// Settings given as flags (`--mem 8G` sets `REL_MEM`); they take precedence over the
@@ -228,19 +228,7 @@ pub fn link(text: &str, obj: &Path, elf: &Path, tmp: &Path, stem: &str) -> Resul
     Ok(())
 }
 
-pub fn u16_le(b: &[u8], off: usize) -> Option<u16> {
-    Some(u16::from_le_bytes(b.get(off..off + 2)?.try_into().ok()?))
-}
-
-pub fn u32_le(b: &[u8], off: usize) -> Option<u32> {
-    Some(u32::from_le_bytes(b.get(off..off + 4)?.try_into().ok()?))
-}
-
-pub fn cstr(b: &[u8], off: usize) -> Option<String> {
-    let s = b.get(off..)?;
-    let e = s.iter().position(|x| *x == 0)?;
-    Some(String::from_utf8_lossy(&s[..e]).into_owned())
-}
+use nocompiler_core::reader::{cstr_lossy as cstr, u16_le, u32_le};
 
 /// Parse undefined symbol names from an ELF32 relocatable object (for Thumb stub generation).
 pub fn elf32_undef_symbols(bytes: &[u8]) -> Result<Vec<String>, String> {
@@ -283,24 +271,4 @@ pub fn elf32_undef_symbols(bytes: &[u8]) -> Result<Vec<String>, String> {
     undef.sort();
     undef.dedup();
     Ok(undef)
-}
-
-pub fn memory_bytes(value: &str) -> Option<u64> {
-    let (number, scale) = match value.as_bytes().last() {
-        Some(b'K') => (&value[..value.len() - 1], 1 << 10),
-        Some(b'M') => (&value[..value.len() - 1], 1 << 20),
-        Some(b'G') => (&value[..value.len() - 1], 1 << 30),
-        _ => (value, 1),
-    };
-    number
-        .parse::<u64>()
-        .ok()?
-        .checked_mul(scale)
-        .filter(|n| *n > 0)
-}
-
-pub fn memory_limit(value: &str) -> Result<String, &'static str> {
-    memory_bytes(value)
-        .map(|_| value.to_owned())
-        .ok_or("expected a positive byte count with an optional K, M or G suffix")
 }

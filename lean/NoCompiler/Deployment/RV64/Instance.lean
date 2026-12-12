@@ -1,7 +1,7 @@
 import NoCompiler.Deployment.RV64.Liveness.Dead
 
 /-!
-Generic lemmas the generated L4 modules (`nocompiler-rel l4`, `crates/nocompiler-rel/src/l4gen`)
+Generic lemmas the generated L4 modules (`nocompiler proof export --modules`, `crates/nocompiler-rel/src/l4gen`)
 apply to their instance data, instead of re-proving them per instance: membership in a one-range
 domain, the lift of a kernel scan of the region's words to every pc of the region, and the
 invariants that hold when the process starts outside the region.
