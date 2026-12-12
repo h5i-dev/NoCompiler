@@ -124,7 +124,7 @@ pub(super) fn hot_patch_elf(h: &HotElf) -> Result<String, String> {
         h.isa,
         lean.init_l,
     ));
-    let out = fill(include_str!("ElfHotPatch.lean.in"), &vars);
+    let out = fill(&with_parts(include_str!("ElfHotPatch.lean.in")), &vars);
     // a variable left unfilled: `@NAME@`
     let left = out
         .split('@')

@@ -18,6 +18,24 @@ pub(crate) fn obligation_opens(p: &str) -> String {
     )
 }
 
+/// The template parts shared by several templates (`l4gen/parts/`): a line `@PART:NAME@` stands
+/// for the part's text. Expanded before `fill`.
+const PARTS: [(&str, &str); 3] = [
+    ("NewSegFile", include_str!("parts/NewSegFile.lean.in")),
+    ("NewSegImage", include_str!("parts/NewSegImage.lean.in")),
+    ("NewSegBytes", include_str!("parts/NewSegBytes.lean.in")),
+];
+
+/// `template` with each `@PART:NAME@` line replaced by the part's lines.
+pub(crate) fn with_parts(template: &str) -> String {
+    let mut out = template.to_owned();
+    for (name, text) in PARTS {
+        out = out.replace(&format!("@PART:{name}@\n"), text);
+    }
+    assert!(!out.contains("@PART:"), "unknown template part");
+    out
+}
+
 pub(crate) fn fill(template: &str, vars: &[(&str, String)]) -> String {
     let mut out = template.to_owned();
     for (k, v) in vars {
@@ -255,4 +273,18 @@ pub(crate) fn sha256_hex(b: &[u8]) -> String {
         .iter()
         .map(|x| format!("{x:02x}"))
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn parts_expand() {
+        for t in [
+            include_str!("ElfNewSeg.lean.in"),
+            include_str!("ElfHotPatch.lean.in"),
+        ] {
+            let e = super::with_parts(t);
+            assert!(e.contains("noncomputable def origTree") && e.contains("theorem zone_below"));
+        }
+    }
 }

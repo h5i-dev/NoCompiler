@@ -10,12 +10,12 @@ theorem region_equiv (T : Typed.TokEnv) :
   rw [zone_ok] at h
   exact h
 
-/-- The dead map (`nocompiler-rel l4`, forward from the return sites): at each pc after the
+/-- The dead map (`nocompiler equiv prove ORIG.elf CAND.s`, forward from the return sites): at each pc after the
     region, the caller-saved registers the certificate does not observe that may still differ,
     until each is written. -/
 def deadK : DeadMap := @DEADK@
 
-/-- The stack map (`nocompiler-rel l4 --stack-zone`, forward from the return sites): at each pc
+/-- The stack map (`--stack-zone`, forward from the return sites): at each pc
     after the region, the `sp`-relative bytes of the region's stack zone that may still differ,
     until the original program overwrites them. -/
 def stackS : StackMap := @STACKS@
