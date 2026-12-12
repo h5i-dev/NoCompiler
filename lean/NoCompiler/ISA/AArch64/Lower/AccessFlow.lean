@@ -2,7 +2,7 @@ import NoCompiler.ISA.AArch64.Lower.Flow
 
 namespace NoCompiler.A64.Lower
 
-open Machine Generic
+open Machine
 
 structure AccessFlow where
   flow : Flow

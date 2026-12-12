@@ -81,7 +81,7 @@ theorem fetch_eq_of_coversB {image part : Code} {D : Dom} (hb : image.Binds part
 
 end Code
 
-namespace Rel
+namespace ISA.RV64.Rel
 
 /-- RV64: inside `D`, a run of an image holding the slice is a run of the slice and back. -/
 theorem Run.ofBinds {image part : Code} {D : Dom} (hb : image.Binds part.entries)
@@ -107,7 +107,7 @@ theorem PartialEquiv.ofBinds {cL cR iL iR : Code} {DL DR : Dom} {eL eR : Word}
   fun s sL sR hpc he hp rL rR =>
     h s sL sR hpc he hp ((Run.ofBinds bL kL).1 rL) ((Run.ofBinds bR kR).1 rR)
 
-end Rel
+end ISA.RV64.Rel
 
 namespace A64.Rel
 

@@ -1,4 +1,4 @@
-import NoCompiler.Generic.TypedScalar
+import NoCompiler.Typed.Point.Scalar
 import NoCompiler.Logic.Integer.Presburger
 
 open NoCompiler.Logic

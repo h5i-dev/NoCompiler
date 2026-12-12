@@ -320,7 +320,7 @@ def progc : List Fn := [{instances}]
 
 {DEPTH}
 theorem prog_checked : Prog.check code {environment} progc = true := by
-  simp only [progc, Prog.check, NoCompiler.Generic.Typed.checkProgram, {checks}, Bool.true_and]
+  simp only [progc, Prog.check, NoCompiler.Typed.checkProgram, {checks}, Bool.true_and]
   decide +kernel
 "#
     );
@@ -453,7 +453,7 @@ def progc : List Fn := [{}]
 
 set_option maxRecDepth 100000 in
 theorem progc_checked : Prog.check code ext progc = true := by
-  simp only [progc, Prog.check, NoCompiler.Generic.Typed.checkProgram, {}, Bool.true_and]
+  simp only [progc, Prog.check, NoCompiler.Typed.checkProgram, {}, Bool.true_and]
   decide +kernel
 "#,
             names.join(", "),

@@ -20,7 +20,7 @@ is exactly the two 4-byte writes; the caller continues with `r0 = 15`.
 
 `resetCall` holds for any image that binds these instructions; `m4Call`/`m7Call` instantiate it
 with the images generated from the two ELFs. Residual entry hypotheses (their parameters):
-entry pc 0x8000034, running, outside an IT block; 8-byte aligned `sp`; `checkLoans32 loans P`.
+entry pc 0x8000034, running, outside an IT block; 8-byte aligned `sp`; `NoCompiler.Machine.checkLoans loans P`.
 Negative cases: `contract.check` refuses a parent without the loans, a read-only destination,
 a wrong target, a wrong return address, swapped arguments, an ungranted frame and a callee
 domain containing the return; `abiThumbOk` refuses an `lr` without the Thumb bit and an
@@ -326,10 +326,10 @@ theorem atCallee_sp (s : State) : (atCallee s).reg Reg4.sp = s.reg Reg4.sp := by
     State.reg_setReg_ne _ p (h 0), State.reg_setReg_ne _ p (h 1)]
 
 theorem entryChecked {prof : Profile} (P : Perm32) (s : State) (live : s.halted = false)
-    (spAligned : aligned32 (s.reg Reg4.sp) 8) (delegated : checkLoans32 loans P = true) :
+    (spAligned : aligned32 (s.reg Reg4.sp) 8) (delegated : NoCompiler.Machine.checkLoans loans P = true) :
     (contract (prof := prof)).check P (atCallee s) = true := by
   have lr := atCallee_lr s
-  simp only [Core.CallContract.check, contract, thumbTarget, abiThumbOk_eq, checkStack32, Core.Abi.checkStack,
+  simp only [Core.CallContract.check, contract, thumbTarget, abiThumbOk_eq, NoCompiler.Machine.checkStack, NoCompiler.Machine.checkStack,
     List.all_cons, List.all_nil, atCallee_reg0, atCallee_reg1, atCallee_sp, lr, atCallee_pc,
     atCallee_halted, live, spAligned, delegated, beq_self_eq_true, Bool.true_or, Bool.and_true]
   decide +kernel
@@ -366,7 +366,7 @@ def Post (s : State) (w : State) : Prop :=
 theorem resetCall {prof : Profile} (c : Code) (P : Perm32) (s : State)
     (site : c.Binds siteEntries) (pc : s.pc = 0x8000034#32) (live : s.halted = false)
     (it0 : s.itState = 0#8) (spAligned : aligned32 (s.reg Reg4.sp) 8)
-    (delegated : checkLoans32 loans P = true) :
+    (delegated : NoCompiler.Machine.checkLoans loans P = true) :
     Reach prof c P callerDom (Post s) s := by
   have tr : Reach prof c P callerDom
       (fun u => (contract (prof := prof)).check P u = true ∧ u = atCallee s) s :=
@@ -390,13 +390,13 @@ theorem resetCall {prof : Profile} (c : Code) (P : Perm32) (s : State)
 
 theorem m4Call {prof : Profile} (P : Perm32) (s : State) (pc : s.pc = 0x8000034#32)
     (live : s.halted = false) (it0 : s.itState = 0#8) (spAligned : aligned32 (s.reg Reg4.sp) 8)
-    (delegated : checkLoans32 loans P = true) :
+    (delegated : NoCompiler.Machine.checkLoans loans P = true) :
     Reach prof CortexM4Kernels.image P callerDom (Post s) s :=
   resetCall _ P s (m4Site CortexM4Kernels.imageBinds) pc live it0 spAligned delegated
 
 theorem m7Call {prof : Profile} (P : Perm32) (s : State) (pc : s.pc = 0x8000034#32)
     (live : s.halted = false) (it0 : s.itState = 0#8) (spAligned : aligned32 (s.reg Reg4.sp) 8)
-    (delegated : checkLoans32 loans P = true) :
+    (delegated : NoCompiler.Machine.checkLoans loans P = true) :
     Reach prof CortexM7Kernels.image P callerDom (Post s) s :=
   resetCall _ P s (m7Site CortexM7Kernels.imageBinds) pc live it0 spAligned delegated
 
@@ -409,14 +409,14 @@ include live spAligned
 
 /-- No loans delegated by the parent. -/
 example : (contract (prof := prof)).check ⟨[], []⟩ (atCallee s) = false := by
-  simp only [Core.CallContract.check, contract, thumbTarget, abiThumbOk_eq, checkStack32, Core.Abi.checkStack,
+  simp only [Core.CallContract.check, contract, thumbTarget, abiThumbOk_eq, NoCompiler.Machine.checkStack, NoCompiler.Machine.checkStack,
     List.all_cons, List.all_nil, atCallee_reg0, atCallee_reg1, atCallee_sp, atCallee_lr,
     atCallee_pc, atCallee_halted, live, spAligned, beq_self_eq_true, Bool.true_or, Bool.and_true]
   decide +kernel
 
 /-- Destination only readable in the parent: the write loan is not covered. -/
 example : (contract (prof := prof)).check ⟨[⟨src, 8⟩, ⟨dst, 8⟩], []⟩ (atCallee s) = false := by
-  simp only [Core.CallContract.check, contract, thumbTarget, abiThumbOk_eq, checkStack32, Core.Abi.checkStack,
+  simp only [Core.CallContract.check, contract, thumbTarget, abiThumbOk_eq, NoCompiler.Machine.checkStack, NoCompiler.Machine.checkStack,
     List.all_cons, List.all_nil, atCallee_reg0, atCallee_reg1, atCallee_sp, atCallee_lr,
     atCallee_pc, atCallee_halted, live, spAligned, beq_self_eq_true, Bool.true_or, Bool.and_true]
   decide +kernel
@@ -443,15 +443,15 @@ example : ({ contract (prof := prof) with arguments := [(0, src), (1, dst)] }).c
 
 /-- A 16-byte callee frame that the parent does not grant as writable. -/
 example : ({ contract (prof := prof) with stackBytes := 16 }).check loans (atCallee s) = false := by
-  simp only [Core.CallContract.check, contract, thumbTarget, abiThumbOk_eq, checkStack32, Core.Abi.checkStack,
+  simp only [Core.CallContract.check, contract, thumbTarget, abiThumbOk_eq, NoCompiler.Machine.checkStack, NoCompiler.Machine.checkStack,
     List.all_cons, List.all_nil, atCallee_reg0, atCallee_reg1, atCallee_sp, atCallee_lr,
-    atCallee_pc, atCallee_halted, live, spAligned, Core.Abi.covers, loans]
+    atCallee_pc, atCallee_halted, live, spAligned, NoCompiler.Machine.covers, loans]
   simp
 
 /-- A callee domain that contains the return address. -/
 example : ({ contract (prof := prof) with callee := [(0x800000c#32, 0x40)] }).check loans
     (atCallee s) = false := by
-  simp only [Core.CallContract.check, contract, thumbTarget, abiThumbOk_eq, checkStack32, Core.Abi.checkStack,
+  simp only [Core.CallContract.check, contract, thumbTarget, abiThumbOk_eq, NoCompiler.Machine.checkStack, NoCompiler.Machine.checkStack,
     List.all_cons, List.all_nil, atCallee_reg0, atCallee_reg1, atCallee_sp, atCallee_lr,
     atCallee_pc, atCallee_halted, live, spAligned, beq_self_eq_true, Bool.true_or, Bool.and_true]
   decide +kernel

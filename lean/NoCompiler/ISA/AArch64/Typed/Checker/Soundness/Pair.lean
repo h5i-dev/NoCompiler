@@ -128,12 +128,12 @@ theorem stp_sound {f : Fn} {E : Env} {P : Perm} {S : Ty} {s : Arm64.State} {ι :
           (reg E.s0 Reg.sp + BitVec.ofInt 64 p.1)).toNat : Int) % 2 ^ 32 =
         p.2.eval (setVal ι (f.freshAt S) (idxVal s addr)) % 2 ^ 32 := by
     intro p hp
-    unfold Fn.slots4After Generic.Typed.Slots.after at hp
+    unfold Fn.slots4After Typed.Slots.after at hp
     cases hoff : f.offOf e with
     | none => rw [hoff] at hp; cases hp
     | some c =>
       rw [hoff] at hp
-      simp only [Generic.Typed.Slots.mem_keep] at hp
+      simp only [Typed.Slots.mem_keep] at hp
       obtain ⟨hp, hd⟩ := hp
       obtain ⟨a1, a2, -, a3⟩ := h1.slots4 p hp
       replace a3 := slotVal4.mp a3

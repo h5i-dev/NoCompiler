@@ -219,7 +219,7 @@ private theorem reset_disjoint :
       (by decide +kernel) pc hpb hpa
   · exact hne rfl
 
-/-- Call-crossing `Generic.reach_frames` point invariant on the real linked Cortex-M4 ELF:
+/-- Call-crossing `NoCompiler.Core.reach_frames` point invariant on the real linked Cortex-M4 ELF:
     every in-domain state reached from `reset` (across `bl copy_pair` and `bx lr`) satisfies the
     active frame's checked point type with a valid call stack. -/
 theorem reset_m4_reach_frames {T : TokEnv32} {ιp : Logic.Val} {F : TokFp32} {s0 u : Armv7em.State}

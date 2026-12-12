@@ -74,7 +74,7 @@ private def armContract : Core.CallContract a64Target where
   loans := ⟨[], [⟨0x2e0940, 512⟩]⟩
 private def arena : Perm := ⟨[⟨0x2dc628, 8⟩], [⟨0x2e0000, 4096⟩]⟩
 
-private theorem armLoans : checkLoans ⟨[], [⟨0x2e0940, 512⟩]⟩ arena = true := by decide +kernel
+private theorem armLoans : NoCompiler.Machine.checkLoans ⟨[], [⟨0x2e0940, 512⟩]⟩ arena = true := by decide +kernel
 
 example (s : Arm64.State) (pc : s.pc = 0x29bf80) (live : s.status = .Running)
     (x0 : s.readReg64 (.gpr 0) = 0x2e0940) (x1 : s.readReg64 (.gpr 1) = 0x2e0941)
@@ -96,7 +96,7 @@ example (s : Arm64.State) (pc : s.pc = 0x29bf80) (lr : s.readReg64 (.gpr 30#5) =
 -- Missing permission: the parent maps the state buffer read-only.
 example (s : Arm64.State) :
     armContract.check ⟨[⟨0x2dc628, 8⟩, ⟨0x2e0000, 4096⟩], []⟩ s = false := by
-  have h : checkLoans armContract.loans ⟨[⟨0x2dc628, 8⟩, ⟨0x2e0000, 4096⟩], []⟩ = false := by
+  have h : NoCompiler.Machine.checkLoans armContract.loans ⟨[⟨0x2dc628, 8⟩, ⟨0x2e0000, 4096⟩], []⟩ = false := by
     decide +kernel
   simp only [Core.CallContract.check, a64Target] at h ⊢
   rw [h, Bool.and_false]

@@ -65,7 +65,7 @@ const SHARED_FIELDS: [(&str, &str); 4] = [
     ("regs", "List (Reg × IExpr)"),
     ("facts", "List Constr"),
     ("caps", "List HCap"),
-    ("slots", "Generic.Typed.Slots Nat"),
+    ("slots", "Typed.Slots Nat"),
 ];
 
 /// Below this length a value is inlined even when repeated.
@@ -1200,7 +1200,7 @@ pub fn to_lean_text(
                 .collect();
             let _ = writeln!(
                 o,
-                "set_option maxRecDepth 100000 in\n/-- Theorem D's check (`native_decide`, or the kernel under kernel-only). -/\ntheorem prog_checked : Prog.check code {env} prog = true := by\n  simp only [prog, Prog.check, NoCompiler.Generic.Typed.checkProgram, {}, Bool.true_and]\n  {}\n",
+                "set_option maxRecDepth 100000 in\n/-- Theorem D's check (`native_decide`, or the kernel under kernel-only). -/\ntheorem prog_checked : Prog.check code {env} prog = true := by\n  simp only [prog, Prog.check, NoCompiler.Typed.checkProgram, {}, Bool.true_and]\n  {}\n",
                 chks.join(", "),
                 nocompiler_proof::axioms::decide_tactic()
             );

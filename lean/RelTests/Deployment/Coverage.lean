@@ -5,7 +5,7 @@ namespace NoCompiler.Deployment.Fixtures
 
 private def emptySig : Typed.Sig := ⟨[],[],[],[],.tt,[],[],[],.tt,0,false,.returns⟩
 
-example : NoCompiler.ISA.RV64.Rel.sigPreOk emptySig [.br .beq (.var 2) (.lit (lowerStack rvLeft).sp)] = false :=
+example : NoCompiler.Rel.sigPreOk emptySig [.br .beq (.var 2) (.lit (lowerStack rvLeft).sp)] = false :=
   by decide +kernel
 
 example : A64.Rel.sigPreOk2 emptySig emptySig [.br .beq (.var 31) (.lit (lowerStack rvLeft).sp)] = false :=

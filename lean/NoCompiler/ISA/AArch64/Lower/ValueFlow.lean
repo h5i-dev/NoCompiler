@@ -1,9 +1,9 @@
 import NoCompiler.ISA.AArch64.Lower.Flow
-import NoCompiler.Generic.Affine
+import NoCompiler.Typed.Point.Affine
 
 namespace NoCompiler.A64.Lower
 
-open Machine Generic Typed NoCompiler.Logic
+open Machine Typed NoCompiler.Logic
 
 /-- The typed register operations used by the scalar micro-operation transfer. -/
 structure ValueDomain (T : Type) where

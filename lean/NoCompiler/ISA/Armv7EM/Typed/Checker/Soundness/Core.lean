@@ -1,5 +1,5 @@
 import NoCompiler.Machine.Memory.Access
-import NoCompiler.Generic.TypedSlots
+import NoCompiler.Typed.Point.Slots
 import NoCompiler.Logic.BitVec
 import NoCompiler.ISA.Arm.Flags
 import NoCompiler.ISA.Armv7EM.Typed.Checker
@@ -270,10 +270,10 @@ structure Holds (f : Fn) (E : Env32) (S : Ty) (s : State) (ι : Val) : Prop wher
   live : s.halted = false
   it : s.itState = S.it
   prot : ∀ x ∈ f.protectedVars, ι x = entryVal f E.ιp E.s0 x
-  regs : Generic.Typed.RegsHold S.regs s.reg ι
-  facts : Generic.Typed.FactsHold S.facts ι
+  regs : Typed.RegsHold S.regs s.reg ι
+  facts : Typed.FactsHold S.facts ι
   flags : ∀ fl, S.flags = some fl → FlagsHold fl s ι
-  slots4 : Generic.Typed.SlotsHold 32 4 4 f.sig.stack (E.s0.reg Reg4.sp) s.mem S.slots4 ι
+  slots4 : Typed.SlotsHold 32 4 4 f.sig.stack (E.s0.reg Reg4.sp) s.mem S.slots4 ι
   frame : Frame ((Sig32.spec f.sig E.T).perm (E.ιp, E.F) E.s0) E.s0.mem s.mem
   fld : ∀ g ∈ S.fld, FieldOk f.sig ι s.mem g
 
@@ -665,7 +665,7 @@ theorem sub_sound {f : Fn} {E : Env32} {S S' : Ty} {θ : Subst} {s : State} {ι 
       rw [hlook] at hs
       obtain ⟨h1, h2, h3, h4⟩ := h.slots4 (c, e) (lookup_mem hlook)
       have h4' := hasInt32_of_eqMod32 (h4.hasIntW (by decide)) (ent_sound hs ι hH)
-      refine ⟨h1, h2, h3, Generic.Typed.SlotVal.of_hasIntW (by decide) ?_⟩
+      refine ⟨h1, h2, h3, Typed.SlotVal.of_hasIntW (by decide) ?_⟩
       unfold HasInt32 at h4'
       unfold Logic.HasIntW
       simpa [IExpr.eval_subst] using h4'
@@ -984,7 +984,7 @@ theorem stackCovers_sound {f : Fn} {E : Env32} {S : Ty} {s : State} {ι : Val} {
     have hspLt := (E.s0.reg Reg4.sp).isLt
     have hea : (a.toNat : Int) = ea.eval ι := hasInt32_toNat_eq ha (by omega) (by omega)
     have hAlign : aligned32 a align :=
-      Generic.Typed.alignCheck_sound (fun p hp => ent_sound hp ι hH) halign hea hal
+      Typed.alignCheck_sound (fun p hp => ent_sound hp ι hH) halign hea hal
     refine ⟨hAlign, fun i hi => ?_⟩
     refine ⟨Spec.stackRegion E.s0 f.sig.stack, ?_, ?_⟩
     · simp [Spec.perm, Sig32.spec]
@@ -1030,7 +1030,7 @@ theorem capCovers_sound {f : Fn} {E : Env32} {S : Ty} {s : State} {ι : Val} {D 
   split at hc
   · cases hc
   rename_i hal'
-  have hal : Generic.Typed.alignCheck (ent (f.hypsOf S)) align ea = true := by simpa using hal'
+  have hal : Typed.alignCheck (ent (f.hypsOf S)) align ea = true := by simpa using hal'
   obtain ⟨b, hbm, hbc⟩ := List.any_eq_true.1 hc
   obtain ⟨bc, hkind, _⟩ := sf.sigF.borrowOk b hbm
   rw [hkind] at hbc
@@ -1050,14 +1050,14 @@ theorem capCovers_sound {f : Fn} {E : Env32} {S : Ty} {s : State} {ι : Val} {D 
   have hvalid := hpre.2.2.1 b.cap hcm
   unfold capValid32 at hvalid; rw [hkind] at hvalid
   obtain ⟨hb0, hl0, hsum, _, _⟩ := hvalid hgE
-  obtain ⟨hmode, hea, hcov⟩ := Generic.Typed.byteAccessCheck_covers hent hwidth
+  obtain ⟨hmode, hea, hcov⟩ := Typed.byteAccessCheck_covers hent hwidth
     (by rw [hbe]; exact hb0) (by rw [hle]; exact hl0) (by rw [hbe, hle]; exact hsum) ha hbc
-  have hAlign : aligned32 a align := Generic.Typed.alignCheck_sound hent halign hea hal
+  have hAlign : aligned32 a align := Typed.alignCheck_sound hent halign hea hal
   have hreg : Typed.CapW.bytesRegion 32 ι bc = Typed.CapW.bytesRegion 32 E.ιp bc := by
     simp [Typed.CapW.bytesRegion, hbe, hle]
   rw [hreg] at hcov
   simp only [Bool.or_eq_true, Bool.not_eq_true', beq_iff_eq] at hmode
-  have hmemR := Generic.Typed.entryCap_region_mem (F := E.F) hcm hkind hbg
+  have hmemR := Typed.entryCap_region_mem (F := E.F) hcm hkind hbg
   have hfp : ∀ i, i < width → Typed.CapW.fp E.ιp E.F b.cap (a + BitVec.ofNat 32 i) := fun i hi => by
     refine ⟨Typed.CapW.bytesRegion 32 E.ιp bc, ?_, Machine.Region.covers_mem_add hcov i hi⟩
     simp [Typed.CapW.regions, hbg, hkind, Constr.eval]
@@ -1155,7 +1155,7 @@ theorem cap_write_disj_slot {f : Fn} {E : Env32} {a : Addr32} {w : Nat} {c : Int
   obtain ⟨b, hbm, hfp⟩ := hb
   intro i hi j hj heq
   have hmemStack : (Spec.stackRegion E.s0 f.sig.stack).mem ((E.s0.reg Reg4.sp + BitVec.ofInt 32 c) + BitVec.ofNat 32 i) :=
-    Generic.Typed.frame_byte_mem hpre.2.2.2.2.2 hc1 (by omega)
+    Typed.frame_byte_mem hpre.2.2.2.2.2 hc1 (by omega)
   have hdisj := hpre.2.2.2.2.1 b.cap (List.mem_append_left _ (List.mem_map.2 ⟨b, hbm, rfl⟩))
     (a + BitVec.ofNat 32 j) (hfp j hj)
   exact hdisj (heq ▸ hmemStack)

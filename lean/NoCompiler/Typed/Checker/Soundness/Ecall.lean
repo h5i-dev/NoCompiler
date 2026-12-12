@@ -36,11 +36,11 @@ theorem Inv.writeInside {S : STy} {s : State} {ι : Val} {F : TokFp} (hI : Inv f
     (hm : ∀ x, ¬ c.cap.fp ι F x → m' x = s.mem x) :
     Inv f T P s0 ι0 (S.dropFields c.id) (s.setMem m') ι F := by
   have hother := hI.valid.store_apart (m' := m') hI.sep hc hex hm
-  have hr : Generic.Typed.FpRefines F ι ι S.caps (S.caps.map (HCap.dropFields c.id)) :=
-    Generic.Typed.FpRefines.map fun d _ =>
+  have hr : Typed.FpRefines F ι ι S.caps (S.caps.map (HCap.dropFields c.id)) :=
+    Typed.FpRefines.map fun d _ =>
       let ⟨h1, _, h3, h4⟩ := HCap.dropFields_same c.id d; ⟨h1, h3, fun x hx => (h4 ι F x).1 hx⟩
   refine ⟨hI.facts, hI.regs, hI.prot, ?_, hI.sep.refine hr, hI.stack.refine hr, hI.perm.refine hr,
-    Generic.Typed.nodup_map_ids (fun d _ => (HCap.dropFields_same c.id d).1) hI.ids, hI.sp,
+    Typed.nodup_map_ids (fun d _ => (HCap.dropFields_same c.id d).1) hI.ids, hI.sp,
     hI.live, hI.depth, ?_, hI.stackW, hI.spAl, hI.stackLe⟩
   · intro d' hd'
     obtain ⟨d, hd, rfl⟩ := List.mem_map.1 hd'

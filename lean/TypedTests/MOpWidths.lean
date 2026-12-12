@@ -1,4 +1,4 @@
-import NoCompiler.Generic.Transfer
+import NoCompiler.Machine.MOp.Transfer
 
 namespace TypedTests.MOpWidths
 
@@ -12,7 +12,7 @@ example : (VExp.zext 32 (.reg ())).eval initial = 0x80000023#64 := by decide +ke
 example : (VExp.sext 32 (.reg ())).eval initial = 0xffffffff80000023#64 := by decide +kernel
 
 example :
-    NoCompiler.Generic.Known.eval (fun (_ : Unit) => some 0x1234567880000023#64)
+    NoCompiler.Machine.Known.eval (fun (_ : Unit) => some 0x1234567880000023#64)
       0 (fun _ => none) (.sext 32 (.reg ())) = some 0xffffffff80000023#64 := by decide +kernel
 
 example :

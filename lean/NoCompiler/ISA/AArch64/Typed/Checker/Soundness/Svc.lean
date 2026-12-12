@@ -140,7 +140,7 @@ theorem svc_buf {f : Fn} {E : Env} {P : Perm} {S : Ty} {s : Arm64.State} {ι : V
   obtain ⟨hex, hd⟩ := hd
   split at hd
   · rename_i bc hk
-    obtain ⟨⟨hg, hlo⟩, hhi⟩ := Generic.Typed.byteAccessCheck_spec.mp hd
+    obtain ⟨⟨hg, hlo⟩, hhi⟩ := Typed.byteAccessCheck_spec.mp hd
     by_cases hz : (xr s n).toNat = 0
     · have hno : ∀ x, ¬ c.inBuf s x := fun x hx => by
         obtain ⟨i, hi, -⟩ := (inBuf_iff hb x).1 hx
