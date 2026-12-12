@@ -94,7 +94,8 @@
 \newtheorem{lem}{Lemma}
 \newtheorem{example}{Example}
 \newtheorem{remark}{Remark}
-\title[Typed RISC-V Assembly with Memory Safety Proved in Lean 4]{Not Only Compilers: Typed RISC-V Assembly with Memory Safety Proved in Lean~4}
+\title[Typed Assembly with Memory Safety Proved in Lean 4]{Not Only Compilers: Typed Assembly with Memory Safety Proved in Lean~4}
+\subtitle{RV64, AArch64, and Armv7E-M}
 \author{Hideaki Takahashi}
 \affiliation{\institution{Columbia University}\city{New York}\country{USA}}
 \email{ht2673@columbia.edu}
@@ -102,15 +103,15 @@
 \begin{document}
 \sloppy
 \begin{abstract}
-Machine code is increasingly produced by compilers, code generators, and language models, and no proof about a source program constrains the bytes they emit. We present \sys, a type system for RV64IM+Zba+Zbb machine code in which every function carries a signature, and a signature $\sigma$ has a single meaning $\sem{\sigma}$, defined in Lean~4 as a total-correctness judgment over a formal semantics of the instruction set with byte-granular permissions. The types track two kinds of fact. A register holds a linear integer expression modulo $2^{64}$, and a function holds capabilities over byte ranges, with fields, opaque tokens, and ownership transfer through \emph{borrow}, \emph{take}, and \emph{give}. A \emph{safe} function is checked on its decoded instructions; an \emph{unsafe} function states the same kind of signature as a contract. We first develop the machine semantics and the static semantics of index expressions and capabilities. We then define the meaning of signatures and the typing rules. Finally, we present a checker that re-checks an untrusted per-instruction record of state types and establish its soundness. The checker is written in Lean and proved sound against $\sem{\sigma}$. If its callees meet their signatures, an accepted function meets its own. The checker covers arithmetic, branches, loads and stores with fields, loops with ranking functions, stack frames, calls including compiler call sequences, system calls, tokens, ownership transfer, and partial functions; a program-level theorem composes functions without recursion, with external functions as hypotheses. All proofs use only Lean's standard axioms. We evaluate \sys\ on 29 functions from musl libc compiled by Clang at \texttt{-O2} and demonstrate that memory safety can be established by annotating compiler-generated assembly with types, without modifying any machine instructions.
+Machine code is increasingly produced by compilers, code generators, and language models, and no proof about a source program constrains the bytes they emit. We present \sys, a type system for machine code in which every function carries a signature, and a signature $\sigma$ has a single meaning $\sem{\sigma}$, defined in Lean~4 as a total-correctness judgment over a formal semantics of the instruction set with byte-granular permissions. The types track two kinds of fact. A register holds a linear integer expression modulo $2^{64}$, and a function holds capabilities over byte ranges, with fields, opaque tokens, and ownership transfer through \emph{borrow}, \emph{take}, and \emph{give}. A \emph{safe} function is checked on its decoded instructions; an \emph{unsafe} function states the same kind of signature as a contract. We first develop the machine semantics and the static semantics of index expressions and capabilities. We then define the meaning of signatures and the typing rules. Finally, we present a checker that re-checks an untrusted per-instruction record of state types and establish its soundness. The checker is written in Lean and proved sound against $\sem{\sigma}$. If its callees meet their signatures, an accepted function meets its own. The checker covers arithmetic, branches, loads and stores with fields, loops with ranking functions, stack frames, calls including compiler call sequences, system calls, tokens, ownership transfer, and partial functions; a program-level theorem composes functions without recursion, with external functions as hypotheses. All proofs use only Lean's standard axioms. We present the system for RV64IM+Zba+Zbb. The same signatures and their meaning also cover AArch64 and, experimentally, Armv7E-M (Thumb-2): each instruction set supplies its machine model and a proved lowering of its instructions to shared micro-operations, and its Lean checker, which on Armv7E-M covers a subset of the language, is proved sound against the meaning instantiated for that machine. We evaluate \sys\ on 29 functions from musl libc compiled by Clang at \texttt{-O2} and demonstrate that memory safety can be established by annotating compiler-generated assembly with types, without modifying any machine instructions.
 \end{abstract}
-\keywords{typed assembly language, RISC-V, memory safety, refinement types, capabilities, Presburger arithmetic, Lean 4}
+\keywords{typed assembly language, RISC-V, AArch64, Arm Cortex-M, memory safety, refinement types, capabilities, Presburger arithmetic, Lean 4}
 \maketitle
 
 \section{Introduction}\label{sec:intro}
 A proof about a program's source says nothing about the instructions that run unless every tool in between is verified~\cite{compcert,cakeml} or each compilation is validated~\cite{sel4tv}. Program logics over formal instruction-set models verify machine code directly~\cite{myreen,islaris,sail}, but each proof is a separate effort, and a large share of it concerns obligations unrelated to what the function computes. These include proving that every access is in bounds and aligned, identifying memory that a callee leaves untouched, and establishing that two writable buffers do not overlap. Type systems for assembly discharge exactly such obligations~\cite{tal,dtal,pcc96,pcc97}, but they type whole programs against an abstract machine, and code they cannot type has no place in the guarantee.
 
-\sys\ is a type system for RISC-V machine code whose guarantee is a theorem about the instruction-set semantics. Its unit is the function. A \emph{safe} function is checked by a type checker on its decoded instructions; an \emph{unsafe} function, such as an allocator or a system-call wrapper, carries a signature of the same form as a contract. Every signature $\sigma$ has one meaning $\sem{\sigma}$ (Definition~\ref{def:meets}), so a checked function, a function proved by hand, and an assumed contract all state the same proposition, and the guarantee for a checked function is conditional only on the signatures of its callees.
+\sys\ is a type system for machine code whose guarantee is a theorem about the instruction-set semantics. Its unit is the function. A \emph{safe} function is checked by a type checker on its decoded instructions; an \emph{unsafe} function, such as an allocator or a system-call wrapper, carries a signature of the same form as a contract. Every signature $\sigma$ has one meaning $\sem{\sigma}$ (Definition~\ref{def:meets}), so a checked function, a function proved by hand, and an assumed contract all state the same proposition, and the guarantee for a checked function is conditional only on the signatures of its callees.
 
 The development has two sides joined by one invariant (Fig.~\ref{fig:overview}). The \emph{concrete} side models the machine through states, steps that respect a permission, and executions that terminate in a postcondition (Section~\ref{sec:concrete}). The \emph{static} side describes the objects that the checker manipulates, including valuations of index variables, linear constraints, capabilities, and state types (Sections~\ref{sec:static}--\ref{sec:entail}). Signatures are interpreted on the concrete side (Section~\ref{sec:sigs}); typing rules relate state types (Section~\ref{sec:rules}); the checker applies the rules to an untrusted record (Section~\ref{sec:checker}); and the invariant $\Inv$ relates a machine state to a state type (Section~\ref{sec:inv}). Soundness (Section~\ref{sec:soundness}) is preservation of $\Inv$ along every accepted edge, a ranking function for termination, and the return condition.
 
@@ -135,12 +136,15 @@ The development has two sides joined by one invariant (Fig.~\ref{fig:overview}).
 \label{fig:overview}
 \end{figure}
 
+\paragraph{Instruction sets.} The type language, the meaning $\sem{\sigma}$, and the Rust checker are shared by three instruction sets: RV64IM+Zba+Zbb, AArch64, and Armv7E-M (Thumb-2, experimental). The definitions, typing rules, examples, and evaluation in this paper are given for RV64; what is specific to an instruction set is the machine model, the calling convention, the system-call model, and the rules for its instructions. Section~\ref{sec:isas} describes how AArch64 and Armv7E-M instantiate the development and which parts of the language their Lean checkers cover.
+
 \paragraph{Contributions.}
 \begin{itemize}
 \item A type language for machine code with linear index expressions modulo $2^{64}$, byte capabilities with fields, opaque tokens, and ownership transfer, in which safe and unsafe functions share one signature form (Sections~\ref{sec:static} and~\ref{sec:sigs}).
-\item The meaning $\sem{\sigma}$ as a total-correctness judgment over a RISC-V semantics with byte-granular permissions, and its partial variant (Section~\ref{sec:sigs}).
+\item The meaning $\sem{\sigma}$ as a total-correctness judgment over an instruction-set semantics (RV64 here) with byte-granular permissions, and its partial variant (Section~\ref{sec:sigs}).
 \item Typing rules for the full integer instruction set of the profile, stack frames, calls, compiler call sequences, and system calls, and a checker that re-checks an untrusted per-instruction record on the decoded image (Sections~\ref{sec:rules} and~\ref{sec:checker}).
 \item Machine-checked soundness of that checker, a program-level composition theorem, and transfer to the hardware step, all in Lean with standard axioms only (Sections~\ref{sec:soundness}--\ref{sec:hw}).
+\item Instantiations for AArch64 and Armv7E-M through a shared, proved lowering of instructions to micro-operations, with their own checker soundness theorems (Section~\ref{sec:isas}).
 \item An evaluation on unmodified compiler output of musl libc, with verdicts predicted before compiling (Section~\ref{sec:eval}).
 \end{itemize}
 Each definition and theorem names its Lean counterpart; the development is available at the commit cited as~\cite{nocompiler}.
@@ -170,6 +174,7 @@ Each definition and theorem names its Lean counterpart; the development is avail
 
 %======================================================================
 \section{Concrete semantics}\label{sec:concrete}
+This section gives the RV64 machine; Section~\ref{sec:isas} describes the corresponding models of the other instruction sets.
 We give mathematical types rather than the exact Lean data-structure encodings. Auxiliary names introduced here are presentation-level notation unless explicitly identified with a Lean definition. In particular, lists, finite maps, and address sets are used to expose the logical content of the definitions. Partial functions are written with $\rightharpoonup$, and optional results with $\Opt$. Where a Boolean checker appears as a proposition, it denotes equality to $\mathit{true}$. We retain the Lean names to identify the corresponding formal definitions.
 Throughout, $B=2^{64}$, $\W=\{0,1\}^{64}$, and $\un{w}\in[0,B)$ is the unsigned value of a word $w$. Addresses are words, and address arithmetic is modulo $B$.
 
@@ -203,7 +208,7 @@ The code image is immutable during the abstract execution, whereas the memory in
 \paragraph{Example.} If $c.base=\mathtt{0x1000}$ and $c.words=[\mathtt{0x00500093},\mathtt{0x00008067}]$, then $c.\mathit{instr}(\mathtt{0x1000})$ decodes to \code{addi x1,x0,5}, and $c.\mathit{instr}(\mathtt{0x1004})$ decodes to \code{jalr x0,0(ra)}. The address \texttt{0x1001} is not an instruction boundary, so its result is \textsf{none}.
 
 
-The decoder (\lean{Isa.lean}) supports the modeled RV64I, M, Zba, and Zbb encodings~\cite{riscvspec}, although compressed, atomic, floating-point, CSR, and fence instructions decode to nothing. RV64I provides the basic 64-bit integer instructions. M adds multiplication and division, Zba adds address-generation operations, and Zbb adds basic bit manipulation. An encoder and the theorem \lean{decode\_encode} relate the two directions. $\mathit{exec}(i,s)$ (\lean{Machine.lean}) is the effect of instruction $i$; it is undefined on a misaligned access and on a jump to an address that is not a multiple of four. System calls are a relation $\mathrm{Sys}(s,s')$ (\lean{Env.lean}) for \code{read}, \code{write}, \code{exit}, and \code{exit\_group}: a \code{write} of $n\ge1$ bytes either fails with $-e$, $1\le e\le4095$, or transfers $1\le r\le\min(n,\mathtt{0x7ffff000})$ bytes and appends an event; system calls outside the four modeled calls have no successor.
+The decoder (\lean{Isa.lean}) supports the modeled RV64I, M, Zba, and Zbb encodings~\cite{riscvspec}, although compressed, atomic, floating-point, CSR, and fence instructions decode to nothing. RV64I provides the basic 64-bit integer instructions. M adds multiplication and division, Zba adds address-generation operations, and Zbb adds basic bit manipulation. An encoder, used only by tests, gives the inverse direction. $\mathit{exec}(i,s)$ (\lean{Machine.lean}) is the effect of instruction $i$; it is undefined on a misaligned access and on a jump to an address that is not a multiple of four. System calls are a relation $\mathrm{Sys}(s,s')$ (\lean{Env.lean}) for \code{read}, \code{write}, \code{exit}, and \code{exit\_group}: a \code{write} of $n\ge1$ bytes either fails with $-e$, $1\le e\le4095$, or transfers $1\le r\le\min(n,\mathtt{0x7ffff000})$ bytes and appends an event; system calls outside the four modeled calls have no successor.
 
 \begin{definition}[Hardware step; \lean{HwStep}]\label{def:hwstep}
 The ordinary instruction semantics is a partial function $\mathit{exec}:\Ty{Instr}\times\Ty{State}\rightharpoonup\Ty{State}$. The environment semantics is a relation $\mathrm{Sys}:\Ty{State}^2\to\Prop$. For $w\in\{4,8\}$, let $\mathrm{load}_{8w}:\Ty{Memory}\times\W\to\{0,1\}^{8w}$ read a little-endian word. Its unsigned value is $\sum_{j=0}^{w-1}2^{8j}\un{M(a+j)}$, where the byte addresses are computed modulo $B$. For $i\in\Ty{Instr}$ define
@@ -365,7 +370,7 @@ Because the type is a congruence, the results of \code{add}, \code{sub}, shifts,
 
 \subsection{Capabilities}
 \begin{definition}[Capabilities; \lean{Cap}, \lean{BytesCap}, \lean{Field}]\label{def:cap}
-Let $\Ty{TokenName}$ be the abstract type of token names and let $\Ty{Mode}=\{\mathsf{ro},\mathsf{rw}\}$. A field is a pair $(k,e)\in\Ty{Field}=\N\times\Ty{IExpr}$ and describes an eight-byte word at offset $k$. The capability types are
+Let $\Ty{TokenName}$ be the abstract type of token names and let $\Ty{Mode}=\{\mathsf{ro},\mathsf{rw}\}$. A field $(k,e,w)\in\Ty{Field}=\N\times\Ty{IExpr}\times\{1,4,8\}$ describes the $w$ bytes at offset $k$: an eight-byte word $k{:}\inttype{e}$, a byte $k{:}\mathsf{u8}(e)$, or an aligned four-byte word $k{:}\mathsf{i32}(e)$ holding a signed 32-bit integer. We write eight-byte fields as $(k,e)$. The capability types are
 \[
 \begin{aligned}
 \Ty{BytesCap}&=\Ty{IExpr}^2\times\Ty{Mode}\times\Ty{Bool}\times\List(\Ty{Field}),\\
@@ -393,7 +398,7 @@ The relation $\Valid_{T,\iota,F}:\Ty{Memory}\times\Ty{Cap}\to\Prop$ is defined u
 \[
 \Valid_{T,\iota,F}(M,\psi\Rightarrow\kappa)\iff(\iota\not\models\psi)\lor V(M,\kappa).
 \]
-For a byte capability $k_b$ with fields $(k_j,e_j)$, let $b_0=\ev{b}{\iota}$ and $n_0=\ev{n}{\iota}$. Then
+For a byte capability $k_b$ with eight-byte fields $(k_j,e_j)$, let $b_0=\ev{b}{\iota}$ and $n_0=\ev{n}{\iota}$. Then
 \[
 \begin{aligned}
 V(M,k_b)\iff{}&0\le b_0\land0\le n_0\land b_0+n_0\le B\\
@@ -403,7 +408,7 @@ V(M,k_b)\iff{}&0\le b_0\land0\le n_0\land b_0+n_0\le B\\
 V(M,\mathsf{tok}(t))\iff{}&T(t).\mathit{inv}(F(t),M).
 \end{aligned}
 \]
-Here $\mathrm{load}_{64}$ reads eight consecutive bytes as a word. The range conditions ensure that the indicated byte addresses are representable, and the field conditions connect the memory contents to Definition~\ref{def:hasint}.
+Here $\mathrm{load}_{64}$ reads eight consecutive bytes as a word. For a byte field the conjunct is instead $k_j+1\le n_0\land\un{M(b_0+k_j)}=\ev{e_j}{\iota}$, and for a 32-bit field it is $k_j+4\le n_0\land4\mid(b_0+k_j)\land-2^{31}\le\ev{e_j}{\iota}<2^{31}$ with $\mathrm{load}_{32}(M,b_0+k_j)\equiv\ev{e_j}{\iota}\pmod{2^{32}}$ (\lean{Cap.Field.holds}). The range conditions ensure that the indicated byte addresses are representable, and the field conditions connect the memory contents to Definition~\ref{def:hasint}.
 \end{definition}
 
 \paragraph{Example.} For $\iota(b)=104$ and $n=16$, the footprint is $\{104,\ldots,119\}$. A field at offset 8 is valid if the word at address 112 has the declared type. A field at offset 12 cannot be valid because $12+8>16$, irrespective of the memory contents.
@@ -544,6 +549,8 @@ A borrow clause describes a capability together with its exit fields. Write $\ma
 \[C_{\mathrm{in}}(\sigma)=\mathcal B_{\mathrm{in}}\mathbin{+\!+}\mathcal T,\qquad C_{\mathrm{out}}(\sigma)=\mathcal B_{\mathrm{out}}\mathbin{+\!+}\mathcal G.\]
 The caller lends borrowed capabilities and receives them back with their declared exit fields. In contrast, take clauses transfer capabilities to the callee, and give clauses transfer capabilities to the caller on return. The input variables are universally quantified and the output variables are existentially quantified in the interpretation below. The flag $\mathit{partial}$ selects whether termination is required, and $K$ bounds stack use.
 \end{definition}
+
+$\Gamma_{\mathrm{in}}$ may also type the stack pointer: binding the entry $\mathit{sp}$ to a variable lets a borrow clause describe arguments passed on the stack above it, as fields of a read-only capability. A function that types $\mathit{sp}$ is checked on its own; the call rule rejects calls of it.
 
 For a state $s$, define $S_K(s)=[\un{s.R(\mathit{sp})}-K,\un{s.R(\mathit{sp})})$ as the stack region below the entry stack pointer. We use the same notation for its region representation when constructing permissions.
 
@@ -704,7 +711,7 @@ A function is checked against a \emph{record} $H$ that assigns a state type to e
 \and
 \inferrule[Fresh]{x\ \text{fresh}}{\tau\triangleright_{i}\tau[r_d\mapsto x]\,{+}\,(0\le x<B)}
 \end{mathpar}
-\textsc{Sub}, \textsc{Sh$N$add}, multiplication by a constant, and \code{lui} are exact in the same way. \textsc{Fresh} applies to any instruction that writes $r_d$ and nothing else; it is always sound and is the fallback when no more precise rule applies. Further rules give fresh variables with facts linking them to their operands: \code{andi} with $2^k-1$ ($e=x+2^kj$), with $-2^k$, and with a single bit; \code{srli}, \code{srliw}; \code{minu}, \code{maxu}; comparisons \code{slt}, \code{sltu} as $0/1$ values with $x=1\Leftrightarrow$ the comparison of representatives; bitwise operations on $0/1$ values; \code{xor} followed by a mask as $a\equiv b\pmod{2^k}$; division and remainder by constants; and the 32-bit forms through $x\equiv e\pmod{2^{32}}$, $-2^{31}\le x<2^{31}$ (\lean{Fn.arith}, \lean{Fn.arithExt}). The stack pointer is written only by the frame rules.
+\textsc{Sub}, \textsc{Sh$N$add}, multiplication by a constant, and \code{lui} are exact in the same way. \textsc{Fresh} applies to any instruction that writes $r_d$ and nothing else; it is always sound and is the fallback when no more precise rule applies. Further rules give fresh variables with facts linking them to their operands: \code{andi} with $2^k-1$ ($e=x+2^kj$), with $-2^k$, and with a single bit; \code{srli}, \code{srliw}; \code{minu}, \code{maxu}; comparisons \code{slt}, \code{sltu} as $0/1$ values with $x=1\Leftrightarrow$ the comparison of representatives; bitwise operations on $0/1$ values; \code{xor} followed by a mask as $a\equiv b\pmod{2^k}$; division and remainder by constants; and the 32-bit forms through $x\equiv e\pmod{2^{32}}$, $-2^{31}\le x<2^{31}$ (\lean{Fn.arith}, \lean{Fn.arithExt}). A \code{mul} or \code{mulw} of two registers gives the product, and when its operands are bounded, $0\le a<X$ and $0\le b\le Y$, against a declared product $z=X\cdot Y$ it also records $0\le ab$ and $ab+Y\le z$, which bounds row-major indices (\lean{mulBound}, \lean{mulwBound}). The stack pointer is written only by the frame rules.
 
 \emph{Soundness} (\lean{Fn.arith\_sound}). If $R(r_s)\models_\iota\inttype{e}$, then $R(r_s)+c\models_\iota\inttype{e+c}$ because the type is a congruence modulo $B$ and machine addition is addition modulo $B$; similarly for the other exact rules (\lean{hasInt\_add}, \lean{hasInt\_smul}, \lean{hasInt\_shl}). For a fresh $x$, the valuation is extended by $\iota(x)=\un{R'(r_d)}$, which satisfies $0\le x<B$ and changes no other variable, so all of $\Psi$ still holds.
 
@@ -738,7 +745,7 @@ The entailment in parentheses treats the three arithmetic conditions as a single
 \and
 \inferrule[Store]{a=\Gamma(r_{1})+\mathit{off} \\ \kappa\in C\ \text{covers}\ (a,w)\ \text{with}\ m=\mathsf{rw}}{\tau\triangleright_{\mathtt{s}w\ r_2,\mathit{off}(r_1)}\tau[\kappa\mapsto\kappa\ \text{with fields}\ \mathrm{upd}(\kappa,a,w,\Gamma(r_2))]}
 \end{mathpar}
-Here $\mathrm{range}_w(x)$ is $0\le x<2^{8w}$ for unsigned loads and $-2^{8w-1}\le x<2^{8w-1}$ for signed ones. $\mathrm{upd}$ keeps a field only if $\tau$ proves it disjoint from $[a,a+w)$, and an 8-byte store at constant offset $k$ replaces field $k$ with the stored register's expression. Accesses to declared stack slots at $\mathit{sp}+j$ copy expressions between $\Gamma$ and $\Phi(j)$.
+Here $\mathrm{range}_w(x)$ is $0\le x<2^{8w}$ for unsigned loads and $-2^{8w-1}\le x<2^{8w-1}$ for signed ones. $\mathrm{upd}$ keeps a field only if $\tau$ proves it disjoint from $[a,a+w)$, and an 8-byte store at constant offset $k$ replaces field $k$ with the stored register's expression. Accesses to declared stack slots at $\mathit{sp}+j$ copy expressions between $\Gamma$ and $\Phi(j)$. \textsc{LoadField} has analogues for the narrower fields: \code{lw} of a field $k{:}\mathsf{i32}(e)$ gives $e$, and \code{lwu} gives $e$ modulo $2^{32}$.
 
 \emph{Soundness} (\lean{Fn.load\_sound}, \lean{Fn.store\_sound}, \lean{inCap\_sound}). By validity of $\kappa$, $0\le\ev{b}{\iota}$ and $\ev{b}{\iota}+\ev{n}{\iota}\le B$, so the entailed inequalities place $\ev{a}{\iota}$ and $\ev{a}{\iota}+w$ in $[0,B]$: the effective address computed by the machine modulo $B$ equals $\ev{a}{\iota}$, and every byte of the access lies in $\fp(\kappa)$. By the invariant (I7 below), $\fp(\kappa)$ is readable, and writable if $\kappa$ is exclusive, under the function's permission; with $w\mid a$ the step exists (progress). A load changes only $r_d$. A store changes only bytes of $\fp(\kappa)$; by separation (I5) no other held capability's footprint meets them, so their fields and token invariants are unchanged (by locality of token meanings); fields of $\kappa$ itself are kept only when proved disjoint.
 
@@ -1059,7 +1066,7 @@ Induction on the list, applying Theorem~\ref{thm:check} to each function with it
 
 %======================================================================
 \section{Safe and unsafe functions}\label{sec:unsafe}
-The environment $\mathcal E$ of Theorem~\ref{thm:prog} is where unsafe code enters. An unsafe function has a signature and a body that is not checked; its entry in $\mathcal E$ is a hypothesis $\Meets(c,D,a,T,\sigma)$, the same proposition the checker establishes for safe functions. Table~\ref{tab:evidence} lists the kinds of evidence for $\sem{\sigma}$. Token meanings are where an unsafe module states what its private memory holds; locality (Definition~\ref{def:tok}) is the obligation that lets safe code carry a token across stores without knowing its meaning.
+The environment $\mathcal E$ of Theorem~\ref{thm:prog} is where unsafe code enters. An unsafe function has a signature and a body that is not checked; its entry in $\mathcal E$ is a hypothesis $\Meets(c,D,a,T,\sigma)$, the same proposition the checker establishes for safe functions. Table~\ref{tab:evidence} lists the kinds of evidence for $\sem{\sigma}$. In the concrete syntax, \code{unsafe} marks such a contract for a function whose body is in the program, \code{extern} one for a function defined outside it, and a \code{fn} signature without a body declares a function checked in another file of the same program. Token meanings are where an unsafe module states what its private memory holds; locality (Definition~\ref{def:tok}) is the obligation that lets safe code carry a token across stores without knowing its meaning.
 
 \begin{table}[t]
 \caption{Evidence for $\sem{\sigma}$. All rows state the same proposition (Definition~\ref{def:meets}).}
@@ -1077,7 +1084,7 @@ Assumed contract & hypothesis in $\mathcal E$ & the contract\\
 \end{tabular}
 \end{table}
 
-Code that the machine model cannot execute (compressed or floating-point instructions, other system calls) has no $\Step$ successor, so a hypothesis $\Meets$ about it would be false; such code needs an environment step of its own, which the model does not yet have.
+Code that the RV64 machine model of Section~\ref{sec:concrete} cannot execute (compressed or floating-point instructions, other system calls) has no $\Step$ successor, so a hypothesis $\Meets$ about it would be false; such code needs an environment step of its own, which the model does not yet have.
 
 %======================================================================
 \section{From the model to the hardware step}\label{sec:hw}
@@ -1088,12 +1095,22 @@ Let $\VI(c,D,e,\mathit{sp})$, $\Entry_D(e,s)$, $\mathit{pre}(a,s)$, memory of $s
 Under the callee and domain hypotheses of Theorem~\ref{thm:check}, acceptance establishes $\Meets$. By Definition~\ref{def:meets}, this is precisely $\VI$ for the interpreted signature. When the image is loaded, protected and aligned as required by Theorem~\ref{thm:hw}, this property transfers to the hardware-step model. Consequently, the final guarantee concerns the loaded machine code within the modeled instruction semantics, rather than a proof of agreement with physical hardware.
 
 \subsection{What is trusted}
-The interpretation of Theorem~\ref{thm:check} depends on the definitions of the decoder and instruction semantics, the system-call relation, $\Step$, $\Reach$, $\Exec$, $\VI$ (\lean{Isa}, \lean{Machine}, \lean{Env}, \lean{Step}, \lean{Spec}), and the type language and $\sem{\sigma}$ (\lean{Typed/Lang}, \lean{Typed/Sem}, \lean{Typed/SemPartial}) as well as on the Lean kernel. The record, loops, measures, instantiations, and the certificate search are hints, re-checked or checked. Everything uses only \lean{propext}, \lean{Classical.choice}, and \lean{Quot.sound}; no declaration uses \lean{sorry} or \lean{native\_decide}. The remaining trust assumptions and limitations are as follows.
+The interpretation of Theorem~\ref{thm:check} depends on the definitions of the decoder and instruction semantics, the system-call relation, $\Step$, $\Reach$, $\Exec$, $\VI$ (\lean{Isa}, \lean{Machine}, \lean{Env}, \lean{Step}, \lean{Spec}), and the type language and $\sem{\sigma}$ (\lean{Typed/Lang}, \lean{Typed/Sem}, \lean{Typed/SemPartial}) as well as on the Lean kernel. The record, loops, measures, instantiations, and the certificate search are hints, re-checked or checked. Everything uses only \lean{propext}, \lean{Classical.choice}, and \lean{Quot.sound}; no declaration of the soundness development uses \lean{sorry} or \lean{native\_decide}. When the tool evaluates $\chk$ on a particular program, it uses \lean{native\_decide} by default, which additionally trusts the Lean compiler; a kernel-only mode evaluates by kernel reduction and keeps the three axioms above. The remaining trust assumptions and limitations are as follows.
 \begin{itemize}
-\item The machine model is compared against reference tools by testing rather than by proof. The decoder agrees with \code{llvm-mc} on 230,005 instruction words, and the semantics with QEMU and with the Sail RISC-V model~\cite{sailriscv} on 48 programs each. Signals, threads, other processes, and other system calls are outside the model.
+\item The machine models are compared against reference tools by testing rather than by proof. For RV64, the decoder agrees with \code{llvm-mc} on 230,005 instruction words, and the semantics with QEMU and with the Sail RISC-V model~\cite{sailriscv} on 48 programs each. Signals, threads, other processes, and other system calls are outside the model. The AArch64 decoder and semantics are the unmodified vendored model of Section~\ref{sec:isas}; the Armv7E-M model is tested against \code{qemu-arm} and was independently audited.
 \item Hypotheses in $\mathcal E$ (assumed contracts) and token meanings are trusted as stated.
 \item Functions accepted only by the Rust checker (Section~\ref{sec:impl}) rely on that checker; its ledger marks them \emph{checked}, and marks \emph{proved} only programs for which Theorem~\ref{thm:prog} was obtained in Lean.
 \end{itemize}
+
+%======================================================================
+\section{Other instruction sets}\label{sec:isas}
+The definitions of Sections~\ref{sec:static}--\ref{sec:sigs} split into a part that does not mention a machine and a part that does. Index expressions, constraints, certificates, capabilities, validity, separation, and token meanings (\lean{Typed/Lang}, \lean{Typed/Capability}) are one definition, parameterized by the address width $w$ and the word size $k$ of an \textsf{int} field: $w=64$, $k=8$ for RV64 and AArch64, and $w=32$, $k=4$ for Armv7E-M. The machine state, the step relation $\Step$, the entry condition and the preserved registers of the calling convention, the system-call model, and the rules for instructions are per instruction set. Each instruction set defines $\Meets$ from these pieces as in Definition~\ref{def:meets}.
+
+\paragraph{Shared lowering.} An instruction set supplies an \lean{IsaLowering} (\lean{Shared/MOp}): an injective view of its state as a shared micro-operation state, a lowering of each instruction to a list of micro-operations (register updates by pure bit-vector expressions, loads, stores, flags, pc updates, branches, guards for the instruction's own fault conditions, opaque exact operations, and handoffs to the environment), and three proved obligations. \lean{lower\_exact} states that the instruction's step is the lowered run, for success and failure; \lean{lower\_access} that the permission judgment of a non-faulting run holds exactly when every access of its trace is allowed; and \lean{lower\_sys} that a handoff passes exactly the machine's state to the environment. A transfer over micro-operations is proved sound once (\lean{Generic.Transfer}); the AArch64 and Armv7E-M checkers interpret instructions through their lowerings and add instruction-set-specific abstract state (SIMD registers on AArch64, the IT state and flags on Armv7E-M).
+
+\paragraph{AArch64.} The decoder and semantics are the Google DeepMind model of Armv8.0-A, vendored unmodified, with an extension layer for instructions it lacks (currently dot product) that only decodes words the vendored model does not. The calling convention is AAPCS64: a function returns to the entry \code{x30} with \code{sp}, \code{x19}--\code{x29}, and the low halves of \code{v8}--\code{v15} as on entry. System calls (\code{svc~\#0}) are checked against a contract \lean{SysContract}, of which Linux is one instance; unlike RV64, the model records no event trace. Ordinary unaligned loads and stores succeed, as on Normal memory with alignment checking off. The meaning has total, partial, and external-callee forms (\lean{A64.Meets}, \lean{A64.MeetsFP}, \lean{A64.MeetsFA}), and the checker's soundness theorems are \lean{A64.Fn.check\_sound} and \lean{A64.Prog.check\_sound}, with a transfer to the hardware step (\lean{A64.VerifiedImg.hw}). The Lean checker covers scalar memory, loops, calls, partial functions, ownership transfer with heap units and tokens, and linked binaries.
+
+\paragraph{Armv7E-M (experimental).} The model fetches 16- and 32-bit Thumb-2 encodings for the ARMv7-M and ARMv7E-M (DSP) profiles; floating point, system instructions, exceptions, division by zero, and unaligned accesses have no step, so a checked function never reaches them. There is no system-call model. The soundness theorems are \lean{Armv7em.Fn.check\_sound} and \lean{Armv7em.Prog.check\_sound}, with \lean{Armv7em.VerifiedImg.hw}. The Lean checker covers scalar memory, loops with measures, direct calls, \textsf{int} fields of borrowed capabilities, and guarded borrows in a function's own signature; it rejects \textsf{take}, \textsf{give}, tokens, heap capabilities, and partial signatures, which the Rust checker accepts with a \emph{checked} rather than a \emph{proved} verdict.
 
 %======================================================================
 \section{Implementation}\label{sec:impl}
@@ -1118,8 +1135,12 @@ Rust checker, ledger, export & 10,471\\
 
 Table~\ref{tab:components} summarizes the development. Two checkers implement the rules. The \emph{Rust checker} reads assembly as compilers emit it, with signatures and annotations in assembler comments, so the same file goes to the assembler; it infers the record by one pass per function, decides entailments with its own Omega-test procedure~\cite{omega} over checked 128-bit integers (overflow or an exhausted budget answers ``not proved''), compares the instructions it checked with the words of the assembled object, links several files into a program, and exports each accepted function's description and record as a Lean module. The \emph{Lean checker} of Section~\ref{sec:checker} takes that export, re-checks it on the linked image, and, when every function of a closed program is accepted, the kernel's evaluation of $\mathrm{Prog.check}$ and Theorem~\ref{thm:prog} give a theorem per function; only then does the ledger record \emph{proved}. Both checkers decide the same rules, and a shared corpus of programs with expected verdicts, including one rejected case per rule, keeps them aligned.
 
+The Rust checker shares annotations, signatures, entailment, and the ledger across instruction sets; a target (\code{riscv64}, \code{aarch64}, \code{thumb}) fixes register names, the calling convention, and which checker and Lean module a file goes to. Several files are checked as one program: declarations must agree, every safe declaration needs a definition, and cycles through safe functions are rejected. A checked file can be tied to a relocatable object, so that its instructions, data, and relocations are exactly the object's, or to a linked executable, whose words the exported Lean module is checked against.
+
 %======================================================================
 \section{Evaluation}\label{sec:eval}
+All results in this section are for RV64 at the pinned commit.
+
 \paragraph{Kernel-checked examples.} Besides \code{sum} (Example~\ref{ex:final}), the Lean examples include a function with a stack frame, save slots, and an address-taken buffer (\lean{f\_meets}); a \code{write} system call (\lean{write\_meets}); a \code{read} into a borrowed buffer; and functions reading static data, including a field of a known word. Each has rejected variants: \code{ra} reloaded from outside the frame, a store past an address-taken range, an epilogue returning half the frame, a frame larger than the stack bound, a \code{read} into a read-only buffer, a buffer one byte too short, an unmodeled system call, and a wrong claimed value of a static word.
 
 \paragraph{Corpus.} The shared corpus holds 140 expected verdicts. It includes the design's examples, accepted and rejected cases for every rule (bounds off by one, overlapping writable loans, use after \code{free}, double \code{free}, a missing null check, recursion, an overrun through \code{read}), contracts, and the trial functions below. The Rust checker meets all of them. Checking the 38 accepted functions of an earlier, smaller corpus took 46.9\,ms in total on one core (median 0.4\,ms, maximum 14\,ms with 80 entailment queries).
@@ -1174,11 +1195,12 @@ One signature records an assumption of the code. \code{memmove} decides that two
 
 %======================================================================
 \section{Conclusion}
-\sys\ gives machine code a type system whose judgments mean one proposition, $\sem{\sigma}$, defined over an instruction-set semantics. The checker that decides the judgments is itself defined in Lean and proved to establish $\sem{\sigma}$, so for a function it accepts, memory safety relative to its capabilities, the calling convention, ownership transfer, and termination are kernel-checked theorems about the decoded image, conditional only on the signatures of its callees. Unmodified compiler output of a C library is largely within reach of the language. The remaining limitations include NUL-terminated strings, function pointers, non-linear lengths, and path-dependent facts at joins, which are the next extensions of the type language.
+\sys\ gives machine code a type system whose judgments mean one proposition, $\sem{\sigma}$, defined over an instruction-set semantics. The checker that decides the judgments is itself defined in Lean and proved to establish $\sem{\sigma}$, so for a function it accepts, memory safety relative to its capabilities, the calling convention, ownership transfer, and termination are kernel-checked theorems about the decoded image, conditional only on the signatures of its callees. The same meaning is instantiated for AArch64 and Armv7E-M through a proved lowering to shared micro-operations. Unmodified compiler output of a C library is largely within reach of the language. The remaining limitations include NUL-terminated strings, function pointers, non-linear lengths, and path-dependent facts at joins, which are the next extensions of the type language.
 
 \bibliographystyle{ACM-Reference-Format}
 \bibliography{nocompiler-references}
 
+\clearpage
 \appendix
 \section{Summary of definitions}
 \begin{center}\small
@@ -1196,6 +1218,14 @@ $w\models_\iota\inttype{e}$ & \ref{def:hasint} & \lean{HasInt}\\
 capability, validity & \ref{def:cap}, \ref{def:valid} & \lean{Cap}, \lean{Cap.valid}\\
 token meaning & \ref{def:tok} & \lean{TokDef}\\
 separation & \ref{def:sep} & \lean{Separated}\\
+\bottomrule
+\end{tabular}
+\end{center}
+\begin{center}\small
+\begin{tabular}{@{}p{30mm}p{19mm}p{24mm}@{}}
+\toprule
+Object & Definition & Lean\\
+\midrule
 state type & \ref{def:sty} & \lean{STy}\\
 certificate & \ref{def:cert} & \lean{Cert}, \lean{Query}\\
 signature & \ref{def:sig} & \lean{Sig}\\
