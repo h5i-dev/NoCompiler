@@ -1,7 +1,7 @@
 import Person.ConvPreLEnd
-import Person.ConvGuard
-import Person.ConvSummary
-import Person.Fast.PairCellRightSegment
+import Person.Conv.Guard.Basic
+import Person.Conv.FastPath.Summary
+import Person.Conv.FastPath.Right.Segment
 
 /-! # R's entry segment (hand route): the patch from the entry to nc_conv_body's prelude start
 

@@ -1,6 +1,6 @@
 import PersonScan.FirstMapCell
 import PersonScan.TypedPackLinux
-import Person.ConvFnCand
+import Person.Conv.Candidate
 
 /-! # The disjoint cut's rank-zero heads, from conv's entry (function level)
 
@@ -11,7 +11,7 @@ frame), the original reaches `DisjointLeftVisit.spec`'s rank-zero cut and the ca
 The candidate map spec's filter fact (below or above the stack window) is `FilterClear`, from the
 typed contract. -/
 
-namespace PersonScan.LinuxFinal
+namespace Person.Program.Linux
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.LinuxProcess
 open Person.ConvFinal (cLc cRcF)
 open Person.ConvHot (Drc ec)
@@ -139,4 +139,4 @@ theorem right_head_plain (T : Typed.TokEnv) {ι : Typed.Val} {F : Typed.TokFp} {
 #print axioms left_head_plain
 #print axioms right_head_plain
 
-end PersonScan.LinuxFinal
+end Person.Program.Linux

@@ -2,7 +2,7 @@ import PersonScan.RightNestCell
 
 /-! The actual pixel countdown advances the reorder rank exactly once
 within the current channel pair. -/
-namespace PersonScan.LinuxFinal
+namespace Person.Program.Linux
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Reorder
 open Person.Fast
 
@@ -61,4 +61,4 @@ theorem right_same_pair_rank {w : Nat → Word} {N k : Nat} {s u : State}
   obtain ⟨ρ, cut, _, _, shared, rank, _, _⟩ := inv
   exact ⟨ρ, shared, right_same_pair_rank_at cut rank visit⟩
 
-end PersonScan.LinuxFinal
+end Person.Program.Linux

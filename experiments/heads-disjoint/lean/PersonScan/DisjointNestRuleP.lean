@@ -5,7 +5,7 @@ import NoCompiler.Rel.Reorder.VisitP
 invariant. Neither cut pins `ra`, but every replayed visit needs it aligned, so
 `P u := aligned (u.reg 1) 4` is the intended use. The conclusion also returns the
 segment-chain properties of `reorder_sound`. -/
-namespace PersonScan.LinuxFinal
+namespace Person.Program.Linux
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Reorder
 open Person.Fast
 open Person.ConvFinal (cLc cRcF)
@@ -73,4 +73,4 @@ theorem disjoint_nest_of_visitsP {w : Nat → Word} {NL NR : Nat}
   exact ⟨u, v, exitL, exitR, tookL, tookR, same, Core.Run.ofN tailL, Core.Run.ofN tailR,
     chainL, chainR⟩
 
-end PersonScan.LinuxFinal
+end Person.Program.Linux

@@ -3,7 +3,7 @@ import PersonScan.RightNestRank
 /-! Instantiate the existing reorder rule with the nonoverlapping cuts.
 The visit geometry checks are discharged here. The recurrent execution
 and matching cell values are separate proof obligations. -/
-namespace PersonScan.LinuxFinal
+namespace Person.Program.Linux
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Reorder
 open Person.Fast
 open Person.ConvFinal (cLc cRcF)
@@ -101,4 +101,4 @@ theorem right_pair_visit {entry s finish : State} {N k n : Nat}
   exact ⟨u, m, less, tail, right_pair_segment steps pair, registers, right_same_pair_rank inv pair,
     ρ, shared, buffer⟩
 
-end PersonScan.LinuxFinal
+end Person.Program.Linux

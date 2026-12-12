@@ -1,15 +1,15 @@
 import PersonScan.BodyEntryPins
 import Person.Fast.FirstCellEnv
-import Person.Fast.OutputCapability
+import Person.Conv.FastPath.Prelude.OutputCapability
 import Person.Fast.FirstCellScalars
 import Person.Fast.OperandGapFacts
-import Person.Fast.DisjointVisit
+import Person.Conv.FastPath.Right.DisjointVisit
 import Person.Fast.DisjointLeftVisit
 
 /-! Initialize the repeated-cell rule from the packed endpoint of the
 candidate's Linux path. The two alternate map cuts are excluded by the
 first-cell PC. -/
-namespace PersonScan.LinuxFinal
+namespace Person.Program.Linux
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Reorder NoCompiler.Rel.LinuxProcess
 open Person.Fast.PairCellRightSegment (spec)
 
@@ -844,4 +844,4 @@ theorem paired_rank_zero_heads {OS : Type} {model : Model OS}
 #print axioms candidate_disjoint_inv_from_typed_layout
 #print axioms candidate_disjoint_inv_from_head
 #print axioms candidate_inv_from_head
-end PersonScan.LinuxFinal
+end Person.Program.Linux

@@ -4,7 +4,7 @@ import Person.Fast.FirstCellEnv
 
 /-! Transport the checked saved words back through setup and the
 candidate's outer patch frame to the common convolution entry. -/
-namespace PersonScan.LinuxFinal
+namespace Person.Program.Linux
 open NoCompiler NoCompiler.Rel NoCompiler.Typed
 open Person.Fast.FirstCellInputs (blockWords)
 
@@ -317,4 +317,4 @@ theorem candidate_entry_values {s entry v : State} {T : TokEnv} {ι : Val} {F : 
 
 #print axioms candidate_parameter_pins
 #print axioms candidate_saved_pointers
-end PersonScan.LinuxFinal
+end Person.Program.Linux

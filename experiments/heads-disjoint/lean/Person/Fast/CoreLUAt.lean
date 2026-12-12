@@ -1,4 +1,4 @@
-import Person.Fast.CoreLU
+import Person.Conv.FastPath.Left.CellValueContract
 
 /-! `valLU_core` without a placement order: the memory premises name only the bytes the visit
 reads — the input pixel's and the filter row's `D` bytes, and channel `oc`'s words of the three

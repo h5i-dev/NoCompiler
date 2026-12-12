@@ -1,7 +1,7 @@
 import PersonScan.RightNextPixel
 import PersonScan.DisjointNestRule
 
-namespace PersonScan.LinuxFinal
+namespace Person.Program.Linux
 
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Reorder
 open Person.Fast
@@ -36,4 +36,4 @@ theorem right_visit_next_pixel {entry s finish : State} {N k n : Nat}
   exact next_pixel_inv atCut.cut atCut.link atCut.uf shared atCut.rank atCut.count pair regs
     pc regs.2.2.2.1 nonzero cells packed
 
-end PersonScan.LinuxFinal
+end Person.Program.Linux

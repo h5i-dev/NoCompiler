@@ -1,5 +1,5 @@
-import Person.Fast.FirstCellLayout
-import Person.Fast.PairCellReorder
+import Person.Conv.FastPath.Prelude.FirstCellLayout
+import Person.Conv.FastPath.Reorder.PairCell
 import Person.Fast.OperandGapFacts
 
 /-! The original visit's range check depends on its coordinates and the

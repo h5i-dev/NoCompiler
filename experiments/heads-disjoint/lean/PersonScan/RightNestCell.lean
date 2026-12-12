@@ -3,7 +3,7 @@ import Person.Fast.RightCellFilter
 import Person.Fast.RightDotValues
 
 /-! Bind the concrete two-output replay to the disjoint recurrent cut. -/
-namespace PersonScan.LinuxFinal
+namespace Person.Program.Linux
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Reorder NoCompiler.Rel.LinuxProcess
 open Person.Fast
 open Person.ConvNest (c0R c1R)
@@ -314,4 +314,4 @@ theorem right_nest_dot_values {entry s : State} {N k : Nat}
   rw [← chunks] at lanes
   exact ⟨f, m, ⟨post, lanes⟩, took, less, tail⟩
 
-end PersonScan.LinuxFinal
+end Person.Program.Linux

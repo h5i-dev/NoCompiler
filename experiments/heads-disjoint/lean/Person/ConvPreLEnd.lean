@@ -1,6 +1,6 @@
 import Person.ConvPreLChk
-import Person.Nest.DecS
-import NoCompiler.Rel.Symbolic.WExactP
+import Person.Conv.FastPath.LoadDecision
+import NoCompiler.Rel.Symbolic.Arithmetic.WExactP
 
 /-! # L's prelude check, by obligation: its one explored end (the oc head) and the head cut. -/
 namespace Person.ConvReorder

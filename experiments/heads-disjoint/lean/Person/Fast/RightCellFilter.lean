@@ -1,4 +1,4 @@
-import Person.Fast.DisjointVisit
+import Person.Conv.FastPath.Right.DisjointVisit
 import Person.Fast.OperandGapFacts
 import Person.Fast.RightCellReplay
 

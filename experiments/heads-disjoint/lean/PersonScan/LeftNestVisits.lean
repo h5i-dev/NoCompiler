@@ -4,7 +4,7 @@ import PersonScan.DisjointNestRule
 /-! `visitsL` of `disjoint_nest_of_visits`: every original visit at rank `k < N` of the disjoint
 cut reaches the next cut (or the exit), with the checked segment ends as the model. -/
 
-namespace PersonScan.LinuxFinal
+namespace Person.Program.Linux
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Reorder
 open Person.Fast
 open Person.ConvFinal (cLc)
@@ -23,4 +23,4 @@ theorem visits_left (w : Nat → Word) (N : Nat) :
 
 #print axioms visits_left
 
-end PersonScan.LinuxFinal
+end Person.Program.Linux

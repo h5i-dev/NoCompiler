@@ -1,4 +1,4 @@
-import Person.Fast.OutputCapability
+import Person.Conv.FastPath.Prelude.OutputCapability
 
 /-! Identify the byte spans of the five array arguments in the checked
 convolution signature. -/

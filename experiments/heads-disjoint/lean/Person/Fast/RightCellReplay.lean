@@ -1,6 +1,6 @@
-import Person.Fast.ReplayMatches
-import Person.Fast.ReplayEndpoints
-import Person.Fast.PairCellRightSegment
+import Person.Conv.FastPath.Prelude.ReplayMatches
+import Person.Conv.FastPath.Prelude.ReplayEndpoints
+import Person.Conv.FastPath.Right.Segment
 import Person.Fast.PackDot
 import NoCompiler.Core.ReplaySummary
 

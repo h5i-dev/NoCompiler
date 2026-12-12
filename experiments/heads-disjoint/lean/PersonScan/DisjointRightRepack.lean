@@ -108,7 +108,7 @@ theorem pack_arguments_kept {s : State} (pc : s.pc = 0x10e3b4) (live : s.exit = 
 
 end Person.Fast.RightCellReplay.NextPair
 
-namespace PersonScan.LinuxFinal
+namespace Person.Program.Linux
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Reorder
 open Person.Fast
 open Person.ConvFinal (cRcF)
@@ -462,4 +462,4 @@ theorem right_visitsP_full {entry : State} {N : Nat}
       (rightFrameModel (FirstCellInputs.blockWords entry)) (fun u => aligned (u.reg 1) 4) :=
   right_visitsP pre guard layout entrySP (right_next_pair_step repack)
 
-end PersonScan.LinuxFinal
+end Person.Program.Linux

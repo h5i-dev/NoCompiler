@@ -1,6 +1,6 @@
 import PersonScan.RightNestRank
 
-namespace PersonScan.LinuxFinal
+namespace Person.Program.Linux
 
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Reorder
 open Person.Fast
@@ -45,4 +45,4 @@ theorem right_visit_stride {s u : State} (visit : RightCellReplay.PairFinished s
   rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega : i < 2 ^ 64)]
   omega
 
-end PersonScan.LinuxFinal
+end Person.Program.Linux

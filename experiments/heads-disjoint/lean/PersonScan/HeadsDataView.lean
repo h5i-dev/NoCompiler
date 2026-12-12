@@ -1,10 +1,10 @@
-import PersonScan.LinuxFinal
+import Person.Program.Linux.Final
 import Person.Fast.CandidateBodyFrame
 import Person.Fast.LeftTypedHead
 
 /-! Transfer the left nest path in the common data view back to the original
 ELF. The viewed states are used only by the relational checker. -/
-namespace PersonScan.LinuxFinal
+namespace Person.Program.Linux
 open NoCompiler NoCompiler.Rel LinuxProcess
 open ReplaceCongrRV64 (AgZ agz_inDom agz_pc agz_exit step_congrZ)
 open Person.ConvFinal (cLc)
@@ -187,4 +187,4 @@ theorem candidate_body_on_elf {OS : Type} {model : Model OS} {choose : Selector 
 #print axioms original_rank_zero_view
 #print axioms original_typed_rank_zero_view
 #print axioms candidate_body_on_elf
-end PersonScan.LinuxFinal
+end Person.Program.Linux

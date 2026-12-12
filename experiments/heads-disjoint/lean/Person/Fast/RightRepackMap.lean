@@ -1,5 +1,5 @@
 import Person.Fast.RightRepackArgs
-import Person.Fast.Heads
+import Person.Conv.FastPath.Prelude.Heads
 
 namespace Person.Fast.RightCellReplay.NextPair
 

@@ -3,9 +3,9 @@
 `Person.ConvFn.conv_fn` (benchmarks/optimization/person) proves ConvPerChannel's function-level
 equivalence under the named hypothesis `Heads T`: both preludes reach the loop nests' rank-zero
 heads with matching block words. This directory holds the unfinished material for discharging it.
-Nothing here is a lake target; the modules import the person library as it was at commit
-`bb3bd98e` (branch `rel/conv-lib`) and are not kept up to date with later renames
-(`~/Dev/agents/refactor-renames.md` lists them).
+Nothing here is a lake target. The imports follow the person library's reorganization (module paths
+under `Person/Conv`, `Person/Program`, …); these modules keep their old names (`Person.Fast.*`,
+`PersonScan.*`) and were last built at commit `bb3bd98e` (branch `rel/conv-lib`).
 
 ## Why not the order route
 

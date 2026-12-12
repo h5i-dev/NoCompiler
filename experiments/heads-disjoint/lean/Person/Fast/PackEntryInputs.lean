@@ -1,4 +1,4 @@
-import Person.Fast.Heads
+import Person.Conv.FastPath.Prelude.Heads
 
 /-! Relate the packing endpoint to the input shape at the candidate
 body entry. The symbolic loads precede some stack stores, so we check

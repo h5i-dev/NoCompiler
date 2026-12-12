@@ -1,7 +1,7 @@
 import PersonScan.DisjointNestRule
 import Person.Fast.RightRepackEntry
 
-namespace PersonScan.LinuxFinal
+namespace Person.Program.Linux
 
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Reorder
 open Person.Fast
@@ -179,4 +179,4 @@ theorem right_pair_guard_from_cut {ρ : Env} {N k : Nat} {s u : State}
     (Nat.zero_lt_of_lt (of_decide_eq_true pixel)) pixels
     ((BitVec.and_comm _ _).trans evenChan)
 
-end PersonScan.LinuxFinal
+end Person.Program.Linux

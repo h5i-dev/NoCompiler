@@ -1,7 +1,7 @@
 import PersonScan.RightNestRank
 import Person.Fast.RightCellFilter
 
-namespace PersonScan.LinuxFinal
+namespace Person.Program.Linux
 
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Reorder
 open Person.Fast
@@ -125,4 +125,4 @@ theorem next_pair_inv_of_slots {ρ p : Env} {w : Nat → Word} {N k : Nat}
   · exact RightRankZero.buffers_of_repack (p := p) (r := next) (t := t) (v := v)
       entry head sp filter depth rfl
 
-end PersonScan.LinuxFinal
+end Person.Program.Linux

@@ -1,7 +1,7 @@
 import PersonScan.RightVisitExit
 import PersonScan.RightVisitProgress
 
-namespace PersonScan.LinuxFinal
+namespace Person.Program.Linux
 
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Reorder
 open Person.Fast
@@ -64,4 +64,4 @@ theorem right_finish_last_visit {ρ : Env} {w : Nat → Word} {N k n : Nat}
   exact (frame x scratch).trans (original.2.1 x out scratch)
 
 
-end PersonScan.LinuxFinal
+end Person.Program.Linux

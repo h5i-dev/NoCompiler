@@ -1,4 +1,4 @@
-import Person.Fast.ReplayEndpoints
+import Person.Conv.FastPath.Prelude.ReplayEndpoints
 
 /-! Replay schedules exported from the final candidate ELF. -/
 

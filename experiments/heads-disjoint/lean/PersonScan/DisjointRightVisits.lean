@@ -8,7 +8,7 @@ A visit consumes one output pair (`RightPair.pair_branch_from_head`) and then:
 - continues with the next pixel (pc 0x10e4a4, countdown nonzero),
 - exits after the last pair (pc 0x10e3b4, countdown zero, rank `N - 1`),
 - or repacks the next channel pair (pc 0x10e3b4, countdown zero, rank `< N - 1`). -/
-namespace PersonScan.LinuxFinal
+namespace Person.Program.Linux
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Reorder
 open Person.Fast
 open Person.ConvNest (c0R c1R)
@@ -220,4 +220,4 @@ theorem right_visitsP {entry : State} {N : Nat}
       exact ⟨v, m', Nat.lt_trans less' less, tail', seg.1, seg, fun h => absurd lastRank (by omega),
         fun _ => exit⟩
 
-end PersonScan.LinuxFinal
+end Person.Program.Linux

@@ -3,7 +3,7 @@ import Person.Fast.RightRepackMap
 import PersonScan.RightVisitFrame
 import NoCompiler.Rel.Symbolic.DagNMath
 
-namespace PersonScan.LinuxFinal
+namespace Person.Program.Linux
 
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Reorder
 open Person.Fast
@@ -204,4 +204,4 @@ private theorem unchanged_slot_at_pack {u t : State}
   · change 8 ≤ (u.reg 2 + off + BitVec.ofNat 64 i - (u.reg 2 + 88#64)).toNat
     bv_omega
 
-end PersonScan.LinuxFinal
+end Person.Program.Linux

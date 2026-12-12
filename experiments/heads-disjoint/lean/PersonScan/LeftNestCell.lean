@@ -3,7 +3,7 @@ import Person.Fast.LeftCellReplay
 
 /-! Lift the bounded original cell prefix from the common data view to
 the actual original Linux process. -/
-namespace PersonScan.LinuxFinal
+namespace Person.Program.Linux
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Reorder NoCompiler.Rel.LinuxProcess
 open Person.Fast
 open Person.ConvFinal (cLc)
@@ -130,4 +130,4 @@ theorem left_nest_visit_of_check
   exact spec_seg (Lowered.symU Person.RqContract.u) DisjointLeftVisit.segmentDec_sound
     checked calls w N k s n finish inv bound run
 
-end PersonScan.LinuxFinal
+end Person.Program.Linux

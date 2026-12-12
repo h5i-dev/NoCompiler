@@ -1,6 +1,6 @@
 import Person.ConvE2E
-import Person.ConvCandPre
-import Person.ConvGuardSpec
+import Person.Conv.FastPath.CandidatePre
+import Person.Conv.Guard.Spec
 
 /-! Shared block words of the real convolution entry. Only the argument
 spans read by the preludes are used to transport this valuation. -/

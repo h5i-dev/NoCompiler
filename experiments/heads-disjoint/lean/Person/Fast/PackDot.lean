@@ -1,4 +1,4 @@
-import Person.Fast.InitialMap
+import Person.Conv.FastPath.Prelude.InitialMap
 import Person.Fast.DotReplay
 import NoCompiler.Rel.Composition.RegionSlice
 

@@ -1,8 +1,8 @@
 import Person.Fast.DotPlans
-import Person.ConvPairDot
-import Person.ConvBodyMeets
-import Person.Nest.ValL
-import Person.Nest.AccL
+import Person.Conv.FastPath.PairDot
+import Person.Conv.FastPath.BodyMeets
+import Person.Conv.FastPath.Folds
+import Person.Conv.FastPath.Left.Accumulator
 
 set_option maxHeartbeats 3000000
 set_option maxRecDepth 10000

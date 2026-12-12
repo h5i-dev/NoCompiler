@@ -2,11 +2,11 @@
 Lean proofs of the goals in `requant_fast.lem` (person's requant against the fast candidate),
 named there with `(proof lean requant_fast.lean NAME)`. The proofs are in the `PersonProof`
 library (benchmarks/optimization/person/lean; not a default target: run `lake build PersonProof`,
-or just `lake build Person.RqGoals`, before `--lean-check`) (`Person.RqGoals`, tactic
-`Person.RqBv`). They use `bv_decide`: besides the standard axioms, its native axioms
+or just `lake build Person.Requant.Goals`, before `--lean-check`) (`Person.Requant.Goals`, tactic
+`Person.Requant.Bv`). They use `bv_decide`: besides the standard axioms, its native axioms
 (`…._native.bv_decide.ax_…`), so they do not serve `--kernel`.
 -/
-import Person.RqGoals
+import Person.Requant.Goals
 
 open NoCompiler NoCompiler.Rel
 

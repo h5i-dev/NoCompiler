@@ -1,6 +1,6 @@
 import PersonScan.RightNestCell
 
-namespace PersonScan.LinuxFinal
+namespace Person.Program.Linux
 
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Reorder
 open Person.Fast
@@ -22,4 +22,4 @@ theorem right_cut_stack_aligned {entry s : State} {N k : Nat}
   change ((2 ^ 64 - 2384 + (entry.reg 2).toNat) % 2 ^ 64) % 16 = 0
   omega
 
-end PersonScan.LinuxFinal
+end Person.Program.Linux

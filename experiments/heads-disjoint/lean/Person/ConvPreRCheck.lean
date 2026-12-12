@@ -1,7 +1,7 @@
 import Person.ConvPreR
 import Person.ConvE2E
-import Person.ConvFinal
-import NoCompiler.Rel.Reorder.Pre
+import Person.Conv.FinalImage
+import NoCompiler.Rel.Reorder.Prelude
 
 /-! The candidate's entry and packing prelude, composed over the final image. -/
 namespace Person.ConvReorder

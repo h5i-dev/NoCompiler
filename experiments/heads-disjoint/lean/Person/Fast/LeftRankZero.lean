@@ -1,5 +1,5 @@
-import Person.Fast.Heads
-import Person.ConvCert
+import Person.Conv.FastPath.Prelude.Heads
+import Person.Conv.FastPath.Reorder.Replay
 
 /-! Identify the original loop's rank directly from the accepted ELF
 replay at 0x8d69c. Alternative cuts remain explicit. -/

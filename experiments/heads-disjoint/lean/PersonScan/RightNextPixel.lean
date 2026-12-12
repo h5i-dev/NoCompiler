@@ -2,7 +2,7 @@ import PersonScan.RightNestRank
 import PersonScan.RightVisitFrame
 
 /-! Reconstruction of the right cut within the current channel pair. -/
-namespace PersonScan.LinuxFinal
+namespace Person.Program.Linux
 
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Reorder
 open Person.Fast
@@ -211,4 +211,4 @@ theorem next_pixel_inv {ρ : Env} {w : Nat → Word} {N k : Nat} {s u : State}
     cases List.mem_singleton.mp member
     exact buffer
 
-end PersonScan.LinuxFinal
+end Person.Program.Linux

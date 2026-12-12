@@ -1,5 +1,5 @@
 import Person.Fast.LeftGuardReplay
-import Person.Fast.OutputCapability
+import Person.Conv.FastPath.Prelude.OutputCapability
 
 /-! The original typed entry identifies the shape reads used by the replay
 to select the successful left loop head. -/

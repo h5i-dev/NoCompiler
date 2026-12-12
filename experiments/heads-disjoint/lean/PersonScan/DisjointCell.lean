@@ -1,12 +1,12 @@
 import PersonScan.DisjointNestRuleP
-import Person.Fast.FinU
+import Person.Conv.Arithmetic.FinishContract
 
 /-! The `cell` argument of `disjoint_nest_of_visitsP`, for any models that
 imply the closed-form output byte `convByte` at the visited cells.
 `convByte` reads only the input, filter, multiplier, shift and bias arrays.
 The operand gap facts of the left cut put them outside the output, and
 `ArraysOutsideZone` puts them outside the stack zone. -/
-namespace PersonScan.LinuxFinal
+namespace Person.Program.Linux
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Reorder
 open Person.Fast
 open Person.ConvCmp (accL fW xIn sb bsum)
@@ -236,4 +236,4 @@ theorem disjoint_cell {w : Nat → Word} {NL NR : Nat}
   rw [left, right]
   exact convByte_congr (gaps_of_left invU.1) arrays agree (by rw [← len]; exact inside)
 
-end PersonScan.LinuxFinal
+end Person.Program.Linux

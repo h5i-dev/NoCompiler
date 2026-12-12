@@ -1,6 +1,6 @@
-import Person.ConvPreL
-import Person.ConvEpi
-import Person.LevelDec
+import Person.Conv.FastPath.Prelude.Left
+import Person.Conv.FastPath.Epilogue
+import Person.Conv.FastPath.Reorder.LevelDecision
 
 /-! # L's entry segment: the prelude spec from the entry to the oc head, checked one-sided. -/
 namespace Person.ConvReorder

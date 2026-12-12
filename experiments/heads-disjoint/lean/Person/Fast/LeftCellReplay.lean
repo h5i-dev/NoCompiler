@@ -1,5 +1,5 @@
-import Person.Fast.ReplayMatches
-import Person.Fast.ReplayEndpoints
+import Person.Conv.FastPath.Prelude.ReplayMatches
+import Person.Conv.FastPath.Prelude.ReplayEndpoints
 import Person.Fast.DisjointLeftVisit
 set_option maxRecDepth 30000
 set_option maxHeartbeats 1000000

@@ -1,5 +1,5 @@
 import Person.Fast.LeftSharedSlots
-import Person.ConvGuardSpec
+import Person.Conv.Guard.Spec
 import Std.Tactic.BVDecide
 
 set_option maxHeartbeats 350000

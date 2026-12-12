@@ -1,4 +1,4 @@
-import Person.ConvCandPre
+import Person.Conv.FastPath.CandidatePre
 
 /-! # The filter's side of the stack window, from the typed contract
 

@@ -3,7 +3,7 @@ import Person.Fast.SetupShape
 
 /-! The typed candidate body call supplies the packing prelude in the
 physical Linux process. -/
-namespace PersonScan.LinuxFinal
+namespace Person.Program.Linux
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.LinuxProcess
 
 private theorem region_within_setup {s : State} {off count : Nat} {x : Word}
@@ -153,4 +153,4 @@ theorem candidate_shifts_after_patch (T : Typed.TokEnv)
 #print axioms candidate_shifts_after_patch
 #print axioms candidate_frame_from_patch
 #print axioms candidate_head_of_typed_body
-end PersonScan.LinuxFinal
+end Person.Program.Linux

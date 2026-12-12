@@ -1,4 +1,4 @@
-import Person.Fast.FirstCellLayout
+import Person.Conv.FastPath.Prelude.FirstCellLayout
 
 /-! Interpret the first-cell cut using the shared block variables and
 the concrete values saved by the two candidate preludes. -/
