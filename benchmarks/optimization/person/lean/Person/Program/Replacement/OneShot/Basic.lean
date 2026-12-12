@@ -1,5 +1,5 @@
 import Person.Requant.Hot
-import Person.Program.Replacement.HotMainWindow
+import Person.Program.Replacement.HotMain
 import Person.Program.Replacement.NoReenter
 
 /-!
