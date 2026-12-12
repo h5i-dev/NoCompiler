@@ -3,6 +3,7 @@ import Person.Program.Caller.Evidence
 import NoCompiler.Core.ReplaySummary
 import NoCompiler.Deployment.Linux.Observable
 import NoCompiler.ISA.RV64.Rel.MixedBlock
+open NoCompiler.ISA.RV64.Rel
 
 /-! # ConvEval's checked code blocks and helper calls
 
@@ -11,8 +12,8 @@ calls' entries (`helper_entry`), the quantized parameters' setup, padding and re
 shape copy's preparation and `memcpy` entry (`shape_prepare`, `ShapeMemcpyEntry`). -/
 
 namespace Person.Program.Caller.Provenance
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen
-open NoCompiler.Rel.ReplaceMixed NoCompiler.Rel.ReplaceMixedElf
+open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen
+open NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf
 open Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse
 open Person.Program.Caller.Plans
 set_option maxRecDepth 12000
@@ -119,7 +120,7 @@ theorem contextInit_bound : bound ContextInit.code := by
   exact ⟨h, bindFinal h (by decide +kernel)⟩
 
 abbrev Prefix (code : Code) (domain : Dom) :=
-  Core.ReplayPrefixOn (ReplaceCtxRV64.stepOf code) (inDom domain) (inDom domain)
+  Core.ReplayPrefixOn (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf code) (inDom domain) (inDom domain)
 
 def outs (c : Code) (D : Dom) (cuts : List (Word × Nat)) (fuel : Nat)
     (entry : Word) (tree : Replay) : List (Side × Path) :=
@@ -519,15 +520,15 @@ private theorem shapePrepIndex {s : State} (inside : inDom ShapeEnter.domain s)
 
 private theorem boundAlignedProcessStep {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
-    {syscall : OS → State → LinuxProcess.Outcome OS → Prop}
-    {code : Code} {s t : LinuxProcess.Config OS}
+    {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop}
+    {code : Code} {s t : NoCompiler.Deployment.Linux.Config OS}
     (binding : bindB img code = true)
     {i : Instr} {successors : List Word}
     (stepCode : code.instr s.cpu.integer.pc = some i)
     (branches : staticSuccs s.cpu.integer.pc .ordinary (.integer i) = some successors)
     (allAligned : ∀ p ∈ successors, aligned p 4)
-    (one : LinuxProcess.Next (LinuxProcess.Step img perm exec syscall) s t) :
-    ReplaceCtxRV64.stepOf code s.cpu.integer t.cpu.integer ∧ aligned t.cpu.integer.pc 4 := by
+    (one : NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall) s t) :
+    NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf code s.cpu.integer t.cpu.integer ∧ aligned t.cpu.integer.pc 4 := by
   obtain ⟨raw, fetch, decode, neSys⟩ := bind_sound binding stepCode
   have noSys : img.fetch s.cpu.integer.pc ≠ some (.ordinary, 0x00000073) := by
     rw [fetch]
@@ -537,8 +538,8 @@ private theorem boundAlignedProcessStep {OS : Type} {img : RV64Mixed.Image}
     have ecall : RV64Mixed.decodeFetched (.ordinary, 0x00000073) = some (.integer .ecall) := by decide
     cases Option.some.inj (decode.symm.trans ecall)
     exact neSys rfl
-  have hw := (LinuxProcess.hardware_projection noSys one).1
-  have effect := RV64MixedBlock.execInteger_of_bound fetch decode hw
+  have hw := (NoCompiler.Deployment.Linux.hardware_projection noSys one).1
+  have effect := NoCompiler.ISA.RV64.Rel.MixedBlock.execInteger_of_bound fetch decode hw
   have align := allAligned _ (execInteger_pc effect branches)
   refine ⟨?_, align⟩
   cases hw with
@@ -551,17 +552,17 @@ private theorem boundAlignedProcessStep {OS : Type} {img : RV64Mixed.Image}
 
 theorem bound_aligned_process_run {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
-    {syscall : OS → State → LinuxProcess.Outcome OS → Prop}
-    {code : Code} {D : Dom} {s t : LinuxProcess.Config OS}
+    {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop}
+    {code : Code} {D : Dom} {s t : NoCompiler.Deployment.Linux.Config OS}
     (binding : bindB img code = true)
     (covered : ∀ u, inDom D u → aligned u.pc 4 →
       ∃ i successors, code.instr u.pc = some i ∧
         staticSuccs u.pc .ordinary (.integer i) = some successors ∧
         ∀ p ∈ successors, aligned p 4)
-    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+    (run : Core.Run (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
       (fun c => inDom D c.cpu.integer) s t)
     (alignedPc : aligned s.cpu.integer.pc 4) :
-    Core.Run (ReplaceCtxRV64.stepOf code) (inDom D) s.cpu.integer t.cpu.integer := by
+    Core.Run (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf code) (inDom D) s.cpu.integer t.cpu.integer := by
   induction run with
   | done outside => exact .done outside
   | step inside one _ ih =>
@@ -579,14 +580,14 @@ def alignedCodeRow (code : Code) (k : Nat) : Bool := Id.run do
 checking each encoded successor's base-ISA alignment. -/
 theorem contiguous_aligned_process_run {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
-    {syscall : OS → State → LinuxProcess.Outcome OS → Prop}
-    {code : Code} {s t : LinuxProcess.Config OS} {n : Nat}
+    {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop}
+    {code : Code} {s t : NoCompiler.Deployment.Linux.Config OS} {n : Nat}
     (binding : bindB img code = true) (base : aligned code.base 4)
     (rows : (List.range n).all (alignedCodeRow code) = true)
-    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+    (run : Core.Run (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
       (fun c => inDom [(code.base, 4*n)] c.cpu.integer) s t)
     (alignedPc : aligned s.cpu.integer.pc 4) :
-    Core.Run (ReplaceCtxRV64.stepOf code) (inDom [(code.base, 4*n)])
+    Core.Run (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf code) (inDom [(code.base, 4*n)])
       s.cpu.integer t.cpu.integer := by
   apply bound_aligned_process_run binding _ run alignedPc
   intro u active alignedU
@@ -637,12 +638,12 @@ private theorem shapePrepCovered (s : State) (inside : inDom ShapeEnter.domain s
 fixed-width replay. The two exit cutpoints both precede dynamic transfers. -/
 theorem shape_prepare_process {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
-    {syscall : OS → State → LinuxProcess.Outcome OS → Prop}
-    {s t : LinuxProcess.Config OS}
+    {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop}
+    {s t : NoCompiler.Deployment.Linux.Config OS}
     (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
     (pc : s.cpu.integer.pc = 0x909c8) (live : s.cpu.integer.exit = none)
     (link : aligned (s.cpu.integer.reg 1) 4)
-    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+    (run : Core.Run (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
       (fun c => inDom ShapeEnter.domain c.cpu.integer) s t) :
     ShapePrep s.cpu.integer t.cpu.integer := by
   have binding : bindB img ShapeEnter.code = true := by
@@ -686,11 +687,11 @@ theorem shape_enter_memcpy {img : RV64Mixed.Image} {P : Perm}
     (frame : ∀ x, 16 ≤ (x - (s.reg 2 - 16)).toNat →
       4 ≤ (x - s.reg 10).toNat → a.integer.mem x = s.mem x)
     (step : RV64Mixed.Step img P a t) : ShapeMemcpyEntry s t.integer := by
-  have checked : ReplaceMixed.bindB img ShapeEnter.code = true := by
+  have checked : NoCompiler.Deployment.RV64.bindB img ShapeEnter.code = true := by
     rcases image with rfl | rfl
     · exact shapeEnter_bound.1
     · exact shapeEnter_bound.2
-  obtain ⟨raw, fetched, decoded, _⟩ := ReplaceMixed.bind_sound checked
+  obtain ⟨raw, fetched, decoded, _⟩ := NoCompiler.Deployment.RV64.bind_sound checked
     (pc := 0x909f4) (i := .jalr 1 1 56) (by decide +kernel)
   have fetched' : img.fetch a.integer.pc = some (.ordinary, raw) := facts.pc ▸ fetched
   cases step with

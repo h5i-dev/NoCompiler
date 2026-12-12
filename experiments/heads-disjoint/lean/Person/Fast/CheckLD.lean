@@ -1,4 +1,5 @@
 import Person.Fast.DataLD
+open NoCompiler.ISA.RV64.Rel
 set_option maxRecDepth 200000
 set_option maxHeartbeats 0
 
@@ -7,7 +8,7 @@ set_option maxHeartbeats 0
 `Person.Fast.CheckR`, with the loads past stores the path separates by modular gaps
 (`replayGapRows`, sound by `NoCompiler.Rel.gapRows_ok`) as table rows. -/
 
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.Rel.Reorder Person.Fast.LD
+open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder Person.Fast.LD
 namespace Person.Fast.LD
 def pool : TabN := replayFacts ++ replayMapChecks.flatMap Prod.snd ++ replayMapUpdates.flatMap Prod.snd ++ replaySumTransitions.flatMap Prod.snd
 def countdown := replaySpec.jumps.flatMap fun J => countdownFacts (.var J.k) J.N
@@ -22,7 +23,7 @@ theorem transitionsValid : TabNOk transitions :=
   decOk_sound (decTabN_sound countersValid lookup_sound) (by native_decide)
 def sumDec : Path → Tm → Option Bool :=
   decN (decTabN (updates ++ transitions ++ countdown) Path.lookup)
-theorem sumCheck : replaySpec.jumps.all (fun J => J.check Lowered.isa sumDec replayCode Person.ConvHot.Drc) = true := by
+theorem sumCheck : replaySpec.jumps.all (fun J => J.check NoCompiler.ISA.RV64.Rel.Lowered.isa sumDec replayCode Person.ConvHot.Drc) = true := by
   native_decide
 def baseFacts : TabN := pool.filter (fun e => decOk Path.lookup [e])
 def rewriteFacts := pool.filter rewriteCheck
@@ -66,5 +67,5 @@ def certSpec : Reorder.Spec := { verifiedSpec with
   tab := verifiedSpec.tab ++ certifiedRows ++ gapRows ++ signedWord32Facts replayWord32
   tabOk := ((verifiedSpec.tabOk.append certifiedValid).append gapValid).append
     (signedWord32Facts_sound replayWord32) }
-theorem runsCert : (certSpec.runs Lowered.isa (decN certSpec.decX) replayCode Person.ConvHot.Drc).isSome = true := by native_decide
+theorem runsCert : (certSpec.runs NoCompiler.ISA.RV64.Rel.Lowered.isa (decN certSpec.decX) replayCode Person.ConvHot.Drc).isSome = true := by native_decide
 end Person.Fast.LD

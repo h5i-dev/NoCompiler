@@ -3,11 +3,12 @@ import Person.Generated.Replay.Right
 import NoCompiler.Shared.MemoryFrame
 import Person.Conv.FastPath.Prelude.InitialMapRows
 import NoCompiler.Core.ReplaySummary
+open NoCompiler.ISA.RV64.Rel
 
 set_option maxHeartbeats 3000000
 set_option maxRecDepth 12000
 namespace PersonInitialMap
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.Rel.Reorder
+open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
 open Person.Fast Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse
 open Person.ConvFinal (cRcF)
 open Person.ConvHot (Drc)
@@ -26,7 +27,7 @@ abbrev J : MapSpec :=
     [PersonInitialMapRows.factFilter, PersonInitialMapRows.factNoWrap] } }
 abbrev IM := mach cRcF
 abbrev II := isa RRepackStep.code
-abbrev step := ReplaceCtxRV64.stepOf cRcF
+abbrev step := NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cRcF
 abbrev inside := inDom Drc
 abbrev Prefix := Core.ReplayPrefixOn step inside inside
 abbrev Summary := Core.ReplaySummaryOn step inside inside
@@ -662,7 +663,7 @@ theorem packHeadToRankZero {ρ : Env} {t : State} (ready : Ready ρ t) :
 theorem finalImageBodyToRankZero {s : State}
     (pc : s.pc = 0x10e31c) (live : s.exit = none)
     (ra : aligned (s.reg 1) 4) (layout : BodyLayout s) :
-    ReplaceMixed.bindB Person.ConvHot.imgR cRcF = true ∧ Prefix s Result :=
+    NoCompiler.Deployment.RV64.bindB Person.ConvHot.imgR cRcF = true ∧ Prefix s Result :=
   ⟨Person.ConvFinal.bindR, fun run => bodyToRankZero pc live ra layout run⟩
 
 #print axioms mapCheckedB

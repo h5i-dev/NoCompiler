@@ -53,7 +53,7 @@ set_option maxHeartbeats 0 in
 theorem rvMemcpyIndependent (inputL inputR : Linux.Input) (left right : LinuxRV64.Choice)
     (_legalL : (LinuxRV64.target testPolicy (rvMemcpyElf false)).legal inputL left)
     (_legalR : (LinuxRV64.target testPolicy (rvMemcpyElf true)).legal inputR right)
-    (T : Typed.TokEnv) (argsL argsR : Logic.Val × Typed.TokFp) (W : Rel.RegionPair.CopyWindows) (ρ : Rel.Env) :
+    (T : Typed.TokEnv) (argsL argsR : Logic.Val × Typed.TokFp) (W : NoCompiler.ISA.RV64.Rel.RegionPair.CopyWindows) (ρ : Rel.Env) :
     let sL := LinuxRV64.initial (rvMemcpyElf false) inputL left
     let sR := LinuxRV64.initial (rvMemcpyElf true) inputR right
     let PL := (rvMemcpyLeftTyped.sig.spec T).perm argsL sL
@@ -62,9 +62,9 @@ theorem rvMemcpyIndependent (inputL inputR : Linux.Input) (left right : LinuxRV6
     Linux.GrantFits (rvMemcpyElf true) right.toLayout PR →
     Entry (body rvMemcpyL) leftBase sL → rvMemcpyLeftTyped.sig.Pre T argsL.1 argsL.2 sL →
     Entry (body rvMemcpyR) rightBase sR → rvMemcpyRightTyped.sig.Pre T argsR.1 argsR.2 sR →
-    Rel.Gen.Ctx (M := Rel.traceMach sL.trace) Rel.Lowered.isa ρ sL (body rvMemcpyL) (body rvMemcpyR) 9 sR.mem →
-    Rel.Gen.Rep (Rel.traceMach sL.trace) 1 ρ (Rel.entrySide leftBase) sL →
-    Rel.Gen.Rep (Rel.traceMach sL.trace) 1 ρ (splitMemcpyEntry rvMemcpySplit 10 11 12 1) sR →
+    NoCompiler.ISA.RV64.Rel.Gen.Ctx (M := NoCompiler.ISA.RV64.Rel.traceMach sL.trace) NoCompiler.ISA.RV64.Rel.Lowered.isa ρ sL (body rvMemcpyL) (body rvMemcpyR) 9 sR.mem →
+    NoCompiler.ISA.RV64.Rel.Gen.Rep (NoCompiler.ISA.RV64.Rel.traceMach sL.trace) 1 ρ (Rel.entrySide leftBase) sL →
+    NoCompiler.ISA.RV64.Rel.Gen.Rep (NoCompiler.ISA.RV64.Rel.traceMach sL.trace) 1 ρ (splitMemcpyEntry rvMemcpySplit 10 11 12 1) sR →
     (Rel.factsPath rvMemcpySplit.pre).Holds ρ →
     rvCopyLoop.Stable W ρ → W.source sL.mem sR.mem →
     ρ.m 1 = sL.mem → ρ.m 2 = sR.mem → ρ.w 32 = ρ.w 12 →

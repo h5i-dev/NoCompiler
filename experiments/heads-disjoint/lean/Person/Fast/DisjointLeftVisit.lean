@@ -1,6 +1,7 @@
 import Person.Conv.FastPath.Prelude.FirstCellLayout
 import Person.Conv.FastPath.Reorder.PairCell
 import Person.Fast.OperandGapFacts
+open NoCompiler.ISA.RV64.Rel
 
 /-! The original visit's range check depends on its coordinates and the
 same modular output/stack gaps as the candidate visit. -/
@@ -214,7 +215,7 @@ def dec := decTabSub rows Person.LevelDec.decV
 theorem dec_sound : DecSound dec := decTabSub_sound rows_ok Person.LevelDec.decV_sound
 
 theorem visit_checked :
-    spec.visitOk Lowered.isa dec PairCellReorder.originalCert.out
+    spec.visitOk NoCompiler.ISA.RV64.Rel.Lowered.isa dec PairCellReorder.originalCert.out
       PairCellReorder.originalCert.len PairCellReorder.originalCert.lim = true := by
   decide +kernel
 

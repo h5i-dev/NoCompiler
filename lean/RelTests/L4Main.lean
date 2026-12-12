@@ -1,6 +1,7 @@
 import RelTests.ReplaceMainCtx
 import NoCompiler.Deployment.InPlace
 import NoCompiler.Deployment.L2
+open NoCompiler.ISA.RV64.Rel
 
 /-!
 # L4, first example (RV64 static `ET_EXEC`): the typed `main` with `f`, `g` replaced, as ELF files
@@ -22,7 +23,7 @@ agreement excludes the replaced bytes (coord.md, B->A).
 set_option maxRecDepth 100000
 
 namespace RelTests.L4Main
-open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64
+open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context
 open RelTests.ReplaceMainCtx (C rs)
 
 def bytesL : ByteArray := elf_file "../../examples/deployment/rv64-main_l.elf"

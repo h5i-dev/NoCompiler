@@ -1,10 +1,11 @@
 import PersonScan.HeadsDataView
 import Person.Fast.SetupShape
+open NoCompiler.ISA.RV64.Rel
 
 /-! The typed candidate body call supplies the packing prelude in the
 physical Linux process. -/
 namespace Person.Program.Linux
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.LinuxProcess
+open NoCompiler NoCompiler.Rel NoCompiler.Deployment.Linux
 
 private theorem region_within_setup {s : State} {off count : Nat} {x : Word}
     (fits : off + count ≤ 2288)
@@ -34,7 +35,7 @@ theorem candidate_head_of_typed_body {OS : Type} {model : Model OS} {choose : Se
     (entry : Entry Person.ConvCandBody.DmB 0x10e2e0 r.cpu.integer)
     (pre : Person.ConvCandPre.σB.Pre T ι F r.cpu.integer)
     (stackHi : r.cpu.integer.reg 2 ≤ 0x1000000000000000)
-    (run : Core.Run.N (ReplaceCtxRV64.stepOf Person.ConvFinal.cRcF)
+    (run : Core.Run.N (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf Person.ConvFinal.cRcF)
       (inDom Person.ConvHot.Drc) n r.cpu.integer finish)
     (vm : ReplayAccess Person.ConvFinal.cRcF Person.ConvHot.Drc model.permissions model.executable r)
     (clear : Person.Fast.FilterClear.FilterClear r.cpu.integer) :
@@ -43,7 +44,7 @@ theorem candidate_head_of_typed_body {OS : Type} {model : Model OS} {choose : Se
       MemoryFrame [Spec.stackRegion r.cpu.integer 2288] r.cpu.integer.mem v.cpu.integer.mem ∧
       Core.Steps (Execution.step (machine model Person.ConvHot.imgR choose))
         Execution.running (.current r) (.current v) ∧
-      ∃ m < n, Core.Run.N (ReplaceCtxRV64.stepOf Person.ConvFinal.cRcF)
+      ∃ m < n, Core.Run.N (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf Person.ConvFinal.cRcF)
         (inDom Person.ConvHot.Drc) m v.cpu.integer finish := by
   have lo := pre.2.2.2.2.2
   rw [Person.ConvCandPre.stackB] at lo

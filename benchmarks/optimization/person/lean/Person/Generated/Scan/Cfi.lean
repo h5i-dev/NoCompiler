@@ -1,6 +1,6 @@
 import Person.Program.Original
 import Person.Requant.Defs
-import NoCompiler.Rel.Replacement.Mixed.ControlFlow.Cfi
+import NoCompiler.Deployment.RV64.ControlFlow.Cfi
 
 /-!
 H-cfi's static part for person **discharged by a scan of the original's image**
@@ -12,8 +12,8 @@ H-cfi's static part for person **discharged by a scan of the original's image**
 region do not land strictly inside it), and the start state is not in the region.
 -/
 namespace Person.Generated.Scan.Cfi
-open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64
-open NoCompiler.Rel.ReplaceMixed NoCompiler.Rel.ReplaceMixedElf Person.Orig
+open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context
+open NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf Person.Orig
 open Person.RqFastL4 (fnL)
 
 /-- requant's region. -/

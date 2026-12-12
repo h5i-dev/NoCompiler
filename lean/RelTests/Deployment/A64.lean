@@ -364,7 +364,7 @@ theorem checkedIndependentArmLeaves
   have entry : A64.Rel.RelEntry (leafDom false) (leafDom true) (project l₀) :=
     ⟨rfl,outsideL,outsideR,linkAligned⟩
   have pre : A64.Rel.Pre leafCert (project l₀) := by
-    simp [A64.Rel.Pre, NoCompiler.Rel.Gen.Pre, leafCert]
+    simp [A64.Rel.Pre, NoCompiler.ISA.RV64.Rel.Gen.Pre, leafCert]
   have obs := A64.Rel.check_sound leafChecked (project l₀) _ _ ⟨rfl, entry, pre⟩
     (projectRun false runL) (oneEntry ▸ projectRun true runR)
   exact ⟨obs.1, obs.2.1, by

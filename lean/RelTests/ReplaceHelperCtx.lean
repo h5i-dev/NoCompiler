@@ -1,6 +1,7 @@
 import RelTests.ReplaceHelper
 import RelTests.ReplaceRV64Facts
-import NoCompiler.Rel.Replacement.Context.RV64
+import NoCompiler.ISA.RV64.Rel.Replacement.Context
+open NoCompiler.ISA.RV64.Rel
 
 /-!
 Whole-program replacement with an **added helper** (P1-A item 4): `tests/regression/equivalence/replace_helper_{l,r}.s`.
@@ -12,7 +13,7 @@ is checked on that domain, its symbolic executor following the call into `h` and
 Every piece is a `decide +kernel` Bool check.
 -/
 namespace RelTests.ReplaceHelperCtx
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64
+open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context
 open RelTests.ReplaceHelper
 
 abbrev cL : Code := F.codeL

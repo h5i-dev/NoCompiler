@@ -1,6 +1,7 @@
 import NoCompiler.Deployment.Linux.SequentialFence
 
-namespace NoCompiler.Rel.LinuxProcess.ReturningExtension
+namespace NoCompiler.Deployment.Linux.ReturningExtension
+open NoCompiler.Rel
 
 def requests {OS : Type} (number : Word) (old added : OS → State → Outcome OS → Prop)
     (os : OS) (s : State) (out : Outcome OS) : Prop :=
@@ -77,4 +78,4 @@ theorem return_step {OS : Type} {number : Word} {img : RV64Mixed.Image}
       ⟨by simp [resolver, numberEq], .inl ⟨numberEq, selected⟩⟩
   exact .other (step_not_fence step) step
 
-end NoCompiler.Rel.LinuxProcess.ReturningExtension
+end NoCompiler.Deployment.Linux.ReturningExtension

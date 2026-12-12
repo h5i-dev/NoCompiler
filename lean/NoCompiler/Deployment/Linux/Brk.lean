@@ -11,8 +11,9 @@ result and ranges but has no whole-VM theorem. This module works in the
 fragment before any lazy allocation or protection change. Shrinking and
 unimplemented requests are explicit model declines.
 -/
-namespace NoCompiler.Rel.LinuxProcess.LPSBrk
-open NoCompiler LinuxProcess ReplaceMixed
+namespace NoCompiler.Deployment.Linux.Brk
+open NoCompiler.Rel
+open NoCompiler NoCompiler.Deployment.Linux NoCompiler.Deployment.RV64
 
 structure VM where
   startBrk : Word
@@ -139,17 +140,18 @@ theorem supported_request {vm : VM} {s : State} (number : s.reg Reg.a7 = 214#64)
 #print axioms query_return
 #print axioms returned_frame
 #print axioms supported_request
-end NoCompiler.Rel.LinuxProcess.LPSBrk
+end NoCompiler.Deployment.Linux.Brk
 
 /-! The initial single-task boundary, using the historical Lean port of
 LPS `Sys/Kernel/Fork.v:set_tid_address_spec` and `Sys/Kernel/Exit.v:exit_spec`
 at the same pin. The event projection keeps the exit status and the
 existing I/O event type. No filesystem outcome is inferred. -/
-namespace NoCompiler.Rel.LinuxProcess.LPSStartup
-open NoCompiler LinuxProcess ReplaceMixed
+namespace NoCompiler.Deployment.Linux.LPSStartup
+open NoCompiler.Rel
+open NoCompiler NoCompiler.Deployment.Linux NoCompiler.Deployment.RV64
 
 structure OS where
-  vm : LPSBrk.VM
+  vm : NoCompiler.Deployment.Linux.Brk.VM
   tid : Option Word
   halted : Option Word
 
@@ -159,10 +161,10 @@ private def exitStatus (s : State) : Word := s.reg Reg.a0 &&& 255#64
 
 inductive Request (os : OS) (s : State) : Outcome OS → Prop where
   | brk {vm' effects events}
-      (call : LPSBrk.Call os.vm s (.returned vm' effects events)) :
+      (call : NoCompiler.Deployment.Linux.Brk.Call os.vm s (.returned vm' effects events)) :
       Request os s (.returned {os with vm := vm'} effects events)
   | brkUnsupported (number : s.reg Reg.a7 = 214#64)
-      (call : LPSBrk.Call os.vm s (.unsupported 214#64)) :
+      (call : NoCompiler.Deployment.Linux.Brk.Call os.vm s (.unsupported 214#64)) :
       Request os s (.unsupported (s.reg Reg.a7))
   | tidKnown {tid} (number : s.reg Reg.a7 = 96#64) (known : os.tid = some tid) :
       Request os s (.returned os (noBytes tid) [])
@@ -214,11 +216,11 @@ theorem brk_dispatch_supported {os : OS} {s : State}
     ∀ n, ¬ Request os s (.unsupported n) := by
   intro n request
   cases request with
-  | brkUnsupported _ call => exact (LPSBrk.supported_request number shape).2 _ call
+  | brkUnsupported _ call => exact (NoCompiler.Deployment.Linux.Brk.supported_request number shape).2 _ call
   | unsupported other => exact other.1 number
 
 #print axioms brk_dispatch_supported
 #print axioms set_tid_address_supported
 #print axioms mprotect_unsupported
 #print axioms exit_projects
-end NoCompiler.Rel.LinuxProcess.LPSStartup
+end NoCompiler.Deployment.Linux.LPSStartup

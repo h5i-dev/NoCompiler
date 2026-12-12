@@ -1,4 +1,4 @@
-import NoCompiler.Rel.Replacement.Mixed.Elf.DefBinary
+import NoCompiler.Deployment.RV64.Elf.DefBinary
 /-!
 # Reading a large ELF file in the kernel
 
@@ -10,7 +10,7 @@ upstream's by `rfl` for any bytes), so the file's reader can be replaced by a tr
 (`getP`, `d` steps a byte) before the kernel evaluates.
 -/
 namespace NoCompiler.Unzip.ElfRead
-open NoCompiler NoCompiler.Deployment NoCompiler.Rel.ReplaceMixedElf
+open NoCompiler NoCompiler.Deployment NoCompiler.Deployment.RV64.Elf
 open NoCompiler.Deployment.Image (Phdr Class Kind)
 
 def layoutR : Class → Nat × Nat × Nat × Nat × Nat × Nat

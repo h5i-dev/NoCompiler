@@ -1,5 +1,6 @@
 import NoCompiler.Rel.Reorder.Certificate
-import NoCompiler.Rel.Checker.Soundness
+import NoCompiler.ISA.RV64.Rel.Checker.Soundness
+open NoCompiler.ISA.RV64.Rel
 
 /-! # The reorder rule (docs/implementation/relational-checker.md, "Reordering loop iterations")
 
@@ -75,7 +76,7 @@ def SR : Spec :=
     rank := .add (.reg 12) (.mul (.lit (-1)) (.reg 5)), N := .reg 12,
     cells := [.add (.add (.reg 10) (.reg 5)) (.lit (-1))], zone := 0, fuel := 64 }
 
-abbrev I := Lowered.isa
+abbrev I := NoCompiler.ISA.RV64.Rel.Lowered.isa
 abbrev M (tr : List Event) := traceMach tr
 def dec := decArith
 def outT : Tm := .var 10

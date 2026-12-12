@@ -1,8 +1,8 @@
 import Person.Program.Original
-import NoCompiler.Rel.Replacement.Mixed.Address.LoadCall
+import NoCompiler.Deployment.RV64.Address.LoadCall
 
 namespace Person.Program.Dispatch.OneShot
-open NoCompiler NoCompiler.Rel.ReplaceMixed
+open NoCompiler NoCompiler.Deployment.RV64
 open Person.Orig (imgL)
 
 def invoke : LoadCallFlow :=
@@ -23,4 +23,4 @@ end Person.Program.Dispatch.OneShot
 
 #print axioms Person.Program.Dispatch.OneShot.invoke_checked
 #print axioms Person.Program.Dispatch.OneShot.resetTemps_checked
-#print axioms NoCompiler.Rel.ReplaceMixed.LoadCallFlow.target
+#print axioms NoCompiler.Deployment.RV64.LoadCallFlow.target

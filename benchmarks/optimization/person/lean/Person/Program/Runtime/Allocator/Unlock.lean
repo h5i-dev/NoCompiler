@@ -1,7 +1,7 @@
 import Person.Program.Runtime.Allocator.AfterBins
 
 namespace Person.Program.Linux.TLSBoot
-open NoCompiler NoCompiler.Rel LinuxProcess
+open NoCompiler NoCompiler.Rel NoCompiler.Deployment.Linux
 
 /-- First allocator lock release after initializing the bin links. -/
 def unlockPC : Word := 0xc56dc
@@ -26,7 +26,7 @@ def released (s : RV64Mixed.State) : RV64Mixed.State :=
       (s.integer.setMem (writeLE s.integer.mem 0xe3aa8 0 4)).setPc (unlockPC + 4) }
 
 set_option maxRecDepth 100000 in
-theorem unlock_step (candidate : Bool) (pick : Selector LPSStartup.OS)
+theorem unlock_step (candidate : Bool) (pick : Selector NoCompiler.Deployment.Linux.LPSStartup.OS)
     {s : RV64Mixed.State} (pc : s.integer.pc = unlockPC)
     (live : s.integer.exit = none) (lock : s.integer.reg 15 = 0xe3aa8) :
     Execution.step (machine startupModel (image candidate) pick)
@@ -57,11 +57,11 @@ theorem unlock_step (candidate : Bool) (pick : Selector LPSStartup.OS)
       (.exec fetched decoded live allowed effect)
   exact .take live hardware
 
-theorem replay_through_unlock {candidate : Bool} {pick : Selector LPSStartup.OS}
+theorem replay_through_unlock {candidate : Bool} {pick : Selector NoCompiler.Deployment.Linux.LPSStartup.OS}
     {r : RV64Mixed.State} (random : randomWalk candidate = some r) :
     ∃ s, unlockWalk candidate = some s ∧
       let os := allocatorOS candidate
-      let post := returnState r.integer (Readlink.output (r.integer.reg 10) allocatorSeed) []
+      let post := returnState r.integer (NoCompiler.Deployment.Linux.Readlink.output (r.integer.reg 10) allocatorSeed) []
       Core.Steps (Execution.step (machine startupModel (image candidate) pick)) Execution.running
         (.current ⟨{r with integer := post}, os⟩) (.current ⟨released s, os⟩) := by
   obtain ⟨bins, entered, before⟩ := replay_through_bins (pick := pick) random
@@ -78,7 +78,7 @@ theorem replay_through_unlock {candidate : Bool} {pick : Selector LPSStartup.OS}
 
 /-- The release is reachable from the Linux handoff after the verified
 startup and entropy response in the allocator profile. -/
-theorem boot_through_unlock {candidate : Bool} {pick : Selector LPSStartup.OS}
+theorem boot_through_unlock {candidate : Bool} {pick : Selector NoCompiler.Deployment.Linux.LPSStartup.OS}
     {s u v w r : RV64Mixed.State} (valid : IOAdmitted pick)
     (growth : pick (initial candidate).os (secondCpu candidate).integer = secondResponse candidate true)
     (tid : tidWalk candidate = some s)
@@ -87,15 +87,15 @@ theorem boot_through_unlock {candidate : Bool} {pick : Selector LPSStartup.OS}
     (readlink : readlinkWalk candidate = some w) (random : randomWalk candidate = some r) :
     ∃ t, unlockWalk candidate = some t ∧
       Core.Steps (Execution.step (randomMachine true allocatorSeed (image candidate)
-        (RobustList.resolver pick))) Execution.running
-        (.current (RobustList.attach none (initial candidate)))
-        (.current (RobustList.attach (some (breakBase candidate + 0xe0))
+        (NoCompiler.Deployment.Linux.RobustList.resolver pick))) Execution.running
+        (.current (NoCompiler.Deployment.Linux.RobustList.attach none (initial candidate)))
+        (.current (NoCompiler.Deployment.Linux.RobustList.attach (some (breakBase candidate + 0xe0))
           ⟨released t, allocatorOS candidate⟩)) := by
   have before := boot_through_random (ready := true) (bytes := allocatorSeed) (fun _ => rfl)
     valid growth tid selected robust limit readlink random
   simp only [randomResolver, ite_true, applyOutcome, Execution.follow] at before
   obtain ⟨t, found, replay⟩ := replay_through_unlock (pick := fun _ _ => .fault) random
-  exact ⟨t, found, before.trans (RobustList.lift_prefix (fun _ _ edge => hardware_to_random _ edge) replay)⟩
+  exact ⟨t, found, before.trans (NoCompiler.Deployment.Linux.RobustList.lift_prefix (fun _ _ edge => hardware_to_random _ edge) replay)⟩
 
 #print axioms boot_through_unlock
 #print axioms replay_through_unlock

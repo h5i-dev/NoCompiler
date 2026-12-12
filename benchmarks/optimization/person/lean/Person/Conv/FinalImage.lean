@@ -4,6 +4,7 @@ import Person.Requant.Shared
 import Person.Conv.Arithmetic.Finish
 import Person.Conv.FastPath.Left.SpecFacts
 import Person.Generated.Typed.ConvOriginal
+open NoCompiler.ISA.RV64.Rel
 
 /-! # The conv fast path's concrete objects, for the one-shot image
 
@@ -21,8 +22,8 @@ only, not the entry path (the jump at `ec` and the guard at `0x10e000`). -/
 set_option maxRecDepth 100000
 
 namespace Person.ConvFinal
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64 NoCompiler.Rel.ReplaceMixed
-open NoCompiler.Rel.ReplaceMixedElf NoCompiler.Rel.Gen
+open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context NoCompiler.Deployment.RV64
+open NoCompiler.Deployment.RV64.Elf NoCompiler.ISA.RV64.Rel.Gen
 open Person.ConvCodes (bindB_append bindB_zeros jumpW)
 open Person.RqContract (DL)
 
@@ -54,7 +55,7 @@ theorem bindR : bindB Person.ConvHot.imgR cRcF = true := by
   simpa only [cRcF, Array.append_assoc] using all
 
 theorem callR :
-    CallC.Sem (Lowered.machU Person.RqContract.u) Lowered.isa.ra
+    CallC.Sem (NoCompiler.ISA.RV64.Rel.Lowered.machU Person.RqContract.u) NoCompiler.ISA.RV64.Rel.Lowered.isa.ra
       cRcF Person.ConvHot.Drc Person.RqContract.callR := by
   have included := domSubAll_sub (D' := DL) (D := Person.ConvHot.Drc) (by native_decide)
   have bound := Person.ConvCodes.instrEqDom_sound
@@ -79,7 +80,7 @@ theorem callR :
         exact .sys live ((bound s h).trans fetch) perm effect
 
 theorem callL :
-    CallC.Sem (Lowered.machU Person.RqContract.u) Lowered.isa.ra
+    CallC.Sem (NoCompiler.ISA.RV64.Rel.Lowered.machU Person.RqContract.u) NoCompiler.ISA.RV64.Rel.Lowered.isa.ra
       cLc Person.ConvHot.Drc Person.RqContract.callL := by
   have included := domSubAll_sub (D' := DL) (D := Person.ConvHot.Drc) (by native_decide)
   have bound := Person.ConvCodes.instrEqDom_sound

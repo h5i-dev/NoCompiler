@@ -15,7 +15,7 @@ def rvSumIndependentCert : Rel.Cert :=
       regsR := cut.regsR.map fun (r,e) => (r, relocate e)
       facts := limit :: cut.facts } }
 
-def rvSumRead : Rel.RegionPair.InputRead :=
+def rvSumRead : NoCompiler.ISA.RV64.Rel.RegionPair.InputRead :=
   { memL := 0, memR := 9, baseL := 10, baseR := 45, limit := 46, op := .ld, count := some 11 }
 
 def rvSumRightStart : Rel.Side :=
@@ -27,7 +27,7 @@ private def rvSumExtend (left right : Rel.Side) (p : Rel.Path) : Rel.Path :=
   rvSumRead.extend rvSumDec left right [10,12] [10,12] p
 
 private def rvSumCheckIndependent : Bool :=
-  Rel.Gen.checkWithUsing Rel.Lowered.isa rvSumDec rvSumExtend [] rvSumL (body rvSumL) rvSumR (body rvSumR)
+  NoCompiler.ISA.RV64.Rel.Gen.checkWithUsing NoCompiler.ISA.RV64.Rel.Lowered.isa rvSumDec rvSumExtend [] rvSumL (body rvSumL) rvSumR (body rvSumR)
     rvSumIndependentCert (Rel.entrySide leftBase) rvSumRightStart
 
 set_option maxHeartbeats 0 in

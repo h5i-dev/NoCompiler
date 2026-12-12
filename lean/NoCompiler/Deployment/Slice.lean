@@ -1,6 +1,7 @@
-import NoCompiler.Rel.Composition.RegionSlice
-import NoCompiler.Rel.Spec.Equiv
+import NoCompiler.Deployment.Link.RegionSlice
+import NoCompiler.ISA.RV64.Rel.Equiv
 import NoCompiler.ISA.AArch64.Rel.Spec
+open NoCompiler.Deployment.Link NoCompiler.ISA.RV64.Rel
 
 /-!
 # Proof transport between a slice and a whole code image (from archive/2026-12-06/bench/unzip-elf

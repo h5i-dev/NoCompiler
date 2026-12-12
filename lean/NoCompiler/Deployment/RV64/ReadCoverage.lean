@@ -1,0 +1,34 @@
+import NoCompiler.Deployment.RV64.Sys
+
+namespace NoCompiler.Deployment.RV64
+open NoCompiler.Rel
+open NoCompiler NoCompiler.Shared NoCompiler.Rel NoCompiler.Rel.Replacement NoCompiler.ISA.RV64.Rel.Replacement.Context
+open NoCompiler.Rel.RV64Mixed (Image decodeFetched)
+
+/-- A checked permission for the fetched operation covers every byte of its read events. -/
+theorem missesRd_of_allowed {p : Perm} {Z : Word → Prop} {raw : RV64Mixed.Width × BitVec 32}
+    {op : RV64Mixed.Operation} {s : RV64Mixed.State}
+    (h : RV64Mixed.Allowed p op s) (hZ : ∀ x, p.readable x → ¬ Z x) :
+    ∀ e ∈ RV64MixedLower.evs (raw.1, op) s, MissesRd Z e := by
+  intro e he
+  have ha := ((RV64MixedLower.allowed_iff (raw.1, op) s p).mp h).1 e he
+  cases e with
+  | wr => trivial
+  | rd a n => exact fun i hi => hZ _ (ha i hi)
+
+/-- A readable permission disjoint from the patch suffices for both forms of read avoidance.
+The instruction and syscall coverage premises refer to the reached states of the mixed process. -/
+theorem read_miss_of_coverage {E : SysEnv} {img : Image} {P D : Dom} {s0 : RV64Mixed.State}
+    {permission : RV64Mixed.State → Perm} {foot : State → Word → Prop} {Z : Word → Prop}
+    (hZ : ∀ l x, (permission l).readable x → ¬ Z x)
+    (hload : ∀ l, ReachedM E img P s0 l → inP P l → ¬ D.mem l.integer.pc →
+      ∀ raw op, img.fetch l.integer.pc = some raw → decodeFetched raw = some op →
+        RV64Mixed.Allowed (permission l) op l)
+    (hsys : ∀ l, ReachedM E img P s0 l → img.fetch l.integer.pc = some (.ordinary, 0x00000073) →
+      live l → ∀ x, foot l.integer x → (permission l).readable x) :
+    MissHypM E img P s0 D Z ∧ SysMissHyp E img P s0 foot Z := by
+  exact ⟨fun l hr hp hd raw op hf hi =>
+    missesRd_of_allowed (raw := raw) (hload l hr hp hd raw op hf hi) (hZ l),
+    fun l hr hf hl x hx => hZ l x (hsys l hr hf hl x hx)⟩
+
+end NoCompiler.Deployment.RV64

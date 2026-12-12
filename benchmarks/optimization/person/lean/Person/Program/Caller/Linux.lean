@@ -1,12 +1,13 @@
 import Person.Program.Caller.Provenance
 import Person.Program.Linux.Final
+open NoCompiler.ISA.RV64.Rel
 
 /-! Use the real dispatcher edge and a protected ConvEval frame to supply
 the link required by the Linux return rule. -/
 namespace Person.Program.Caller.Linux
 
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.LinuxProcess
-open NoCompiler.Rel.ReplaceMixed
+open NoCompiler NoCompiler.Rel NoCompiler.Deployment.Linux
+open NoCompiler.Deployment.RV64
 open Person.Program.Caller.Provenance
 open Person.Program.Linux
 
@@ -22,7 +23,7 @@ theorem paired_epilogue {Z : Word → Prop} {l r finish : RV64Mixed.State}
       s.integer.pc ∈ Person.Program.Caller.Evidence.epilogue →
       ∀ raw op, Person.Orig.imgL.fetch s.integer.pc = some raw →
         RV64Mixed.decodeFetched raw = some op →
-        ∀ e ∈ RV64MixedLower.evs (raw.1, op) s, Replace.MissesRd Z e)
+        ∀ e ∈ RV64MixedLower.evs (raw.1, op) s, NoCompiler.Rel.Replacement.MissesRd Z e)
     (agree : AgV (vAt callerMap l.integer.pc) Z l r) :
     ∃ u, Core.Steps (RV64Mixed.Step Person.ConvHot.imgR Perm.top) (inP fullDom) r u ∧
       AgV (vAt callerMap finish.integer.pc) Z finish u := by

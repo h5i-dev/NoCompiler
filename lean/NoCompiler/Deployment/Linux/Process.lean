@@ -1,13 +1,15 @@
-import NoCompiler.Deployment.Linux.ReturningSyscall
-import NoCompiler.Rel.Replacement.Mixed.Sys
+import NoCompiler.Deployment.RV64.Linux.ReturningSyscall
+import NoCompiler.Deployment.RV64.Sys
+open NoCompiler.ISA.RV64.Rel
 
 /-! A stateful boundary for projecting Linux process outcomes into the mixed
 RV64 machine. The return-effect order follows LPS `Run.v:apply_effect`
 at f1006fe8178338a499b5e5c41be83006c4edd058. The adapter keeps the model
 state across steps and represents model decline separately from exit and
 fault. The syscall relation supplies the outcomes. -/
-namespace NoCompiler.Rel.LinuxProcess
-open NoCompiler ReplaceMixed
+namespace NoCompiler.Deployment.Linux
+open NoCompiler.Rel
+open NoCompiler NoCompiler.Deployment.RV64
 
 abbrev Mem := Word → Byte
 
@@ -187,4 +189,4 @@ def FaultFree {OS : Type} (machine : Config OS → Result OS → Prop) (initial 
 #print axioms Effects.frame
 #print axioms returnState_effect
 #print axioms hardware_projection
-end NoCompiler.Rel.LinuxProcess
+end NoCompiler.Deployment.Linux

@@ -1,6 +1,7 @@
 import NoCompiler.Deployment.Linux.Process
 
-namespace NoCompiler.Rel.LinuxProcess.StackLimit
+namespace NoCompiler.Deployment.Linux.StackLimit
+open NoCompiler.Rel
 
 /-- Soft and hard RLIMIT_STACK values in the RV64 prlimit64 ABI.
 The deployment supplies the actual pair. -/
@@ -64,4 +65,4 @@ theorem paired_copy {OS : Type} {limit : OS → Limit} {permissions : OS → Per
 
 #print axioms paired_copy
 
-end NoCompiler.Rel.LinuxProcess.StackLimit
+end NoCompiler.Deployment.Linux.StackLimit

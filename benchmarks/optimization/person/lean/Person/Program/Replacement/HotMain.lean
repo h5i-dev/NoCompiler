@@ -1,10 +1,10 @@
 import Person.Program.Replacement.HotFalse
 import Person.Program.Replacement.HotImage
-import NoCompiler.Rel.Replacement.Mixed.Liveness.DeadStackScan
-import NoCompiler.Rel.Replacement.Mixed.Liveness.DeadScanO
-import NoCompiler.Rel.Replacement.Mixed.Liveness.DeadRegionW
-import NoCompiler.Deployment.Linux.RV64.SysE
-import NoCompiler.Rel.Replacement.Mixed.RegionMono
+import NoCompiler.Deployment.RV64.Liveness.DeadStackScan
+import NoCompiler.Deployment.RV64.Liveness.DeadScanO
+import NoCompiler.Deployment.RV64.Liveness.DeadRegionW
+import NoCompiler.Deployment.RV64.Linux.SysE
+import NoCompiler.Deployment.RV64.RegionMono
 
 /-! # conv + requant in one step
 
@@ -19,8 +19,8 @@ window at requant's entry (conv's frame, which differs between the images), the 
 -/
 
 namespace Person.ConvHot
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64 NoCompiler.Rel.ReplaceMixed
-open NoCompiler.Rel.Replace.Safe (FaultFreeS TermS)
+open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context NoCompiler.Deployment.RV64
+open NoCompiler.Rel.Replacement.Safe (FaultFreeS TermS)
 open Person.RqFastL4 (fnL obsV)
 
 /-- The changed code: the patch's bytes and requant. -/
@@ -38,7 +38,7 @@ theorem entry_dq : Dq.mem fnL.entry := by
   decide
 
 theorem fetch_out (pc : Word) (h : ¬ Dch.mem pc) : imgL.fetch pc = imgR.fetch pc := by
-  rw [NoCompiler.Rel.ReplaceMixedOutOfPlace.dom_mem_append, not_or] at h
+  rw [NoCompiler.Deployment.RV64.OutOfPlace.dom_mem_append, not_or] at h
   exact hfetch pc h.1 h.2
 
 theorem conv_hot_imageW (E : SysEnv) (s0 r0 : RV64Mixed.State) (Z : Word → Prop) (K : DeadMap)

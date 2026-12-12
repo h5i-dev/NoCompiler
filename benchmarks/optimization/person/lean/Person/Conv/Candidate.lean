@@ -1,5 +1,6 @@
 import Person.Conv.FastPath.CandidateExit
 import Person.Conv.Compose
+open NoCompiler.ISA.RV64.Rel
 
 open NoCompiler.Logic
 
@@ -12,9 +13,9 @@ of `ConvCandBody.epi_return` / `body_reach` and `ConvCandExit.exitR`, with the c
 address a variable. -/
 
 namespace Person.ConvFnCand
-open NoCompiler NoCompiler.Shared NoCompiler.Typed NoCompiler.Rel NoCompiler.Rel.Replace
-open NoCompiler.Rel.ReplaceMixed
-open NoCompiler.Rel.ReplaceCtxRV64 (stepOf)
+open NoCompiler NoCompiler.Shared NoCompiler.Typed NoCompiler.Rel NoCompiler.Rel.Replacement
+open NoCompiler.Deployment.RV64
+open NoCompiler.ISA.RV64.Rel.Replacement.Context (stepOf)
 open Person.ConvHot (Drc ec)
 open Person.ConvFinal (cRcF)
 open Person.ConvCandPre (σL σB shift)
@@ -30,15 +31,15 @@ theorem epi_return {v : State} {R : Word} (hpc : v.pc = 0x10e078#64) (hlive : v.
   have h := epi_has
   have hea : ea v 2 24#12 = v.reg 2 + 24#64 := by simp [ea]
   refine Person.ConvRun.stepAt (k := 0) h epi_sub (by decide) (by decide) (by simp [hpc])
-    hlive (Lowered.instrOk_top _ _ (by decide)) ?_
+    hlive (NoCompiler.ISA.RV64.Rel.Lowered.instrOk_top _ _ (by decide)) ?_
   simp only [epi, List.getElem_cons_zero, exec, hea, LdOp.width, hal, ite_true, Reach.opt_some]
   refine Person.ConvRun.stepAt (k := 1) h epi_sub (by decide) (by decide)
     (by simp [State.setPc, State.setReg, hpc]) (by simp [State.setPc, State.setReg, hlive])
-    (Lowered.instrOk_top _ _ (by decide)) ?_
+    (NoCompiler.ISA.RV64.Rel.Lowered.instrOk_top _ _ (by decide)) ?_
   simp only [epi, List.getElem_cons_succ, List.getElem_cons_zero, exec, Reach.opt_some]
   refine Person.ConvRun.stepAt (k := 2) h epi_sub (by decide) (by decide)
     (by simp [State.setPc, State.setReg, hpc]) (by simp [State.setPc, State.setReg, hlive])
-    (Lowered.instrOk_top _ _ (by decide)) ?_
+    (NoCompiler.ISA.RV64.Rel.Lowered.instrOk_top _ _ (by decide)) ?_
   simp only [epi, List.getElem_cons_succ, List.getElem_cons_zero, exec, jumpTo]
   have hra' : loadVal .ld v.mem (v.regs 2 + 24#64) = R := by simpa [State.reg] using hra
   simp (config := { decide := true }) only [State.reg, State.setReg, State.setPc, State.upd, hra',
@@ -88,7 +89,7 @@ theorem jal_at_ec : cRcF.instr ec = some (.jal 0 0x80c18#21) := by
 /-- The entry jump's step, in any code with that instruction at `ec`. -/
 theorem jump_step {c : Code} (hi : c.instr ec = some (.jal 0 0x80c18#21)) {s : State}
     (hpc : s.pc = ec) (hlive : s.exit = none) : stepOf c s (s.setPc eI) := by
-  refine .exec hlive (by rw [hpc]; exact hi) (Lowered.instrOk_top _ _ (by decide)) ?_
+  refine .exec hlive (by rw [hpc]; exact hi) (NoCompiler.ISA.RV64.Rel.Lowered.instrOk_top _ _ (by decide)) ?_
   simp only [exec, Person.ConvRun.setReg_zero, jumpTo, hpc]
   simp only [show ec + (0x80c18#21).signExtend 64 = eI by decide, show aligned eI 4 by decide,
     ite_true]
@@ -104,7 +105,7 @@ theorem det_of_noEcall {c : Code} {D : Dom} (hne : ∀ u, inDom D u → c.instr 
   | sys _ hi _ _ => exact absurd hi (hne s hin)
 
 theorem noEcallR : ∀ u, inDom Drc u → cRcF.instr u.pc ≠ some .ecall :=
-  NoCompiler.Rel.ReplaceCtxRV64.noEcallDom_sound (by native_decide)
+  NoCompiler.ISA.RV64.Rel.Replacement.Context.noEcallDom_sound (by native_decide)
 
 /-- From conv's entry with the guard true, the candidate passes the jump, the patch and the guard
     to the body's entry `u` (`EndFacts`). -/
@@ -132,7 +133,7 @@ theorem to_body {s : State} (he : Entry Drc ec s) (hh : Hyp s) (hg : Guard s) :
     `ra = 0x8be18` (the entry's return address is outside `Drc` and aligned, `Entry`). -/
 theorem exitR (T : TokEnv) {ι : Val} {F : TokFp} {Z : Word → Prop} {l s : State}
     (he : Entry Drc ec l) (hh : Hyp l) (hg : Guard l) (hZ : ∀ y, Z y → y.toNat < 0x10f000)
-    (ag : Rel.ReplaceCongrRV64.AgZ Z l s)
+    (ag : NoCompiler.ISA.RV64.Rel.Replacement.Congr.AgZ Z l s)
     (hhigh : Person.ConvGuard.SpHigh l) (hpre : σL.Pre T ι F l)
     (hrd : ∀ c ∈ σL.entryCaps, ∀ x, c.fp ι F x → ¬ Z x)
     (hlay : ∀ c ∈ σL.entryCaps, ∀ x, c.fp ι F x → ¬ (Spec.stackRegion l 2384).mem x)
@@ -158,7 +159,7 @@ theorem exitR (T : TokEnv) {ι : Val} {F : TokFp} {Z : Word → Prop} {l s : Sta
   suffices hR : Reach cRcF Perm.top Drc (fun t => ¬ inDom Drc t) s from
     Core.Reach.mono (fun _ h => ⟨h, trivial⟩) (reach_iff_core_live.mp hR)
   refine Person.ConvRun.stepAt (k := 0) Person.ConvCandExit.ec_jump Person.ConvCandExit.ec_sub
-    (by decide) (by decide) (by simp [hpc]) hlive (Lowered.instrOk_top _ _ (by decide)) ?_
+    (by decide) (by decide) (by simp [hpc]) hlive (NoCompiler.ISA.RV64.Rel.Lowered.instrOk_top _ _ (by decide)) ?_
   simp only [List.getElem_cons_zero, exec, Person.ConvRun.setReg_zero, jumpTo, hpc]
   simp only [show ec + (0x80c18#21).signExtend 64 = eI by decide, show aligned eI 4 by decide,
     ite_true, Reach.opt_some]

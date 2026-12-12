@@ -1,7 +1,7 @@
 import NoCompiler.Rel.Replacement.Context.Seg
 
 /-!
-Opaque destinations (`Ctx.Cert.ar`, `relSim`'s `har`): a 32-bit toy with one opaque operation
+Opaque destinations (`NoCompiler.Rel.Replacement.Ctx.Cert.ar`, `relSim`'s `har`): a 32-bit toy with one opaque operation
 `mul` (one result). Shared code `r1 := r2 * r3` (opaque) at 0x1000, then a jump out. Only `r2`,
 `r3` and the flags agree at entry; `r1` must agree at the exit.
 - With `ar mul = 1` (`har`: `opSem mul` gives one result) the table is accepted and `relSim` gives
@@ -10,7 +10,7 @@ Opaque destinations (`Ctx.Cert.ar`, `relSim`'s `har`): a 32-bit toy with one opa
   rejected.
 -/
 namespace RelTests.CtxScale.Arity
-open NoCompiler.Shared NoCompiler.Core NoCompiler.Rel.Replace
+open NoCompiler.Shared NoCompiler.Core NoCompiler.Rel.Replacement
 
 abbrev R := Fin 8
 abbrev St := MState 32 R Unit
@@ -68,7 +68,7 @@ def dom : BitVec 32 → Bool := fun p => decide (0x1000 ≤ p.toNat ∧ p.toNat 
 def pcs : List (BitVec 32) := [0x1000, 0x1004]
 
 /-- `ar` unset (0): the opaque destination is not added. -/
-def C0 : Ctx.Cert toy where
+def C0 : NoCompiler.Rel.Replacement.Ctx.Cert toy where
   cov q := pcs.contains q
   agr q := if q = 0x1000 then (fun (r : R) => r == 2 || r == 3, allF) else (fun (r : R) => r == 1, allF)
   entry _ := false
@@ -76,25 +76,25 @@ def C0 : Ctx.Cert toy where
   domR := dom
 
 /-- `ar mul = 1`. -/
-def C : Ctx.Cert toy := { C0 with ar := fun | .mul => 1 }
+def C : NoCompiler.Rel.Replacement.Ctx.Cert toy := { C0 with ar := fun | .mul => 1 }
 
 theorem har : ∀ x vs f a, C.ar x ≤ (toy.I.opSem x vs f a).1.length := by
   intro x vs f a; cases x; simp [C, toy, I]
 
-theorem ctx_ok : Ctx.ctxOk C pcs code code regs = true := by decide +kernel
+theorem ctx_ok : NoCompiler.Rel.Replacement.Ctx.ctxOk C pcs code code regs = true := by decide +kernel
 
 theorem sim {P : Perm 32} {G : toy.State → Prop}
-    (hG : ∀ l l', G l → C.cov (Ctx.pcOf toy l) = true → Ctx.step toy code P l l' → G l') :
-    RelSim (Ctx.step toy code P) (Ctx.step toy code P) (Ctx.inX (L := toy) dom (fun _ => true))
-      (Ctx.inX (L := toy) dom (fun _ => true)) (Ctx.Inv C (fun _ => true) G (fun _ => False))
-      (Ctx.Inv C (fun _ => true) G (fun _ => False)) :=
-  Ctx.relSim C (Ctx.rowsOk_of_ctxOk C ctx_ok fun q h => by simpa [C, C0] using h)
+    (hG : ∀ l l', G l → C.cov (NoCompiler.Rel.Replacement.Ctx.pcOf toy l) = true → NoCompiler.Rel.Replacement.Ctx.step toy code P l l' → G l') :
+    RelSim (NoCompiler.Rel.Replacement.Ctx.step toy code P) (NoCompiler.Rel.Replacement.Ctx.step toy code P) (NoCompiler.Rel.Replacement.Ctx.inX (L := toy) dom (fun _ => true))
+      (NoCompiler.Rel.Replacement.Ctx.inX (L := toy) dom (fun _ => true)) (NoCompiler.Rel.Replacement.Ctx.Inv C (fun _ => true) G (fun _ => False))
+      (NoCompiler.Rel.Replacement.Ctx.Inv C (fun _ => true) G (fun _ => False)) :=
+  NoCompiler.Rel.Replacement.Ctx.relSim C (NoCompiler.Rel.Replacement.Ctx.rowsOk_of_ctxOk C ctx_ok fun q h => by simpa [C, C0] using h)
     (fun r => List.mem_finRange r)
     (fun _ _ _ _ _ _ _ e _ => by cases e <;> simp [MissesRd])
     hG (fun _ _ _ _ h _ => by simp [C, C0] at h) (fun _ _ _ _ h _ => by simp [C, C0] at h)
     (fun _ _ _ _ hent _ => by simp [C, C0] at hent) har
 
 /-- Without the arity, `r1` is not known to agree after the opaque `mul`. -/
-example : Ctx.ctxOk C0 pcs code code regs = false := by decide +kernel
+example : NoCompiler.Rel.Replacement.Ctx.ctxOk C0 pcs code code regs = false := by decide +kernel
 
 end RelTests.CtxScale.Arity

@@ -1,6 +1,6 @@
 import RelTests.Elf.KeywordStateShiftBl
 import RelTests.Elf.KeywordMemmovePlt
-import NoCompiler.Rel.Composition
+import NoCompiler.Deployment.Link.Basic
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Values
 
 /-! The first measured Keyword INT8 SVDF state-shift call on AArch64, through the shared
@@ -128,7 +128,7 @@ theorem transfer (image : Code) (P : NoCompiler.Perm) (s : Arm64.State)
 /-- The entry state passes the shared contract check. -/
 theorem entryChecked (P : NoCompiler.Perm) (s : Arm64.State) (live : s.status = .Running)
     (x0 : x s 0 = 0x2e0940) (x1 : x s 1 = 0x2e0941) (x2 : x s 2 = 511)
-    (spAligned : aligned s.sp 16) (delegated : NoCompiler.Rel.checkLoans loans P = true) :
+    (spAligned : aligned s.sp 16) (delegated : NoCompiler.ISA.RV64.Rel.checkLoans loans P = true) :
     contract.check P (atCallee s) = true := by
   have u0 : (atCallee s).readReg64 (.gpr 0) = 0x2e0940 := x0
   have u1 : (atCallee s).readReg64 (.gpr 1) = 0x2e0941 := x1
@@ -137,8 +137,8 @@ theorem entryChecked (P : NoCompiler.Perm) (s : Arm64.State) (live : s.status = 
   have upc : (atCallee s).pc = 0x29bf80 := rfl
   have ulive : (atCallee s).status = .Running := live
   have usp : aligned (atCallee s).sp 16 := spAligned
-  simp only [Core.CallContract.check, contract, a64Target, a64Abi_checkEntry_eq, NoCompiler.Rel.abi64Ok_eq,
-    NoCompiler.Rel.checkStack, Core.Abi.checkStack,
+  simp only [Core.CallContract.check, contract, a64Target, a64Abi_checkEntry_eq, NoCompiler.ISA.RV64.Rel.abi64Ok_eq,
+    NoCompiler.ISA.RV64.Rel.checkStack, Core.Abi.checkStack,
     List.all_cons, List.all_nil, u0, u1, u2, lr, upc, ulive, usp, delegated, beq_self_eq_true,
     Bool.true_or]
   decide +kernel
@@ -152,7 +152,7 @@ theorem stateShiftCall (image : Code) (P : NoCompiler.Perm) (s : Arm64.State)
     (spAligned : aligned s.sp 16)
     (gotMapped : s.mem.canRead 0x2dc628 8 = true) (gotLoan : P.canRead 0x2dc628 8)
     (resolved : s.mem.read64 0x2dc628 = 0x29bf80)
-    (delegated : NoCompiler.Rel.checkLoans loans P = true)
+    (delegated : NoCompiler.ISA.RV64.Rel.checkLoans loans P = true)
     (body : ∀ u, contract.Holds P u → u.mem = s.mem →
       Exec image contract.loans contract.callee (fun v => v.pc = 0x254450 ∧ returned u v) u) :
     Reach image P callerDom (fun v => v.pc = 0x254450 ∧

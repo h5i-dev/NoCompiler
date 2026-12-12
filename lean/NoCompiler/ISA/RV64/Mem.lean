@@ -6,7 +6,6 @@ outside a region, and arrays of words.
 -/
 namespace NoCompiler
 
-export Shared (mod_pow_succ_256 readLE_writeLE_same)
 
 theorem read64_writeLE_same (m : Word → Byte) (a : Word) (v : Word) :
     read64 (writeLE m a v.toNat 8) a = v := by

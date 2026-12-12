@@ -1,5 +1,6 @@
 import RelTests.ReplaceMain
-import NoCompiler.Rel.Replacement.Mixed.Safe
+import NoCompiler.Deployment.RV64.Safe
+open NoCompiler.ISA.RV64.Rel
 
 /-!
 H-safe and H-term **derived from the typed check** (docs/specification/replacement.md, option (b)) on a
@@ -14,8 +15,8 @@ Negative: the candidate's image does not bind the original's code (`bindB` fails
 does not apply to a mismatched image.
 -/
 namespace RelTests.ReplaceMixedSafe
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64 NoCompiler.Rel.ReplaceMixed
-open NoCompiler.Rel.Replace.Safe (FaultFreeS TermS)
+open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context NoCompiler.Deployment.RV64
+open NoCompiler.Rel.Replacement.Safe (FaultFreeS TermS)
 open RelTests.ReplaceMain
 
 /-- The original's code in a mixed image. -/

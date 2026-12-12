@@ -2,7 +2,7 @@ import NoCompiler.Rel.Reorder.Value
 import NoCompiler.Core.Refine
 
 namespace NoCompiler.Rel.Reorder
-open NoCompiler NoCompiler.Rel.Gen
+open NoCompiler NoCompiler.ISA.RV64.Rel.Gen
 
 variable {Img DomT : Type} {M : Mach Img DomT} {I : Isa Img DomT}
 

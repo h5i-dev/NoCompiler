@@ -1,9 +1,10 @@
 import NoCompiler.Rel.Checker.Gen.MicroOp
 import NoCompiler.Rel.Symbolic.MicroOp.Memory
 import NoCompiler.ISA.RV64.Lower
+open NoCompiler.ISA.RV64.Rel
 
 /-!
-The RV64 symbolic step of the generic relational checker (`Rel.Gen`), read off the RV64 lowering
+The RV64 symbolic step of the generic relational checker (`NoCompiler.ISA.RV64.Rel.Gen`), read off the RV64 lowering
 (`RV64.Lower.isa`) by a `NoCompiler.Rel.Symbolic.MicroOp.Symbolic` domain (`flow`); `Rel/LoweredSound.lean` proves it
 with `NoCompiler.Rel.Symbolic.MicroOp.sym_sound`.
 
@@ -16,7 +17,8 @@ constant, or the entry `ra` (`var 1`, a return).
 `symL` adds what has no lowered successor: no instruction or `unimp` (no step), a misaligned
 `jal`/`jalr` constant target (no step), `ecall` (unsupported).
 -/
-namespace NoCompiler.Rel.Lowered
+namespace NoCompiler.ISA.RV64.Rel.Lowered
+open NoCompiler.Rel
 
 open NoCompiler.Shared
 open NoCompiler.RV64.Lower (Opaque)
@@ -235,4 +237,4 @@ def isa : Gen.Isa where
   sp := 2
   calls := true
 
-end NoCompiler.Rel.Lowered
+end NoCompiler.ISA.RV64.Rel.Lowered

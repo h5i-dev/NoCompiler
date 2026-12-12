@@ -1,10 +1,11 @@
 import Lean
 import NoCompiler.Rel.Symbolic.HandGoal
-import NoCompiler.Rel.Symbolic.Arithmetic.BvEquiv
+import NoCompiler.ISA.RV64.Rel.BvEquiv
+open NoCompiler.ISA.RV64.Rel
 open NoCompiler NoCompiler.Rel
 
 /-! Toolkit for `Person.Requant.Bv`: the exact product of two sign-extended words with its bounds, and
-    the unfolding of a goal through `Bv.evp`. -/
+    the unfolding of a goal through `NoCompiler.ISA.RV64.Rel.Bv.evp`. -/
 
 namespace RqK
 
@@ -60,16 +61,16 @@ theorem prod (m y : BitVec 32) :
 end RqK
 
 set_option hygiene false in
-/-- `goal_unfold` for deep goals (on a hypothesis `h` over an environment `ρ`): the terms are evaluated through `Bv.evp` (the primitive
+/-- `goal_unfold` for deep goals (on a hypothesis `h` over an environment `ρ`): the terms are evaluated through `NoCompiler.ISA.RV64.Rel.Bv.evp` (the primitive
     recursor, which the kernel unfolds by iota reduction), not `Tm.eval` (`brecOn`: the kernel
     check of the unfolding of a requant goal exceeds 8 GB). -/
 macro "goal_unfold_at" : tactic => `(tactic| (
   simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at h
-  simp only [NoCompiler.Rel.Bv.B_evp] at h
-  simp only [NoCompiler.Rel.Bv.evp_var, NoCompiler.Rel.Bv.evp_lit, NoCompiler.Rel.Bv.evp_rop,
-    NoCompiler.Rel.Bv.evp_rwop, NoCompiler.Rel.Bv.evp_uop, NoCompiler.Rel.Bv.evp_sh,
-    NoCompiler.Rel.Bv.evp_shw, NoCompiler.Rel.Bv.evp_b2w, NoCompiler.Rel.Bv.evp_blit,
-    NoCompiler.Rel.Bv.evp_br, NoCompiler.Rel.Bv.evp_bnot, NoCompiler.Rel.Bv.evp_ite,
+  simp only [NoCompiler.ISA.RV64.Rel.Bv.B_evp] at h
+  simp only [NoCompiler.ISA.RV64.Rel.Bv.evp_var, NoCompiler.ISA.RV64.Rel.Bv.evp_lit, NoCompiler.ISA.RV64.Rel.Bv.evp_rop,
+    NoCompiler.ISA.RV64.Rel.Bv.evp_rwop, NoCompiler.ISA.RV64.Rel.Bv.evp_uop, NoCompiler.ISA.RV64.Rel.Bv.evp_sh,
+    NoCompiler.ISA.RV64.Rel.Bv.evp_shw, NoCompiler.ISA.RV64.Rel.Bv.evp_b2w, NoCompiler.ISA.RV64.Rel.Bv.evp_blit,
+    NoCompiler.ISA.RV64.Rel.Bv.evp_br, NoCompiler.ISA.RV64.Rel.Bv.evp_bnot, NoCompiler.ISA.RV64.Rel.Bv.evp_ite,
     Bool.cond_true, Bool.cond_false, Bool.cond_decide] at h
   simp only [NoCompiler.evalBr, NoCompiler.evalR,
     NoCompiler.evalRW, NoCompiler.evalU, NoCompiler.w32, NoCompiler.evalSh, NoCompiler.evalShW,

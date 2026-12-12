@@ -13,7 +13,7 @@ memory unchanged outside the prelude's zone, and the run's rest.
 -/
 
 namespace NoCompiler.Rel.Reorder
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen
+open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen
 
 /-- The cut with facts added (over the start's registers). -/
 def Spec.withFacts (S : Spec) (fs : List Tm) : Cut := { S.C with facts := S.C.facts ++ fs }

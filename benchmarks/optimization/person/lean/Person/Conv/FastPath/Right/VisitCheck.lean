@@ -6,10 +6,11 @@ import Person.Conv.FastPath.Block
 import Person.Conv.Code
 import NoCompiler.Rel.Symbolic.Decision.Table.Basic
 import Person.Conv.FastPath.Left.VisitCheck
+open NoCompiler.ISA.RV64.Rel
 
 /-! R's visit check (`visitOk`): the nonlinear queries come from a table proved by hand. -/
 namespace Person.ConvNest
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.Rel.Reorder
+open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
 
 abbrev SR : Spec := { Person.ConvReorder.BCI.R.right with hints := Person.ConvReorder.RC.hints }
 
@@ -24,7 +25,7 @@ def P2R : Path := factsPath pfR ++ factsPath (pfR.map (Tm.shift limT)) ++ [(eqT 
 def tabR : List (Path × Tm × Bool) :=
   csR.map (fun c => (P0R, norm (NLemma.ltT (.rop .sub c oT) lT), true)) ++
   csR.map (fun c => (P0R, norm (NLemma.leT (.lit (BitVec.ofNat 64 (SR.zone + SR.zoneHi)))
-      (.rop .sub c (.rop .sub (.var Lowered.isa.sp) (.lit (BitVec.ofNat 64 SR.zone))))), true)) ++
+      (.rop .sub c (.rop .sub (.var NoCompiler.ISA.RV64.Rel.Lowered.isa.sp) (.lit (BitVec.ofNat 64 SR.zone))))), true)) ++
   [(P0R, norm (eqT (.rop .mul (SR.sT Person.LevelDec.decV SR.N) (.lit (BitVec.ofNat 64 SR.cells.length))) lT), true)] ++
   [(P0R, norm (NLemma.leT (SR.sT Person.LevelDec.decV SR.N) (.lit (BitVec.ofNat 64 ((2 ^ 64 - 1) / SR.cells.length)))), true)] ++
   csR.flatMap (fun a => csR.map fun b => (P2R, norm (eqT a (Tm.shift limT b)), false))

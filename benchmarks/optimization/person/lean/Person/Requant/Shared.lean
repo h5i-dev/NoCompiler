@@ -1,5 +1,6 @@
 import Person.Requant.Equal
 import NoCompiler.Rel.Checker.Gen.Retarget
+open NoCompiler.ISA.RV64.Rel
 
 /-!
 # One contract for both requants
@@ -11,7 +12,7 @@ the fast requant's own contract (`rqR0_sem`) with the equality `rq_eq`. The orig
 the same term in a0 once the candidate's call site shows `preT`.
 -/
 namespace Person.RqContract
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen
+open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen
 
 /-- Boolean conjunction of two conditions. -/
 def andT (p q : Tm) : Tm := .ite p q (.blit false)
@@ -51,7 +52,7 @@ def callR : CallC where
   outs := [(10, 0), (12, 112), (13, 113), (14, 114), (15, 115), (16, 116), (17, 117)]
   retB w := decide (w.toNat % 4 = 0)
 
-theorem rqR_sem : CallC.Sem (Lowered.machU u) Lowered.isa.ra Person.RqFastL4.codeR DL callR := by
+theorem rqR_sem : CallC.Sem (NoCompiler.ISA.RV64.Rel.Lowered.machU u) NoCompiler.ISA.RV64.Rel.Lowered.isa.ra Person.RqFastL4.codeR DL callR := by
   refine CallC.sem_retarget rqR0_sem (fun _ _ _ _ => rfl) rfl rfl (fun _ h => h) PreW
     (fun ρ a b x h => preT_sound ρ a b x h) ?_ ?_
   · have : (List.range 32).all (fun r => callR.outs.lookup r != none || callR0.outs.lookup r == none) =
@@ -80,7 +81,7 @@ open Person.RqFastL4 (fnL fnR codeR) in
     and the call contract identifies its live return state. -/
 theorem rqR_returns (T : Typed.TokEnv) {s : State}
     (entry : Entry DL callR.e s) (args : PreW (s.reg 10) (s.reg 11) (s.reg 12)) :
-    ∃ t, Core.Steps ((Lowered.machU u).step codeR) ((Lowered.machU u).inD DL) s t ∧
+    ∃ t, Core.Steps ((NoCompiler.ISA.RV64.Rel.Lowered.machU u).step codeR) ((NoCompiler.ISA.RV64.Rel.Lowered.machU u).inD DL) s t ∧
       t.pc = s.reg 1 ∧ t.exit = none := by
   have domain : [(fnR.entry, 4 * fnR.size)] = DL := by decide
   have sameSignature : fnR.sig = fnL.sig := by decide
@@ -96,7 +97,7 @@ theorem rqR_returns (T : Typed.TokEnv) {s : State}
     exact pre_at T s args
   have hentry : Entry DL fnR.entry s := entry
   have typedRun := exec_iff_core_live.mp (hm a s hentry pre)
-  have top : Core.Exec ((Lowered.machU u).step codeR) ((Lowered.machU u).inD DL)
+  have top : Core.Exec ((NoCompiler.ISA.RV64.Rel.Lowered.machU u).step codeR) ((NoCompiler.ISA.RV64.Rel.Lowered.machU u).inD DL)
       (fun _ => True) s :=
     (Core.Exec.mono (fun _ _ => trivial) typedRun).lift (fun _ h => h)
       (fun _ _ h => h.mono (Shared.Perm.le_top _))

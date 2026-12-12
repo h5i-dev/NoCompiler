@@ -1,6 +1,6 @@
 import Person.Program.Replacement.OneShot.Basic
 import NoCompiler.Core.RefineTrans
-import NoCompiler.Rel.Replacement.Mixed.Miss
+import NoCompiler.Deployment.RV64.Miss
 
 /-!
 # conv + requant in one step, from the files
@@ -18,8 +18,8 @@ Both are `CondTotalRefine`, which compose (`Core.CondTotalRefine.trans`).
 set_option maxRecDepth 200000
 
 namespace Person.Program.Replacement.OneShot.Elf
-open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64
-open NoCompiler.Rel.ReplaceMixed NoCompiler.Rel.ReplaceMixedElf
+open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context
+open NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf
 open Person.Orig (imgL)
 open Person.ConvHot (elfO elfP elf1 elf2 elfR rqBytes jumpBytes newSeg hs1 hs2 hsoff size2
   rqBytes_length jumpBytes_length)
@@ -199,7 +199,7 @@ theorem phdr_fallback_initial (inp : Linux.Input) (ch : LinuxRV64.Choice)
     exact offsets
 
 open RV64Mixed (decodeFetched) in
-open Replace (MissesRd) in
+open NoCompiler.Rel.Replacement (MissesRd) in
 /-- The four instructions of the TLS search preserve agreement at a header up to
     the TLS entry. The index premise is needed at the load instruction. -/
 theorem tls_scan_step {s t s' : RV64Mixed.State}

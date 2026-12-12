@@ -1,7 +1,8 @@
 import Person.Program.Replacement.Hot
 import Person.Conv.Guard.Image
 import Person.Conv.Guard.Read
-import NoCompiler.Rel.Replacement.Mixed.Patch.OutOfPlace
+import NoCompiler.Deployment.RV64.OutOfPlace.Basic
+open NoCompiler.ISA.RV64.Rel
 
 /-! # ConvHot: the guard false (`GuardFalseM`)
 
@@ -22,8 +23,8 @@ fact) and every changed byte below `0x10f000` (`hZ`) it reads none of them.
 -/
 
 namespace Person.ConvHot
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64 NoCompiler.Rel.ReplaceMixed
-open NoCompiler.Rel.ReplaceMixedOutOfPlaceRV64 (jal_step bindJumpB)
+open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context NoCompiler.Deployment.RV64
+open NoCompiler.Deployment.RV64.OutOfPlace.Zone (jal_step bindJumpB)
 open Person.ConvGuard (codeI DI eI codeA DA eA certAlI guard_false_img stepA stepA_pc codeA_run)
 
 /-- A finished run's suffix: a run inside `D1 ⊆ D2` from `a` to `b`, and one inside `D2` from `a`

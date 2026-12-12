@@ -3,7 +3,7 @@ import NoCompiler.Rel.Symbolic.Arithmetic.NormSound
 /-
 Symbolic execution of one side: an instruction transforms a symbolic state (`Side`), whose
 registers and memory are terms; a conditional branch whose condition the path does not decide
-forks. The RV64 step is `Rel/Lowered.lean`; `Rel.Gen.explore` runs one side from a segment start
+forks. The RV64 step is `Rel/Lowered.lean`; `NoCompiler.ISA.RV64.Rel.Gen.explore` runs one side from a segment start
 until it returns or reaches a cut point, collecting every path.
 -/
 namespace NoCompiler.Rel
@@ -52,7 +52,7 @@ inductive Res where
 def iopR : IOp → ROp
   | .addi => .add | .slti => .slt | .sltiu => .sltu | .xori => .xor | .ori => .or | .andi => .and
 
-/-- A visit counter after visiting `p` for the `m`-th time (`Rel.Gen.explore`). -/
+/-- A visit counter after visiting `p` for the `m`-th time (`NoCompiler.ISA.RV64.Rel.Gen.explore`). -/
 def bump (cnt : List (Word × Nat)) (p : Word) (m : Nat) : List (Word × Nat) := (p, m) :: cnt
 
 /-! ## Memory comparison -/

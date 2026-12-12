@@ -1,5 +1,6 @@
 import NoCompiler.ISA.AArch64.Rel.Main
-import NoCompiler.Rel.Symbolic.Dag
+import NoCompiler.ISA.RV64.Rel.Dag.Basic
+open NoCompiler.ISA.RV64.Rel
 
 /-!
 # A shared-graph checker for straight-line AArch64 code
@@ -30,10 +31,10 @@ jumps (`b`); a loop runs out of fuel. `dagA_sound` (A64/Rel/DagSound.lean) prove
 -/
 namespace NoCompiler.A64.Rel.Dag
 open NoCompiler NoCompiler.Rel Arm64
-open NoCompiler.Rel.Dag (Lin insT sumT carryW wrOf)
+open NoCompiler.ISA.RV64.Rel.Dag (Lin insT sumT carryW wrOf)
 
 /-- A region: register (31 is sp), offset, length, writable (`Rel/Dag.lean`'s `Region`). -/
-abbrev DRegion := NoCompiler.Rel.Dag.Region
+abbrev DRegion := NoCompiler.ISA.RV64.Rel.Dag.Region
 
 /-! ## Atoms on an AArch64 entry state -/
 
@@ -227,14 +228,14 @@ def entryAt (T : Array Atom) (i : Nat) : Option Nat :=
 
 /-- The address `a` as `entry r + k`. -/
 def baseOf (T : Array Atom) (a : Lin) : Option (Nat × Word) :=
-  NoCompiler.Rel.Dag.baseOfWith (entryAt T) a
+  NoCompiler.ISA.RV64.Rel.Dag.baseOfWith (entryAt T) a
 
 def regionOf (R : List DRegion) (r : Nat) (k : Word) (n : Nat) : Option Nat :=
-  NoCompiler.Rel.Dag.regionOf R r k n
+  NoCompiler.ISA.RV64.Rel.Dag.regionOf R r k n
 
 /-- The `n` bytes at `a` miss the `w` bytes at `b`. -/
 def misses (T : Array Atom) (R : List DRegion) (a : Lin) (n : Nat) (b : Lin) (w : Nat) : Bool :=
-  NoCompiler.Rel.Dag.missesWith (entryAt T) R a n b w
+  NoCompiler.ISA.RV64.Rel.Dag.missesWith (entryAt T) R a n b w
 
 /-- A load of `op` (`ld` or `lbu`) at `a` through the stores (latest first). -/
 def dLoad (ds : DS) (R : List DRegion) (op : LdOp) (a : Lin) : List (Lin × Nat × Lin) → Option (DS × Lin)
@@ -536,7 +537,7 @@ def hintsOf (cL : Code) (DL : Dom) (eL : Word) (cR : Code) (DR : Dom) (eR : Word
 /-! ## The precondition -/
 
 def inRegion (s : Arm64.State) (g : DRegion) (x : Word) : Prop :=
-  (x - (Rel.Gen.regN (M := mach) s g.1 + g.2.1)).toNat < g.2.2.1
+  (x - (NoCompiler.ISA.RV64.Rel.Gen.regN (M := mach) s g.1 + g.2.1)).toNat < g.2.2.1
 
 /-- The declared regions are disjoint on the entry state, pairwise among the pairs with a
     writable member. -/

@@ -4,7 +4,7 @@ import Person.Conv.Arithmetic.RightVisit
 
 /-! The R table's entries, by hand. -/
 namespace Person.ConvNest
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.Rel.Reorder
+open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
 
 theorem memR (f : Tm) (h : (f ∈ SR.C.facts) = True := by native_decide) : f ∈ SR.C.facts := by
   rw [h]; trivial
@@ -19,7 +19,7 @@ theorem NR_eq : SR.sT Person.LevelDec.decV SR.N = .rop .mul (.rwop .srlw (.var 3
 theorem rAR_eq : rAR = .rop .add (.rop .add (.rop .mul (.var 39) (.var 41)) (.var 41))
     (.rop .mul (.lit 0xffffffffffffffff#64) (.rop .sub (.var 41) (.var 40))) := by native_decide
 theorem zR' : ConvReorder.BCI.R.right.zone = 0 ∧ ConvReorder.BCI.R.right.zoneHi = 2384 := by native_decide
-theorem zR : SR.zone = 0 ∧ SR.zoneHi = 2384 ∧ SR.cells.length = 2 ∧ Lowered.isa.sp = 2 := by native_decide
+theorem zR : SR.zone = 0 ∧ SR.zoneHi = 2384 ∧ SR.cells.length = 2 ∧ NoCompiler.ISA.RV64.Rel.Lowered.isa.sp = 2 := by native_decide
 
 /-- R's head facts, as numbers. -/
 theorem headR {ρ : Env} (hP : P0R.Holds ρ) :

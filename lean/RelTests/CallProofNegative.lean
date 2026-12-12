@@ -1,5 +1,6 @@
-import NoCompiler.Rel.Composition
+import NoCompiler.Deployment.Link.Basic
 import NoCompiler.ISA.RV64.Mixed
+open NoCompiler.ISA.RV64.Rel
 
 /-! Independent negative tests for the shared call contract (`Core.CallContract`).
 Each rejected boundary differs from an accepted one in a single field: the entry target,

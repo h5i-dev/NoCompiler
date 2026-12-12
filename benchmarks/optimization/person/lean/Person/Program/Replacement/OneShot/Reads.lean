@@ -1,9 +1,9 @@
 import Person.Program.Replacement.OneShot.Basic
-import NoCompiler.Rel.Replacement.Mixed.ReadCoverage.ReadFree
+import NoCompiler.Deployment.RV64.ReadFree
 
 namespace Person.Program.Replacement.OneShot.Reads
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.ReplaceMixed NoCompiler.Rel.ReplaceMixedElf
-open NoCompiler.Rel.ReplaceCtxRV64
+open NoCompiler NoCompiler.Rel NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf
+open NoCompiler.ISA.RV64.Rel.Replacement.Context
 open Person.Orig (getL imgL)
 open Person.RqFastL4 (fnL)
 open Person.L4FastFull (cfi_all hzero reg_all)

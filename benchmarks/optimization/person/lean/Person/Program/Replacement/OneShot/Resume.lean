@@ -1,10 +1,10 @@
 import Person.Generated.Scan.Cfi
 import Person.Program.Replacement.OneShot.NoEcall
-import NoCompiler.Rel.Replacement.Mixed.DynamicEntry
+import NoCompiler.Deployment.RV64.DynamicEntry
 
 namespace Person.Program.Replacement.OneShot.Resume
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.ReplaceMixed NoCompiler.Rel.ReplaceMixedElf
-open NoCompiler.Rel.ReplaceCtxRV64 (regionDL)
+open NoCompiler NoCompiler.Rel NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf
+open NoCompiler.ISA.RV64.Rel.Replacement.Context (regionDL)
 open Person.Orig (getL imgL)
 open Person.ConvHot (Dc)
 open Person.RqFastL4 (fnL)
@@ -33,7 +33,7 @@ theorem conv : ∀ pc, Dc.mem pc → noEcall imgL.fetch (pc - 4) = true := by
   intro pc hm
   rw [Person.Orig.fetchL]
   have h : Shared.Dom.mem ([(0x8d3e8, 4)] ++ [(0x10e000, 0x624)] : Shared.Dom 64) pc := hm
-  rcases NoCompiler.Rel.ReplaceMixedOutOfPlace.dom_mem_append.mp h with h | h
+  rcases NoCompiler.Deployment.RV64.OutOfPlace.dom_mem_append.mp h with h | h
   · refine scan2_region (len := 4) jump_scan (by decide) (by decide) (fun _ => noEcall_odd) (pc - 4) ?_
     rw [dom_mem_single] at h ⊢
     rwa [show pc - 4 - 0x8d3e4 = pc - 0x8d3e8 by bv_omega]

@@ -17,7 +17,7 @@ set_option maxRecDepth 100000
 
 namespace @P@.Elf
 @MULTI_ELF_OPENS@
-open NoCompiler.Rel.Replace.Safe (FaultFreeS TermS)
+open NoCompiler.Rel.Replacement.Safe (FaultFreeS TermS)
 
 /-! ## The original (region 1's view of the file; every region reads the same file) -/
 

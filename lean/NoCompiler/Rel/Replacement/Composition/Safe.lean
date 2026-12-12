@@ -7,7 +7,7 @@ shared `IsaLowering` (its `exec`, `handoff`, `InstrOk`) and the shared `Core` ru
 
 - `stepU code`: the **unrestricted** machine, the ISA's own step with no permission check. This
   is what the hardware runs; the final statements are about it.
-- `Ctx.step code P` (Rel/ReplaceCtx): the permission-checked machine the checkers reason about.
+- `NoCompiler.Rel.Replacement.Ctx.step code P` (Rel/ReplaceCtx): the permission-checked machine the checkers reason about.
 - `MemSafe code P inD s0`: every instruction the unrestricted machine completes (or hands to the
   environment) from a state it reaches from `s0` inside `inD` is allowed by `P`.
 - `FaultFree code inD s0`: every state the unrestricted machine reaches inside `inD` has an
@@ -18,7 +18,7 @@ shared `IsaLowering` (its `exec`, `handoff`, `InstrOk`) and the shared `Core` ru
   lowered, `MemSafeEv` gives `MemSafe` (`memSafe_of_ev`, through `lower_access`).
 - `Run`/`Exec` of the two machines agree from a `MemSafe` state (`run_of_safe`, `exec_iff`).
 - `totalRefine_of_safe`: a total refinement of the permission-checked machines (what
-  `Ctx.relSim` and the region checkers give) is one of the unrestricted machines, given both
+  `NoCompiler.Rel.Replacement.Ctx.relSim` and the region checkers give) is one of the unrestricted machines, given both
   sides `MemSafe`.
 - `SafeS`/`FaultFreeS`: the same two judgements for any pair (unrestricted, checked) of step
   relations; `safe_of_reach`: a total checked run (the typed checkers' `Exec`) gives both and the
@@ -28,9 +28,9 @@ shared `IsaLowering` (its `exec`, `handoff`, `InstrOk`) and the shared `Core` ru
 - `Replaces`: the joint statement of a replacement at L3: total refinement of the unrestricted
   machines and the candidate memory safe and fault free.
 -/
-namespace NoCompiler.Rel.Replace.Safe
-open NoCompiler.Shared NoCompiler.Core NoCompiler.Rel.Replace
-open NoCompiler.Rel.Replace.Ctx (pcOf)
+namespace NoCompiler.Rel.Replacement.Safe
+open NoCompiler.Shared NoCompiler.Core NoCompiler.Rel.Replacement
+open NoCompiler.Rel.Replacement.Ctx (pcOf)
 
 variable {w : Nat} (L : IsaLowering w)
 
@@ -94,13 +94,13 @@ theorem memSafe_of_ev {s0 : L.State} (h : MemSafeEv L code P inD s0) : MemSafe L
       | some t => rw [e] at this; cases this
   exact (L.lower_access i ops s P hl hnf).mpr hev
 
-theorem stepU_of_step {s t : L.State} (h : Ctx.step L code P s t) : stepU L code s t :=
+theorem stepU_of_step {s t : L.State} (h : NoCompiler.Rel.Replacement.Ctx.step L code P s t) : stepU L code s t :=
   let ⟨i, hc, _, he⟩ := h; ⟨i, hc, he⟩
 
 /-- At a memory-safe reached state, an unrestricted step is a permission-checked one. -/
 theorem step_of_safe {s0 s t : L.State} (hs : MemSafe L code P inD s0)
     (hr : Steps (stepU L code) inD s0 s) (hin : inD s) (h : stepU L code s t) :
-    Ctx.step L code P s t := by
+    NoCompiler.Rel.Replacement.Ctx.step L code P s t := by
   obtain ⟨i, hc, he⟩ := h
   exact ⟨i, hc, hs s hr hin i hc (.inl (by rw [he]; rfl)), he⟩
 
@@ -109,7 +109,7 @@ theorem MemSafe.next {s0 t : L.State} (hs : MemSafe L code P inD s0) (hin : inD 
   intro u hr hu
   exact hs u (.step hin h hr) hu
 
-theorem run_U_of_P {s f : L.State} (h : Run (Ctx.step L code P) inD s f) :
+theorem run_U_of_P {s f : L.State} (h : Run (NoCompiler.Rel.Replacement.Ctx.step L code P) inD s f) :
     Run (stepU L code) inD s f := by
   induction h with
   | done hn => exact .done hn
@@ -117,7 +117,7 @@ theorem run_U_of_P {s f : L.State} (h : Run (Ctx.step L code P) inD s f) :
 
 /-- From a memory-safe state, an unrestricted run is a permission-checked run. -/
 theorem run_of_safe {s f : L.State} (h : Run (stepU L code) inD s f) :
-    MemSafe L code P inD s → Run (Ctx.step L code P) inD s f := by
+    MemSafe L code P inD s → Run (NoCompiler.Rel.Replacement.Ctx.step L code P) inD s f := by
   induction h with
   | done hn => exact fun _ => .done hn
   | step hin hst _ ih =>
@@ -125,7 +125,7 @@ theorem run_of_safe {s f : L.State} (h : Run (stepU L code) inD s f) :
     exact .step hin (step_of_safe hs (.refl _) hin hst) (ih (hs.next hin hst))
 
 /-- From a memory-safe state, the two machines are total together. -/
-theorem exec_U_of_P {Q : L.State → Prop} {s : L.State} (h : Exec (Ctx.step L code P) inD Q s) :
+theorem exec_U_of_P {Q : L.State → Prop} {s : L.State} (h : Exec (NoCompiler.Rel.Replacement.Ctx.step L code P) inD Q s) :
     MemSafe L code P inD s → Exec (stepU L code) inD Q s := by
   induction h with
   | done hq => exact fun _ => .done hq
@@ -136,7 +136,7 @@ theorem exec_U_of_P {Q : L.State → Prop} {s : L.State} (h : Exec (Ctx.step L c
     exact ih t (step_of_safe hs (.refl _) hin ht) (hs.next hin ht)
 
 theorem exec_P_of_U {Q : L.State → Prop} {s : L.State} (h : Exec (stepU L code) inD Q s) :
-    MemSafe L code P inD s → Exec (Ctx.step L code P) inD Q s := by
+    MemSafe L code P inD s → Exec (NoCompiler.Rel.Replacement.Ctx.step L code P) inD Q s := by
   induction h with
   | done hq => exact fun _ => .done hq
   | step hin hex _ ih =>
@@ -150,7 +150,7 @@ theorem exec_P_of_U {Q : L.State → Prop} {s : L.State} (h : Exec (stepU L code
 theorem totalRefine_of_safe {codeL codeR : BitVec w → Option L.Instr} {inL inR : L.State → Prop}
     {obs : L.State → L.State → Prop} {l0 r0 : L.State}
     (hL : MemSafe L codeL P inL l0) (hR : MemSafe L codeR P inR r0)
-    (h : TotalRefine (Ctx.step L codeL P) (Ctx.step L codeR P) inL inR obs l0 r0) :
+    (h : TotalRefine (NoCompiler.Rel.Replacement.Ctx.step L codeL P) (NoCompiler.Rel.Replacement.Ctx.step L codeR P) inL inR obs l0 r0) :
     TotalRefine (stepU L codeL) (stepU L codeR) inL inR obs l0 r0 := by
   refine ⟨fun r hr => ?_, fun he => ?_⟩
   · obtain ⟨l, hl, ho⟩ := h.1 r (run_of_safe hr hR)
@@ -181,7 +181,7 @@ theorem faultFree_of_exec {Q : L.State → Prop} {s0 : L.State}
 The same two judgements for an arbitrary pair of step relations: `U` the unrestricted machine
 (what the hardware runs) and `C` the permission-checked one. RV64's `Step c Perm.top` and
 `Step c P` (whose environment steps, `ecall`, are steps of both) are an instance; so are
-`stepU` and `Ctx.step` above. -/
+`stepU` and `NoCompiler.Rel.Replacement.Ctx.step` above. -/
 
 section Gen
 variable {σ : Type} {U C : σ → σ → Prop} {inD Q : σ → Prop}
@@ -266,17 +266,17 @@ theorem exec_iff_safe_term {s0 : σ} :
 
 end Gen
 
-/-- `MemSafe` is `SafeS` of `stepU` and `Ctx.step`, plus the handoff clause. -/
+/-- `MemSafe` is `SafeS` of `stepU` and `NoCompiler.Rel.Replacement.Ctx.step`, plus the handoff clause. -/
 theorem MemSafe.safeS {s0 : L.State} (h : MemSafe L code P inD s0) :
-    SafeS (stepU L code) (Ctx.step L code P) inD s0 :=
+    SafeS (stepU L code) (NoCompiler.Rel.Replacement.Ctx.step L code P) inD s0 :=
   fun _ hr hin _ ht => step_of_safe h hr hin ht
 
-/-- For a lowering, a total run of `Ctx.step` gives `SafeS`, `FaultFree` and totality of the
+/-- For a lowering, a total run of `NoCompiler.Rel.Replacement.Ctx.step` gives `SafeS`, `FaultFree` and totality of the
     unrestricted machine. -/
-theorem safe_of_exec {Q : L.State → Prop} {s0 : L.State} (h : Exec (Ctx.step L code P) inD Q s0) :
-    SafeS (stepU L code) (Ctx.step L code P) inD s0 ∧ FaultFree L code inD s0 ∧
+theorem safe_of_exec {Q : L.State → Prop} {s0 : L.State} (h : Exec (NoCompiler.Rel.Replacement.Ctx.step L code P) inD Q s0) :
+    SafeS (stepU L code) (NoCompiler.Rel.Replacement.Ctx.step L code P) inD s0 ∧ FaultFree L code inD s0 ∧
       Exec (stepU L code) inD Q s0 := by
-  obtain ⟨hs, _, hx⟩ := safe_of_reach (U := stepU L code) (C := Ctx.step L code P)
+  obtain ⟨hs, _, hx⟩ := safe_of_reach (U := stepU L code) (C := NoCompiler.Rel.Replacement.Ctx.step L code P)
     (fun s t t' _ h1 h2 => by
       obtain ⟨i', hc', hok, _⟩ := h1
       obtain ⟨i, hc, he⟩ := h2
@@ -284,4 +284,4 @@ theorem safe_of_exec {Q : L.State → Prop} {s0 : L.State} (h : Exec (Ctx.step L
     (fun _ _ => stepU_of_step) (fun _ hq => hq.1) h
   exact ⟨hs, faultFree_of_exec hx, hx⟩
 
-end NoCompiler.Rel.Replace.Safe
+end NoCompiler.Rel.Replacement.Safe

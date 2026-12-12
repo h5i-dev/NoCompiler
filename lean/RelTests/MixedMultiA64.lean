@@ -1,9 +1,9 @@
-import NoCompiler.Rel.Replacement.Mixed.AArch64
+import NoCompiler.ISA.AArch64.Rel.Replacement.MultiRegion
 
 /-!
 # End-to-end two-region whole-program replacement on AArch64
 
-Exercises `ReplaceMixedA64.refineMM_step` (which instantiates `ReplaceMixedGeneric.refineMM`
+Exercises `NoCompiler.ISA.AArch64.Rel.Replacement.MultiRegion.refineMM_step` (which instantiates `NoCompiler.Rel.Replacement.MultiRegion.refineMM`
 for `a64CodeMach`) on a small concrete AArch64 program with two disjoint replaced functions:
 
 - `main` (`0x1000..0x1010`, shared):
@@ -22,8 +22,8 @@ states `s0, r0` at `0x1000` agreeing outside `Z` (`AgM A64.Lower.isa Z s0 r0`),
 extract that the terminating states agree outside `Z`.
 -/
 namespace RelTests.MixedMultiA64
-open NoCompiler NoCompiler.Shared NoCompiler.Core NoCompiler.Rel.Replace
-open NoCompiler.Rel.ReplaceMixedGeneric NoCompiler.Rel.ReplaceMixedA64
+open NoCompiler NoCompiler.Shared NoCompiler.Core NoCompiler.Rel.Replacement
+open NoCompiler.Rel.Replacement.MultiRegion NoCompiler.ISA.AArch64.Rel.Replacement.MultiRegion
 
 /-! ## Concrete AArch64 program images (left and right) -/
 
@@ -662,14 +662,14 @@ private theorem no_mem_events_shared {s : Arm64.State} {i : Arm64.Instr} {ops : 
 
 /-! ## Main whole-program two-region refinement theorem on AArch64 -/
 
-/-- **Two-region AArch64 whole-program total refinement** via `ReplaceMixedA64.refineMM_step`. -/
+/-- **Two-region AArch64 whole-program total refinement** via `NoCompiler.ISA.AArch64.Rel.Replacement.MultiRegion.refineMM_step`. -/
 theorem a64_multi_refine {s0 r0 : Arm64.State}
     (hrun : s0.status = .Running) (hpc : s0.pc = 0x1000#64)
     (ag0 : AgM A64.Lower.isa Z s0 r0) :
     Core.TotalRefine (A64.Step codeL (Shared.Perm.top 64)) (A64.Step codeR (Shared.Perm.top 64))
       (A64.InD P) (A64.InD P) (InvMM a64CodeMach () codeL codeR P s0 Z gs) s0 r0 := by
-  have ⟨hsafe, hterm⟩ := NoCompiler.Rel.ReplaceMixedA64.safe_term_of_exec codeL_lowered (trace_exec hrun hpc)
-  refine NoCompiler.Rel.ReplaceMixedA64.refineMM_step codeL_lowered codeR_lowered ?_ ?_ ?_ ag0 hsafe hterm ?_ ?_ ?_
+  have ⟨hsafe, hterm⟩ := NoCompiler.ISA.AArch64.Rel.Replacement.MultiRegion.safe_term_of_exec codeL_lowered (trace_exec hrun hpc)
+  refine NoCompiler.ISA.AArch64.Rel.Replacement.MultiRegion.refineMM_step codeL_lowered codeR_lowered ?_ ?_ ?_ ag0 hsafe hterm ?_ ?_ ?_
   · -- Disjointness of `D1` and `D2`
     intro g hg h hh
     simp only [gs, List.mem_cons, List.not_mem_nil, or_false] at hg hh

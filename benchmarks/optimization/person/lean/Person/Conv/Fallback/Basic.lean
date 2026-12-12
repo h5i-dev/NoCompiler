@@ -1,5 +1,6 @@
 import Person.Conv.FunctionMain
 import Person.Conv.Fallback.Lockstep
+open NoCompiler.ISA.RV64.Rel
 
 /-! # The fallback (guard false), with the original requant
 
@@ -19,8 +20,8 @@ condition on the input (`Hyp`, the guard and the shifts are not used), from the 
 set_option maxRecDepth 100000
 
 namespace Person.ConvFn
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64 NoCompiler.Rel.ReplaceMixed
-open NoCompiler.Shared NoCompiler.Rel.Replace
+open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context NoCompiler.Deployment.RV64
+open NoCompiler.Shared NoCompiler.Rel.Replacement
 open Person.ConvHot (Drc ec)
 open Person.ConvFinal (cLc)
 open Person.ConvGuard (codeI eI certAlI stepA stepA_pc)

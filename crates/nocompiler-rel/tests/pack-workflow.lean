@@ -1,5 +1,6 @@
 import ReplayPlans
 import Examples.PackCorrect
+open NoCompiler.ISA.RV64.Rel
 
 namespace PackWorkflow
 open NoCompiler NoCompiler.Rel NoCompiler.Typed Examples.PackCorrect
@@ -16,7 +17,7 @@ structure Params where
   sp : aligned (start.reg 2) 16
   zero : start.reg 10 = 0
 
-def contract : ReplayWorkflow.Contract PackEntry.plan PackContinuation.plan where
+def contract : NoCompiler.ISA.RV64.Rel.Composition.ReplayWorkflow.Contract PackEntry.plan PackContinuation.plan where
   full := replayCaller
   domain := replayCallerDom
   Inputs := Params

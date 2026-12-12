@@ -1,11 +1,13 @@
 import NoCompiler.Deployment.Linux.Process
 import NoCompiler.Core.ObservableComposition
+open NoCompiler.ISA.RV64.Rel
 
 /-! Observable process composition. The transition system records a missing
 successor as stuck and carries each explicit failure as a terminal state.
 A pair of OS response resolvers may be deterministic individually, but
 the replacement theorem can quantify over all paired admissible resolvers. -/
-namespace NoCompiler.Rel.LinuxProcess
+namespace NoCompiler.Deployment.Linux
+open NoCompiler.Rel
 open NoCompiler
 
 inductive Stop where
@@ -274,21 +276,21 @@ state nor the floating-point state changes on this hardware step. -/
 theorem lift_bound_step {OS : Type} {img : RV64Mixed.Image} {code : Code}
     {perm : OS → Perm} {canFetch : OS → Word → RV64Mixed.Width → Prop}
     {syscall : OS → State → Outcome OS → Prop}
-    {c : Config OS} {next : State} (bound : ReplaceMixed.bindB img code = true)
-    (st : ReplaceCtxRV64.stepOf code c.cpu.integer next)
+    {c : Config OS} {next : State} (bound : NoCompiler.Deployment.RV64.bindB img code = true)
+    (st : NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf code c.cpu.integer next)
     (exe : canFetch c.os c.cpu.integer.pc .ordinary)
     (access : ∀ i, code.instr c.cpu.integer.pc = some i →
       RV64Mixed.Allowed (perm c.os) (.integer i) c.cpu) :
     Execution.step (Step img perm canFetch syscall) (.current c)
       (.current {c with cpu := {c.cpu with integer := next}}) := by
-  have hardware := ReplaceMixed.step_lift bound st c.cpu
+  have hardware := NoCompiler.Deployment.RV64.step_lift bound st c.cpu
   cases st with
   | exec live decoded _ _ =>
-    obtain ⟨_, fetch, decode, _⟩ := ReplaceMixed.bind_sound bound decoded
+    obtain ⟨_, fetch, decode, _⟩ := NoCompiler.Deployment.RV64.bind_sound bound decoded
     exact .take live (lift_hardware hardware fetch exe decode
       (fun _ h => by cases h) (access _ decoded))
   | sys _ decoded _ _ =>
-    obtain ⟨_, _, _, impossible⟩ := ReplaceMixed.bind_sound bound decoded
+    obtain ⟨_, _, _, impossible⟩ := NoCompiler.Deployment.RV64.bind_sound bound decoded
     exact (impossible rfl).elim
 
 /-- VM obligations for a fixed-width replay domain. Only reachable sources
@@ -296,8 +298,8 @@ of actual replay steps require access. A fault remains a process outcome
 when a caller cannot establish these obligations. -/
 def ReplayAccess {OS : Type} (code : Code) (domain : Dom) (perm : OS → Perm)
     (canFetch : OS → Word → RV64Mixed.Width → Prop) (c : Config OS) : Prop :=
-  ∀ s t, Core.Steps (ReplaceCtxRV64.stepOf code) (inDom domain) c.cpu.integer s →
-    inDom domain s → ReplaceCtxRV64.stepOf code s t →
+  ∀ s t, Core.Steps (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf code) (inDom domain) c.cpu.integer s →
+    inDom domain s → NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf code s t →
     canFetch c.os s.pc .ordinary ∧
     ∀ i, code.instr s.pc = some i →
       RV64Mixed.Allowed (perm c.os) (.integer i) {c.cpu with integer := s}
@@ -305,15 +307,15 @@ def ReplayAccess {OS : Type} (code : Code) (domain : Dom) (perm : OS → Perm)
 theorem lift_bound_steps {OS : Type} {img : RV64Mixed.Image} {code : Code} {domain : Dom}
     {perm : OS → Perm} {canFetch : OS → Word → RV64Mixed.Width → Prop}
     {syscall : OS → State → Outcome OS → Prop}
-    {c : Config OS} {u : State} (bound : ReplaceMixed.bindB img code = true)
-    (steps : Core.Steps (ReplaceCtxRV64.stepOf code) (inDom domain) c.cpu.integer u)
+    {c : Config OS} {u : State} (bound : NoCompiler.Deployment.RV64.bindB img code = true)
+    (steps : Core.Steps (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf code) (inDom domain) c.cpu.integer u)
     (access : ReplayAccess code domain perm canFetch c) :
     Core.Steps (Execution.step (Step img perm canFetch syscall)) Execution.running
       (.current c) (.current {c with cpu := {c.cpu with integer := u}}) := by
   let atState := fun s : State => {c with cpu := {c.cpu with integer := s}}
   have go {s t : State}
-      (segment : Core.Steps (ReplaceCtxRV64.stepOf code) (inDom domain) s t) :
-      Core.Steps (ReplaceCtxRV64.stepOf code) (inDom domain) c.cpu.integer s →
+      (segment : Core.Steps (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf code) (inDom domain) s t) :
+      Core.Steps (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf code) (inDom domain) c.cpu.integer s →
       Core.Steps (Execution.step (Step img perm canFetch syscall)) Execution.running
         (.current (atState s)) (.current (atState t)) := by
     induction segment with
@@ -486,4 +488,4 @@ theorem ProcessCertificate.ofShared {OS : Type} {L R : Config OS → Result OS �
 #print axioms shared_fetch_step
 #print axioms syscall_rule
 #print axioms Execution.covered_prefix
-end NoCompiler.Rel.LinuxProcess
+end NoCompiler.Deployment.Linux

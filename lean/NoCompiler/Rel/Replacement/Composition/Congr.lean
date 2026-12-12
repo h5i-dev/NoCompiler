@@ -21,7 +21,7 @@ byte of `Z`.
   not join the agreeing set (they keep their agreement if they had it). An arity field of
   `OpSem` would lift this.
 -/
-namespace NoCompiler.Rel.Replace
+namespace NoCompiler.Rel.Replacement
 open NoCompiler.Shared
 
 variable {w : Nat} {R X A : Type} [DecidableEq R]
@@ -541,4 +541,4 @@ theorem instrOk_congr {i : L.Instr} {ops : List (MOp w L.R L.X)} {s t : L.State}
 
 end Lowered
 
-end NoCompiler.Rel.Replace
+end NoCompiler.Rel.Replacement

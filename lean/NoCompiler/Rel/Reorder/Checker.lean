@@ -23,7 +23,7 @@ exit `e`, one visit each) must end, on every path:
 Then `seg_step` and `writes` of `Side.Ok` hold (`spec_seg`, in `Rel/Reorder/CheckerSound.lean`).
 -/
 namespace NoCompiler.Rel.Reorder
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen
+open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen
 
 /-- What the certificate gives for one side. -/
 structure Spec where

@@ -3,7 +3,8 @@ import Person.Conv.Guard.Spec
 import Person.Conv.Guard.ImageMisaligned
 import Person.Conv.Guard.ImageAligned
 import Person.Conv.Guard.ImageAlignedRun
-import NoCompiler.Rel.Replacement.Checker.Adapter
+import NoCompiler.ISA.RV64.Rel.Replacement.Adapter
+open NoCompiler.ISA.RV64.Rel
 
 /-! # The guard false, at the image's addresses
 

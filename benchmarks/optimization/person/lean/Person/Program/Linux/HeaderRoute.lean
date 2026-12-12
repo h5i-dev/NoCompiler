@@ -1,11 +1,11 @@
 import Person.Program.Linux.SharedRoute
-import NoCompiler.Rel.Replacement.Mixed.Miss
+import NoCompiler.Deployment.RV64.Miss
 
 /-! The actual TLS field loads agree across the original and candidate
 images. The changed PHDR slot is later than all four reads. -/
 namespace Person.Program.Linux
-open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.Rel.Replace
-open NoCompiler.Rel.LinuxProcess NoCompiler.Rel.ReplaceMixed
+open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.Rel.Replacement
+open NoCompiler.Deployment.Linux NoCompiler.Deployment.RV64
 open Person.Program.Replacement.OneShot.Elf (Zp Zall)
 
 def tlsFields : List (Word × RV64Mixed.Width × BitVec 32 × Reg × BitVec 12) :=

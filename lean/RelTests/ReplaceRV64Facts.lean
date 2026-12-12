@@ -1,6 +1,7 @@
 import RelTests.ReplaceLoop
-import NoCompiler.Rel.Replacement.Checker.Adapter
-import NoCompiler.Rel.Composition.CallObs
+import NoCompiler.ISA.RV64.Rel.Replacement.Adapter
+import NoCompiler.ISA.RV64.Rel.Composition.CallObs
+open NoCompiler.ISA.RV64.Rel
 
 /-!
 RV64 integration test of the replacement composition (review of PR #95, item 4):

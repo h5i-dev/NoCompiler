@@ -82,7 +82,7 @@ theorem of_reach {Q : State → Prop} {s} (h : Reach c P D Q s) : ∀ n, ReachP 
 theorem bind_le {P₁ P₂ : Perm} {D₁ D₂ : Dom} {Q₁ Q₂ : State → Prop} {n s}
     (h : ReachP c P₁ D₁ Q₁ n s) (hP : P₁.le P₂) (hD : D₁.sub D₂)
     (k : ∀ m ≤ n, ∀ s', Q₁ s' → ReachP c P₂ D₂ Q₂ m s') : ReachP c P₂ D₂ Q₂ n s :=
-  ofCore <| (Rel.rv64Target.liftPrefix hD hP h.toCore).bind
+  ofCore <| (NoCompiler.ISA.RV64.Rel.rv64Target.liftPrefix hD hP h.toCore).bind
     fun m hm s' hq => (k m hm s' hq).toCore
 
 /-- Sequential composition into a larger region and permission. -/

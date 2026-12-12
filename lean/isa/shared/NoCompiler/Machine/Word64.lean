@@ -3,10 +3,13 @@ import NoCompiler.Shared.Mem
 /-
 The 64-bit word vocabulary shared by the RV64 model and the relational checker's terms
 (`Rel.Symbolic.Term`): words, bytes, a 32-entry register index, the operation enums and their
-meanings, and little-endian reads.
+meanings, little-endian reads, and the 64-bit address notions shared by every 64-bit ISA's
+code: regions, permissions, code regions (`Dom`) and the code image of 32-bit words (`Code`;
+its RV64 decoding `Code.instr` stays in `ISA/RV64/Step.lean`).
 
 Part of the trusted base of an RV64 result: these are the RV64 model's own definitions (moved
-here unchanged from `isa/rv64/.../Isa.lean` and `Machine.lean`, names unchanged), so their
+here unchanged from `isa/rv64/.../Isa.lean`, `Machine.lean` and `ISA/RV64/{Step,Adequacy}.lean`,
+names unchanged), so their
 meaning follows the RISC-V unprivileged specification (version 20240411) for RV64I, M, Zba and
 Zbb, as there. Nothing here is RV64 *syntax* or *state*: the instruction type, its decoder, the
 machine state and the step stay in `isa/rv64`. Other ISAs' relational checkers use these
@@ -232,5 +235,64 @@ def loadVal (op : LdOp) (m : Word → Byte) (a : Word) : Word :=
 def aligned (a : Word) (n : Nat) : Prop := a.toNat % n = 0
 
 instance (a : Word) (n : Nat) : Decidable (aligned a n) := inferInstanceAs (Decidable (_ = _))
+
+/-! ## Regions, permissions, code regions and the code image (64-bit addresses) -/
+
+/-- Regions and permissions are the shared 64-bit ones (`isa/shared/NoCompiler/Shared/Mem.lean`). -/
+abbrev Region := Shared.Region 64
+abbrev Perm := Shared.Perm 64
+
+/-- Everything; what the hardware allows a user process, as far as nocompiler models it. -/
+abbrev Perm.top : Perm := Shared.Perm.top 64
+
+/-- A code region, as a list of (start, length in bytes) ranges (`Shared.Dom`). Decidable,
+    so `D pc` for a concrete pc is settled by `decide`. -/
+abbrev Dom := Shared.Dom 64
+
+/-- The `.text` of a binary: 32-bit words from `base`. -/
+structure Code where
+  base : Word
+  words : Array (BitVec 32)
+
+namespace Code
+def fetch (c : Code) (pc : Word) : Option (BitVec 32) :=
+  let off := (pc - c.base).toNat
+  if off % 4 = 0 then c.words[off / 4]? else none
+
+/-- `x` is one of the code bytes. -/
+def mem (c : Code) (x : Word) : Prop := (x - c.base).toNat < 4 * c.words.size
+
+/-- Memory holds the image: what the loader establishes before the first
+    instruction runs. -/
+def Loaded (c : Code) (m : Word → Byte) : Prop :=
+  ∀ pc w, c.fetch pc = some w → (read32 m pc).setWidth 32 = w
+end Code
+
+def fetchMem (m : Word → Byte) (pc : Word) : BitVec 32 := (read32 m pc).setWidth 32
+
+/-- Writable memory and code do not overlap. -/
+def Protected (c : Code) (P : Perm) : Prop := ∀ x, P.writable x → ¬ c.mem x
+
+/-! ## Lemmas (checked, not trusted): shared memory lemmas under their 64-bit names -/
+
+export Shared (mod_pow_succ_256 readLE_writeLE_same writeLE_other readLE_congr add_ofNat_add add_ofNat_sub)
+
+theorem sub_succ_toNat (x a : Word) (h : x ≠ a) : (x - (a + 1)).toNat = (x - a).toNat - 1 := by
+  have : x - a ≠ 0 := by intro h'; exact h (by bv_omega)
+  have h0 : (x - a).toNat ≠ 0 := fun h' => this (BitVec.eq_of_toNat_eq (by simpa using h'))
+  have : x - (a + 1) = (x - a) - 1 := by bv_omega
+  rw [this]; bv_omega
+
+theorem writeBytes_other (m : Word → Byte) (a : Word) (bs : List Byte) (x : Word)
+    (h : bs.length ≤ (x - a).toNat) : writeBytes m a bs x = m x := by
+  induction bs generalizing a with
+  | nil => rfl
+  | cons b bs ih =>
+    have hxa : x ≠ a := by intro e; subst e; simp at h
+    simp only [writeBytes, hxa, ite_false]
+    exact ih _ (by rw [sub_succ_toNat x a hxa]; simp only [List.length_cons] at h; omega)
+
+theorem LdOp.width_pos (op : LdOp) : 0 < op.width := by cases op <;> decide
+theorem StOp.width_pos (op : StOp) : 0 < op.width := by cases op <;> decide
 
 end NoCompiler

@@ -1,5 +1,6 @@
 import Person.Generated.Scan.Cfi
-import NoCompiler.Rel.Replacement.Mixed.Sys
+import NoCompiler.Deployment.RV64.Sys
+open NoCompiler.ISA.RV64.Rel
 
 /-!
 # person: the checks over person-orig's image for H-entry and H-sys
@@ -17,8 +18,8 @@ comes from one of the 18 call sites; supported by the address-taken scan, `Perso
 set_option maxRecDepth 100000
 
 namespace Person.Generated.Scan.Hyps
-open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64
-open NoCompiler.Rel.ReplaceMixed NoCompiler.Rel.ReplaceMixedElf
+open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context
+open NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf
 open Person.Orig
 open Person.RqFastL4 (fnL)
 

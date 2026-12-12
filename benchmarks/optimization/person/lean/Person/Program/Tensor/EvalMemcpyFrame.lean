@@ -1,5 +1,6 @@
 import Person.Program.Caller.Provenance
-import NoCompiler.Rel.Replacement.Mixed.Liveness.DeadStackScan
+import NoCompiler.Deployment.RV64.Liveness.DeadStackScan
+open NoCompiler.ISA.RV64.Rel
 
 /-! # ConvEval's local frame and libc's `memcpy` steps
 
@@ -9,7 +10,7 @@ its steps keep `sp` and write only within the supplied bound (`memcpy_frame`), t
 epilogue cancel (`memcpy_restore_sp`), the peel and tail iterations. -/
 
 namespace Person.Program.Tensor.EvalFrame
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.ReplaceMixed NoCompiler.Rel.ReplaceMixedElf
+open NoCompiler NoCompiler.Rel NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf
 set_option maxRecDepth 16000
 set_option maxHeartbeats 4500000
 
@@ -174,9 +175,9 @@ different virtual target or to a helper that writes requires its own
 verified summary. -/
 theorem process_prefix_footprint {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
-    {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s t : LinuxProcess.Config OS}
+    {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {s t : NoCompiler.Deployment.Linux.Config OS}
     (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
-    (path : Core.Steps (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+    (path : Core.Steps (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
       (fun c => PrefixPC c.cpu.integer.pc ∨ HelperPC c.cpu.integer.pc) s t) :
     t.cpu.integer.reg 2 = s.cpu.integer.reg 2 ∧
       ∀ x, 304 ≤ (x - s.cpu.integer.reg 2).toNat →
@@ -200,7 +201,7 @@ theorem process_prefix_footprint {OS : Type} {img : RV64Mixed.Image}
       rw [fetch]
       intro eq
       exact noCall (Prod.mk.inj (Option.some.inj eq)).2
-    have hardware := (LinuxProcess.hardware_projection ordinary first).1
+    have hardware := (NoCompiler.Deployment.Linux.hardware_projection ordinary first).1
     obtain ⟨same, frame⟩ := prefix_step_footprint image inside hardware
     refine ⟨ih.1.trans same, ?_⟩
     intro x outside
@@ -208,9 +209,9 @@ theorem process_prefix_footprint {OS : Type} {img : RV64Mixed.Image}
 
 theorem process_prefix_frame {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
-    {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s t : LinuxProcess.Config OS}
+    {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {s t : NoCompiler.Deployment.Linux.Config OS}
     (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
-    (path : Core.Steps (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+    (path : Core.Steps (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
       (fun c => PrefixPC c.cpu.integer.pc ∨ HelperPC c.cpu.integer.pc) s t) :
     KeepsWindow s.cpu.integer t.cpu.integer := by
   obtain ⟨same, frame⟩ := process_prefix_footprint image path
@@ -326,10 +327,10 @@ private theorem memcpy_fetch {img : RV64Mixed.Image} {pc : Word}
 
 theorem memcpy_hardware {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
-    {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {a b : LinuxProcess.Config OS}
+    {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {a b : NoCompiler.Deployment.Linux.Config OS}
     (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
     (inside : MemcpyPC a.cpu.integer.pc)
-    (step : LinuxProcess.Next (LinuxProcess.Step img perm exec syscall) a b) :
+    (step : NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall) a b) :
     RV64Mixed.Step img Perm.top a.cpu b.cpu := by
   obtain ⟨raw, _, fetch, decoded, noCall, _⟩ := memcpy_fetch image inside
   have ordinary : img.fetch a.cpu.integer.pc ≠ some (.ordinary, 0x00000073) := by
@@ -338,7 +339,7 @@ theorem memcpy_hardware {OS : Type} {img : RV64Mixed.Image}
     rw [same] at decoded
     exact noCall ((Option.some.inj ((show RV64Mixed.decodeFetched (.ordinary, 0x00000073) =
       some (.integer .ecall) from rfl).symm.trans decoded)).symm |> RV64Mixed.Operation.integer.inj)
-  exact (LinuxProcess.hardware_projection ordinary step).1
+  exact (NoCompiler.Deployment.Linux.hardware_projection ordinary step).1
 
 private theorem memcpy_step_frame {img : RV64Mixed.Image} {P : Perm} {a b : RV64Mixed.State}
     {writes : Word → Prop} (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
@@ -385,10 +386,10 @@ theorem memcpy_hardware_frame {img : RV64Mixed.Image} {P : Perm} {s t : RV64Mixe
 region. The bound is required only at store instructions along this run. -/
 theorem memcpy_frame {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
-    {syscall : OS → State → LinuxProcess.Outcome OS → Prop}
-    {writes : Word → Prop} {s t : LinuxProcess.Config OS}
+    {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop}
+    {writes : Word → Prop} {s t : NoCompiler.Deployment.Linux.Config OS}
     (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
-    (path : Core.Steps (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+    (path : Core.Steps (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
       (fun c => MemcpyPC c.cpu.integer.pc ∧ MemcpyWriteWithin writes c.cpu.integer) s t) :
     ∀ x, ¬ writes x → t.cpu.integer.mem x = s.cpu.integer.mem x := by
   intro x outside
@@ -400,10 +401,10 @@ theorem memcpy_frame {OS : Type} {img : RV64Mixed.Image}
 
 theorem memcpy_process_run {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
-    {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {inside : RV64Mixed.State → Prop}
-    {s t : LinuxProcess.Config OS} (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {inside : RV64Mixed.State → Prop}
+    {s t : NoCompiler.Deployment.Linux.Config OS} (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
     (supported : ∀ a, inside a → MemcpyPC a.integer.pc)
-    (path : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+    (path : Core.Run (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
       (fun c => inside c.cpu) s t) :
     Core.Run (RV64Mixed.Step img Perm.top) inside s.cpu t.cpu := by
   induction path with
@@ -989,11 +990,11 @@ theorem memcpy_peel_run {img : RV64Mixed.Image} {P : Perm} {a b : RV64Mixed.Stat
 a Linux memory frame. The initial tail cursor is the cutpoint invariant. -/
 theorem memcpy_tail_process_frame {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
-    {syscall : OS → State → LinuxProcess.Outcome OS → Prop}
-    {s t : LinuxProcess.Config OS} {dst src : Word} {i n : Nat}
+    {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop}
+    {s t : NoCompiler.Deployment.Linux.Config OS} {dst src : Word} {i n : Nat}
     (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
     (range : n < 2 ^ 64) (start : MemcpyTailAt dst src n i s.cpu.integer)
-    (path : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+    (path : Core.Run (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
       (fun c => MemcpyTailPC c.cpu) s t) :
     t.cpu.integer.pc = 0xc9aa2 ∧
       ∀ x, n ≤ (x - dst).toNat → t.cpu.integer.mem x = s.cpu.integer.mem x := by
@@ -1006,11 +1007,11 @@ theorem memcpy_tail_process_frame {OS : Type} {img : RV64Mixed.Image}
 
 theorem memcpy_peel_process_frame {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
-    {syscall : OS → State → LinuxProcess.Outcome OS → Prop}
-    {s t : LinuxProcess.Config OS} {dst : Word} {i n : Nat}
+    {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop}
+    {s t : NoCompiler.Deployment.Linux.Config OS} {dst : Word} {i n : Nat}
     (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
     (range : n < 2 ^ 64) (start : MemcpyPeelAt dst n i s.cpu.integer)
-    (path : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+    (path : Core.Run (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
       (fun c => MemcpyPeelPC c.cpu) s t) :
     t.cpu.integer.pc = 0xc9a62 ∧
       ∀ x, n ≤ (x - dst).toNat → t.cpu.integer.mem x = s.cpu.integer.mem x := by

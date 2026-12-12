@@ -129,9 +129,9 @@ theorem next_pixel_regs {ρ : Env} {s u : State}
 channel pair. The buffer premise is the preservation projection of that
 visit, instantiated with the updated valuation. -/
 theorem next_pixel_inv {ρ : Env} {w : Nat → Word} {N k : Nat} {s u : State}
-    (cut : Gen.CutHolds (M := PairCellReorder.mach) Lowered.isa.ra
-      rightNestSpec.C ρ (ρ.w Lowered.isa.ra) s s)
-    (ra : PairCellReorder.mach.retOk (ρ.w Lowered.isa.ra))
+    (cut : Gen.CutHolds (M := PairCellReorder.mach) NoCompiler.ISA.RV64.Rel.Lowered.isa.ra
+      rightNestSpec.C ρ (ρ.w NoCompiler.ISA.RV64.Rel.Lowered.isa.ra) s s)
+    (ra : PairCellReorder.mach.retOk (ρ.w NoCompiler.ISA.RV64.Rel.Lowered.isa.ra))
     (uf : ρ.u = PairCellReorder.mach.uf)
     (shared : ∀ i, i < 32 → ρ.w i = w i)
     (rank : (rightNestSpec.rank.eval (Rel.regN s) s.mem ρ.w).toNat = k)
@@ -141,7 +141,7 @@ theorem next_pixel_inv {ρ : Env} {w : Nat → Word} {N k : Nat} {s u : State}
     (cells : 2384 ≤ (Person.ConvNest.c0R.W ρ - ρ.w 2).toNat ∧
       2384 ≤ (Person.ConvNest.c1R.W ρ - ρ.w 2).toNat)
     (buffer : PairCellRightSegment.bufferInv.Holds 1 (nextPixelEnv ρ u)) :
-    rightNestSpec.Inv PairCellReorder.mach Lowered.isa w N (k + 1) u := by
+    rightNestSpec.Inv PairCellReorder.mach NoCompiler.ISA.RV64.Rel.Lowered.isa w N (k + 1) u := by
   let next := nextPixelEnv ρ u
   have oldRegs := cut.2.2.2.2.2.2.1
   have oldMem : s.mem = rightNestSpec.C.memL.M ρ := cut.2.2.2.2.2.2.2.2.1
@@ -189,8 +189,8 @@ theorem next_pixel_inv {ρ : Env} {w : Nat → Word} {N k : Nat} {s u : State}
       rw [words]
       bv_omega
     omega
-  have newCut : Gen.CutHolds (M := PairCellReorder.mach) Lowered.isa.ra
-      rightNestSpec.C next (next.w Lowered.isa.ra) u u :=
+  have newCut : Gen.CutHolds (M := PairCellReorder.mach) NoCompiler.ISA.RV64.Rel.Lowered.isa.ra
+      rightNestSpec.C next (next.w NoCompiler.ISA.RV64.Rel.Lowered.isa.ra) u u :=
     ⟨pc, pc, live, live, trivial, trivial, newRegs, newRegs, newMem.symm, newMem.symm,
       next_pixel_facts oldFacts successor⟩
   have nextRank : (rightNestSpec.rank.eval (Rel.regN u) u.mem next.w).toNat = k + 1 := by

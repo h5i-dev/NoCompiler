@@ -1,5 +1,6 @@
 import Person.Conv.Contract
 import Person.Program.Replacement.HotFalse
+open NoCompiler.ISA.RV64.Rel
 
 /-! # ConvPerChannel at the function level: the theorem and its contract
 
@@ -30,8 +31,8 @@ original's body goes on (`Person.ConvFn.fallback_fast` / `fallback_orig`). -/
 set_option maxRecDepth 100000
 
 namespace Person.ConvFn
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64 NoCompiler.Rel.ReplaceMixed
-open NoCompiler.Shared NoCompiler.Rel.Replace
+open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context NoCompiler.Deployment.RV64
+open NoCompiler.Shared NoCompiler.Rel.Replacement
 open Person.ConvHot (Drc ec Dc Dq)
 open Person.ConvFinal (cLc cRcF)
 open Person.ConvGuard (codeI DI eI codeA DA eA certAlI guard_false_img stepA codeA_run Hyp Guard)
@@ -71,7 +72,7 @@ theorem eq_body : instrEqDomB cLc cRF bodyD = true := by native_decide
 theorem eq_I : instrEqDomB codeI cRF DI = true := by native_decide
 theorem eq_A : instrEqDomB codeA cLc DA = true := by native_decide
 theorem noEcallRF : ∀ u, inDom Drc u → cRF.instr u.pc ≠ some .ecall :=
-  NoCompiler.Rel.ReplaceCtxRV64.noEcallDom_sound (by native_decide)
+  NoCompiler.ISA.RV64.Rel.Replacement.Context.noEcallDom_sound (by native_decide)
 
 /-- A step of `cRcF` in `Drc` is one of `cRF` (it never runs a hole). -/
 theorem step_lift {t t' : State} (hin : inDom Drc t) (st : stepOf cRcF t t') : stepOf cRF t t' := by

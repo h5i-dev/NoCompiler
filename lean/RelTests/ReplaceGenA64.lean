@@ -2,7 +2,7 @@ import RelTests.A64Basic
 import NoCompiler.Rel.Replacement.Checker.Gen
 
 /-!
-The split-entry adapter `Rel.Gen.checkWith_sound_split` instantiated on AArch64
+The split-entry adapter `NoCompiler.ISA.RV64.Rel.Gen.checkWith_sound_split` instantiated on AArch64
 (`A64.Rel.sym_sound`), with the certificate of `RelTests/A64Basic` (sumL vs sumR). The right entry
 `t` is any state with the left one's registers and further state at the right entry
 (`SplitEntry`; this certificate is not split-entry, so its memory is the left one's).
