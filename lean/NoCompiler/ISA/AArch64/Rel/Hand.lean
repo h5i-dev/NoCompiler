@@ -1,5 +1,4 @@
 import NoCompiler.ISA.AArch64.Rel.Main
-open NoCompiler.ISA.RV64.Rel
 
 /-!
 # AArch64 relational checker with goals proved by hand
