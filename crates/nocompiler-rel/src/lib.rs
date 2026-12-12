@@ -11,7 +11,6 @@ pub(crate) mod cert_edit;
 pub mod check;
 pub mod checker;
 pub mod cli;
-pub mod cutplane;
 pub mod deploy;
 pub mod emu;
 pub mod equiv_cli;

@@ -1,12 +1,12 @@
 //! Signature preparation for both typed program checkers.
 
 use crate::diagnostic::{CheckError, Rule};
-use crate::formula::Formula;
 use crate::isa::Reg;
-use crate::lin::{Lin, Names, TWO64, Var};
 use crate::sig::{self, CapKind, Scope, Sig, SigCap};
 use crate::syntax::{FnKind, SSig};
 use crate::target::Target;
+use nocompiler_logic::integer::checked::formula::Formula;
+use nocompiler_logic::integer::checked::lin::{Lin, Names, TWO64, Var};
 use std::collections::{BTreeMap, BTreeSet, btree_map::Entry};
 
 pub(crate) fn data_symbol(names: &mut Names, name: &str) -> Var {

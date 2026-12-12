@@ -389,7 +389,7 @@ pub fn to_lean(
 /// numbering, the loops and the type before every point (as the Lean record has them).
 pub fn to_json(rep: &Report) -> serde_json::Value {
     let names = &rep.names;
-    let lin = |e: &crate::lin::Lin| e.display(names).to_string();
+    let lin = |e: &nocompiler_logic::integer::checked::lin::Lin| e.display(names).to_string();
     let funcs: Vec<serde_json::Value> = rep
         .funcs
         .iter()

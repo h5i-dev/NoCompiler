@@ -6,10 +6,10 @@
 
 mod decide;
 mod norm;
-mod presburger;
 mod term;
 
 use crate::certificate::{LVal, LeanParser};
+use nocompiler_logic::integer::presburger;
 use std::fmt::Write as _;
 use term::*;
 
@@ -195,7 +195,7 @@ mod tests {
         let rows = rows_of(src, &["t".to_string()]).unwrap();
         let q = row_queries(&rows);
         assert!(q.starts_with("row 0 0 1\nbranch "), "{q}");
-        let (certs, failed) = crate::cutplane::certify(&q).unwrap();
+        let (certs, failed) = nocompiler_logic::integer::certificate::certify(&q).unwrap();
         assert!(failed.is_empty(), "{certs}");
     }
 }

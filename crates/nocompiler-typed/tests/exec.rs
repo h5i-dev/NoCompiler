@@ -9,11 +9,11 @@
 //! syscalls 63/64/93/94. Functions calling unsafe/extern contracts are skipped (no model of
 //! the callee), and so are signatures whose variables cannot be sampled (tokens, guards).
 
+use nocompiler_logic::integer::checked::formula::Formula;
+use nocompiler_logic::integer::checked::lin::{Lin, TWO64, Var};
 use nocompiler_typed::asm::{self, Func, Program};
 use nocompiler_typed::check;
-use nocompiler_typed::formula::Formula;
 use nocompiler_typed::isa::*;
-use nocompiler_typed::lin::{Lin, TWO64, Var};
 use nocompiler_typed::sig::{CapKind, Sig};
 use nocompiler_typed::syntax::{FnKind, Mode};
 use std::collections::{BTreeMap, HashMap};

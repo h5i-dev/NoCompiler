@@ -9,6 +9,7 @@ repository.workspace = true
 authors.workspace = true
 
 [dependencies]
+nocompiler-logic = { workspace = true }
 clap = { workspace = true }
 nocompiler-core = { workspace = true }
 nocompiler-proof = { workspace = true }

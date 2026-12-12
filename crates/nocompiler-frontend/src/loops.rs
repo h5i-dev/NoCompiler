@@ -3,10 +3,8 @@ use crate::{
     machine::{CondOp, IsaSpec, MachineFunc, MachineOp},
     target::Target,
 };
-use nocompiler_typed::{
-    isa::Reg,
-    lin::{Lin, Names, Var},
-};
+use nocompiler_logic::integer::checked::lin::{Lin, Names, Var};
+use nocompiler_typed::isa::Reg;
 use std::{
     borrow::Cow,
     collections::{BTreeMap, BTreeSet},

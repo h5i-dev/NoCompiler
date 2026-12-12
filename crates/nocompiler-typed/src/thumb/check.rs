@@ -3,11 +3,8 @@
 use super::parse::{AddrMode, Cond, Func, Instr, it_conditions};
 use crate::cfg::{Step, check_points};
 use crate::diagnostic::{CheckError, Rule};
-use crate::formula::Formula;
 use crate::isa::Reg;
-use crate::lin::{Lin, Names, Var};
 use crate::point::{Point, StackSlots, slots_after_write};
-use crate::presburger::{self, QueryPolicy};
 use crate::program::{ContractFailure, ContractGoal, changed_preserved, check_register_contract};
 use crate::sig::{CapKind, Sig, SigCap};
 use crate::syntax::Mode;
@@ -16,6 +13,9 @@ use crate::transfer::{
     Access, AccessProof, AddSub, CapabilityValidity, Indexing, Operand, capability_facts,
     equal_modulo,
 };
+use nocompiler_logic::integer::checked::formula::Formula;
+use nocompiler_logic::integer::checked::lin::{Lin, Names, Var};
+use nocompiler_logic::integer::checked::omega::{self, QueryPolicy};
 use std::collections::BTreeMap;
 
 const WORD: i128 = 1 << 32;
@@ -54,7 +54,7 @@ fn congruence(a: &Lin, b: &Lin) -> Option<Formula> {
 }
 
 fn entails(state: &Ty, base: &[Formula], goal: &Formula) -> bool {
-    presburger::query(QueryPolicy::ExactFacts(&state.facts), goal, || {
+    omega::query(QueryPolicy::ExactFacts(&state.facts), goal, || {
         state.facts.iter().chain(base).cloned().collect()
     })
     .0

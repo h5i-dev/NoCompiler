@@ -1,10 +1,10 @@
 //! Common rendering of typed checker certificates for Lean.
 
-use crate::formula::Formula;
 use crate::isa::Reg;
-use crate::lin::Lin;
 use crate::sig::{CapKind, Sig, SigCap};
 use crate::syntax::Mode;
+use nocompiler_logic::integer::checked::formula::Formula;
+use nocompiler_logic::integer::checked::lin::Lin;
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
@@ -132,7 +132,7 @@ pub fn lean_sig(s: &Sig) -> String {
         .collect();
     let take: Vec<String> = s.take.iter().map(lean_sigcap).collect();
     let give: Vec<String> = s.give.iter().map(lean_sigcap).collect();
-    let vars = |v: &[crate::lin::Var]| {
+    let vars = |v: &[nocompiler_logic::integer::checked::lin::Var]| {
         v.iter()
             .map(|x| x.0.to_string())
             .collect::<Vec<_>>()

@@ -7,10 +7,8 @@ use crate::{
     },
     target::Target,
 };
-use nocompiler_typed::{
-    isa::Reg,
-    lin::{Lin, Var},
-};
+use nocompiler_logic::integer::checked::lin::{Lin, Var};
+use nocompiler_typed::isa::Reg;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -240,7 +240,7 @@ impl CertCommand {
 
 /// `RowCert`s for `rowQueries` text; the rows without one are reported.
 fn refute(queries: &str) -> Result<String, String> {
-    let (lean, failed) = crate::cutplane::certify(queries)?;
+    let (lean, failed) = nocompiler_logic::integer::certificate::certify(queries)?;
     if !failed.is_empty() {
         eprintln!("refute: no certificate for rows {failed:?}");
     }

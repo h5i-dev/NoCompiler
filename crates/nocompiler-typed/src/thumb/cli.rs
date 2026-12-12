@@ -1,9 +1,9 @@
 use super::{check, parse};
 use crate::certificate::{lean_bindings, lean_formula, lean_lin, lean_sig, point_table};
 use crate::cli::CheckArgs;
-use crate::lin::Names;
 use crate::syntax::FnKind;
 use crate::target::Target;
+use nocompiler_logic::integer::checked::lin::Names;
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::process::ExitCode;

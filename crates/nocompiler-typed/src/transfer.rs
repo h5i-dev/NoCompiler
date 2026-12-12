@@ -1,9 +1,9 @@
 //! ISA-independent transfer of lowered integer expressions.
 
-use crate::formula::Formula;
-use crate::lin::Lin;
 use crate::sig::CapKind;
 use crate::syntax::Mode;
+use nocompiler_logic::integer::checked::formula::Formula;
+use nocompiler_logic::integer::checked::lin::Lin;
 
 pub(crate) enum Operand<R> {
     Register(R),
@@ -351,7 +351,7 @@ pub(crate) enum DecreaseFailure {
 /// instantiated measure at the next iteration strictly decreases.
 pub(crate) fn check_decrease(
     measure: &Lin,
-    subst: &std::collections::BTreeMap<crate::lin::Var, Lin>,
+    subst: &std::collections::BTreeMap<nocompiler_logic::integer::checked::lin::Var, Lin>,
     proof: DecreaseProof,
     mut entails: impl FnMut(&Formula) -> bool,
 ) -> Result<(), DecreaseFailure> {
@@ -476,7 +476,7 @@ pub(crate) fn load_limits(word_bytes: i128, bytes: i128, extension: LoadExtensio
 pub(crate) fn instantiated_range(
     base: &Lin,
     length: &Lin,
-    substitution: &std::collections::BTreeMap<crate::lin::Var, Lin>,
+    substitution: &std::collections::BTreeMap<nocompiler_logic::integer::checked::lin::Var, Lin>,
 ) -> Option<(Lin, Lin, Lin)> {
     let base = base.subst_all(substitution)?;
     let length = length.subst_all(substitution)?;

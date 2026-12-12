@@ -367,6 +367,7 @@ dependencies = [
  "nocompiler-format",
  "nocompiler-frontend",
  "nocompiler-ir",
+ "nocompiler-logic",
  "nocompiler-proof",
  "nocompiler-rel",
  "nocompiler-rv",
@@ -438,6 +439,7 @@ dependencies = [
  "clap",
  "libloading",
  "nocompiler-format",
+ "nocompiler-logic",
  "nocompiler-proof",
  "nocompiler-typed",
  "nocompiler-types",
@@ -459,6 +461,15 @@ dependencies = [
  "nocompiler-sleigh",
  "nocompiler-types",
  "serde",
+]
+
+[[package]]
+name = "nocompiler-logic"
+version = "0.1.5"
+dependencies = [
+ "num-bigint",
+ "num-integer",
+ "num-traits",
 ]
 
 [[package]]
@@ -488,6 +499,7 @@ dependencies = [
  "nocompiler-arch",
  "nocompiler-core",
  "nocompiler-ir",
+ "nocompiler-logic",
  "nocompiler-proof",
  "nocompiler-rv",
  "nocompiler-typed",
@@ -536,6 +548,7 @@ dependencies = [
  "libc",
  "nocompiler-arch",
  "nocompiler-core",
+ "nocompiler-logic",
  "nocompiler-proof",
  "nocompiler-rv",
  "serde_json",
