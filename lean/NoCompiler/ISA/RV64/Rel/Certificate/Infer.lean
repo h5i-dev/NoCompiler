@@ -35,8 +35,6 @@ def checkI (cL : Code) (DL : Dom) (eL : Word) (cR : Code) (DR : Dom) (eR : Word)
 
 /-! ## Loop heads and samples -/
 
-def domPcs (D : Dom) : List Word :=
-  D.flatMap fun (b, n) => (List.range (n / 4)).map fun i => b + BitVec.ofNat 64 (4 * i)
 
 /-- Targets of backward branches and jumps inside the region. -/
 def loopHeads (c : Code) (D : Dom) : List Word :=
@@ -68,30 +66,6 @@ def reachesIn (c : Code) (D : Dom) (target : Word → Option Word) (src dst : Wo
       else go n (succs p ++ todo) (p :: seen)
   go (4 * (domPcs D).length + 4) [src] []
 
-/-- A loop's candidate points with its latches (the sources of its back edges) appended: the end
-    of an iteration, where an unrolled loop and its original have done the same work (k:1). -/
-def withLatches (backs : List (Word × Word)) (h : Word) (pts : List Word) : List Word :=
-  let ls : List Word := (backs.filter fun (b : Word × Word) => b.1 == h && !pts.contains b.2).map
-    (fun (b : Word × Word) => b.2)
-  pts ++ (ls.eraseDups.toArray.qsort (fun (a b : Word) => a.toNat < b.toNat)).toList
-
-/-- The ways to choose `n` elements of a list, in order (earlier elements first). -/
-def chooseN {α : Type} : Nat → List α → List (List α)
-  | 0, _ => [[]]
-  | _, [] => []
-  | n + 1, x :: xs => (chooseN n xs).map (x :: ·) ++ chooseN (n + 1) xs
-
-/-- The loop pairs to cut: as many loops on each side; when one side has more, the loops left
-    out run inside a segment (a remainder loop after an unrolled one: the check decides whether
-    its iterations are bounded there). -/
-def loopPairings (lL lR : List (List Word)) : List (List (List Word × List Word)) :=
-  let n := min lL.length lR.length
-  if n = 0 then [] else
-  ((chooseN n lL).flatMap fun a => (chooseN n lR).map fun b => a.zip b).take 4
-
-/-- Visit ratios tried: 1:1, then k:1 and 1:k (unrolled or vectorized loops). -/
-def loopRatios : List (Nat × Nat) :=
-  [(1, 1), (2, 1), (1, 2), (4, 1), (1, 4), (8, 1), (1, 8), (3, 1), (1, 3), (16, 1), (1, 16)]
 
 /-- Each loop (by back edge, innermost-first order of heads): the block leaders from its head to
     its back edge, the candidate cut points (head first). -/
@@ -113,10 +87,6 @@ def loopCands (c : Code) (D : Dom) : List (List Word) :=
     h :: ((leaders.filter fun l => h.toNat < l.toNat ∧ l.toNat ≤ last.toNat ∧ D.mem l).toArray.qsort
       (fun a b => a.toNat < b.toNat)).toList
 
-/-- The attempts of the inference, in order: per pairing of the loops, per ratio, the cut choices
-    (the heads first). Each ISA's `infer` skips the ones whose path ends do not pair up. -/
-def loopTries (lL lR : List (List Word)) : List (List (Word × Word) × (Nat × Nat)) :=
-  (loopPairings lL lR).flatMap fun ps => loopRatios.flatMap fun r => (cutChoices ps).map fun c => (c, r)
 
 /-- The pairs of path ends of one segment (as `checkSeg` explores them). -/
 def segEnds (X : Cert) (cL : Code) (DL : Dom) (cR : Code) (DR : Dom) (σL σR : Side) (P : Path)
@@ -160,32 +130,6 @@ def endsAlign (X : Cert) (cL : Code) (DL : Dom) (eL : Word) (cR : Code) (DR : Do
 
 /-! ## Invariants -/
 
-
-/-- A right observable that is no affine combination of the left variables may be one once
-    scaled (`4·a3 = 4·(n >> 2) − i` for the counter of a loop unrolled 4 times): the fact
-    `k·v = D + Σ c·x` for the least such `k` among 2, 4, 8, 16. Houdini drops it if it is not
-    inductive. -/
-def scaledFact (basis : List (List LinW)) (vs : List Nat) (target : List LinW) (v : Nat) :
-    Option Tm :=
-  [2, 4, 8, 16].findSome? fun (k : Nat) =>
-    (affine basis (target.map (LinW.smul (BitVec.ofNat 64 k)))).map fun (cs, D) =>
-      Tm.br .beq (.rop .mul (.lit (BitVec.ofNat 64 k)) (.var v)) (combo vs cs D)
-
-/-- A degree-2 relation (strength reduction: `t = (i − 1)·k` against `t += k`): a variable that is
-    no affine term of the others as `D + c₁·u + c₂·(u·r)`, `u` a counter variable and `r` an
-    argument register. The fact `v = …`; Houdini drops it if it is not inductive. -/
-def prodFact (ctrs : List (Nat × List LinW)) (args : List Nat) (target : List LinW) (v : Nat) :
-    Option Tm :=
-  ctrs.findSome? fun (u, us) => if u == v then none else args.findSome? fun r =>
-    let col := us.map fun l => LinW.mulL l (LinW.atom (.var r))
-    (affine [us, col] target).bind fun (cs, D) =>
-      match cs with
-      | [c1, c2] =>
-        if c2 = 0 then none else
-          some (Tm.br .beq (.var v)
-            ((((LinW.atom (.var u)).smul c1).add
-              ((LinW.atom (.rop .mul (.var u) (.var r))).smul c2)).add D).toTm)
-      | _ => none
 
 
 /-- An observable's value in a sample, simplified under the sample's path (loads through stores
