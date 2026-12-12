@@ -256,6 +256,7 @@ end NoCompiler.Armv7em.Rel
 
 namespace NoCompiler.Armv7em.Rel
 open NoCompiler
+open NoCompiler.Typed (PointFact)
 open NoCompiler.Rel
 open NoCompiler.Logic (Constr Val)
 
