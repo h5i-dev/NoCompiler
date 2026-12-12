@@ -1,4 +1,4 @@
-import NoCompiler.Typed.Checker.Soundness
+import NoCompiler.ISA.RV64.Typed.Checker.Soundness
 
 open NoCompiler.Logic
 /-! A function with a frame (Lemma 7): the prologue, `ra` saved in a slot, a store and a load

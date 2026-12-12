@@ -1,7 +1,7 @@
 import Person.Generated.Typed.ConvBody
 import Person.Conv.FinalImage
-import NoCompiler.Typed.Checker.Soundness
-import NoCompiler.Typed.Checker.Why
+import NoCompiler.ISA.RV64.Typed.Checker.Soundness
+import NoCompiler.ISA.RV64.Typed.Checker.Why
 import Person.Conv.FastPath.BodyLemmas
 
 /-! # The candidate body's typing against the final code

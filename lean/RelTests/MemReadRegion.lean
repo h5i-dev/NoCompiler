@@ -1,5 +1,5 @@
 import NoCompiler.ISA.RV64.Rel.Certificate.InferTyped
-import NoCompiler.Typed.Checker.Soundness
+import NoCompiler.ISA.RV64.Typed.Checker.Soundness
 import NoCompiler.Deployment.RV64.MultiRegion
 open NoCompiler.ISA.RV64.Rel
 set_option maxRecDepth 200000

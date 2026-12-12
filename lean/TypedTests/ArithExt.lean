@@ -1,4 +1,4 @@
-import NoCompiler.Typed.Checker.Soundness
+import NoCompiler.ISA.RV64.Typed.Checker.Soundness
 
 open NoCompiler.Logic
 /-! ArithExt rules on small functions, checked by the kernel. `align`: `andi a0, a0, -8; ret`

@@ -1,5 +1,5 @@
 import NoCompiler.Deployment.RV64.Liveness.DeadX
-import NoCompiler.Typed.Checker.Soundness.CallStep
+import NoCompiler.ISA.RV64.Typed.Checker.Soundness.CallStep
 
 open NoCompiler.Logic hiding Cert
 

@@ -4,7 +4,7 @@ import NoCompiler.ISA.AArch64.Typed.Api
 /-!
 # Residual obligations on AArch64
 
-As on RV64 (`NoCompiler/Typed/Checker/Assuming.lean`): the queries `qs` are proved outside the
+As on RV64 (`NoCompiler/ISA/RV64/Typed/Checker/Assuming.lean`): the queries `qs` are proved outside the
 checker and become lemmas of the function (`Fn.lemmas`, used by every entailment through
 `STy.byLemma`); `Fn.check_sound*_assuming` hold for every proof of the queries, so the check is
 evaluated before they are proved (`nocompiler_safe … assuming qs`).
