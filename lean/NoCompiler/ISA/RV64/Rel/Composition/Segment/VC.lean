@@ -357,7 +357,7 @@ end NoCompiler.ISA.RV64.Rel
 
 namespace NoCompiler.Exec
 
-open Rel
+open Rel ISA.RV64.Rel
 
 /-- Generate a proof from a checked execution and a Lean cutpoint invariant.
     Each iteration either proves the final postcondition or supplies a smaller

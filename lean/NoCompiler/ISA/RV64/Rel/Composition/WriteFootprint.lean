@@ -136,7 +136,7 @@ end NoCompiler.ISA.RV64.Rel
 
 namespace NoCompiler
 
-open Rel
+open Rel ISA.RV64.Rel
 
 /-- A summarized call uses the complete callee write permission, including
     its stack region. A smaller claimed footprint requires a checked proof
