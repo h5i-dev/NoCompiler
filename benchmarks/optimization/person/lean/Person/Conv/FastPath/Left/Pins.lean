@@ -10,7 +10,7 @@ namespace Person.ConvNest
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.Rel.Reorder
 
 def pinsWith (dc : Path → Tm → Option Bool) : Bool :=
-  (SL.endsJ Lowered.isa dc Person.Conv.Code.cLc Person.ConvHotGen.Elf.Drc).all fun e =>
+  (SL.endsJ Lowered.isa dc Person.Conv.Code.cLc Person.Generated.HotPatch.Elf.Drc).all fun e =>
     e.2.2.length == 1 && e.2.2.all fun r => match r.1 with
       | .sum J => J.pinOk dc r.2.2 e.2.1 tgL && J.memOk r.2.2 2384 1 && r.2.1 == 0 &&
           J.g == gL && J.N == .var 36 && J.k == 32 && J.a == 33 && J.w32

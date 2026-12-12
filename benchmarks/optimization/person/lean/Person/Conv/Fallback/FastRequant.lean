@@ -9,7 +9,7 @@ The original's body runs in lockstep with the candidate's as in `Person.Conv.Fal
 (`Person.RqFastL4.codeR`) where the original runs its own. That segment: `region_equiv` from the
 original's state at the call (both sides from the same state) relates the original's requant run
 to a fast one, and a lockstep of the fast requant (`codeR` reads none of `t0..t6`, `a4..a7` before
-writing them: the table `Person.ConvFallbackGen.RqR`, `nocompiler-rel fn-mask` over
+writing them: the table `Person.Generated.Mask.Requant`, `nocompiler-rel fn-mask` over
 `benchmarks/optimization/person/requant/requant_fast_pad.s` linked at `0x8dbf4`) carries it to the candidate's state. After
 it the two may differ in `a1..a7` (`region_equiv` does not observe them; the body writes them
 before reading them, in the table with `--clobber 11..17`).
@@ -29,7 +29,7 @@ open Person.Conv.FinalImage (cLc)
 open Person.ConvGuard (codeI eI certAlI stepA stepA_pc)
 open Person.Conv.Fallback.Lockstep (Inv M Zof inRD inPro inRQ vLeR vLeR_sound pcs succs exec_succ
   exec_jalr step_rel)
-open Person.ConvFallbackGen (calls exits)
+open Person.Generated.Mask.Conv (calls exits)
 open Person.RqFastL4 (codeL codeR fnL fnR obsV region_equiv)
 
 /-! ## Runs -/
@@ -79,9 +79,9 @@ def Vt : RV64.Lower.Reg → Bool
 
 def MR (p : Word) : RV64.Lower.Reg → Bool
   | none => true
-  | some r => !((Person.ConvFallbackGen.RqR.K.lookup p).getD []).contains r
+  | some r => !((Person.Generated.Mask.Requant.K.lookup p).getD []).contains r
 
-def inQ (p : Word) : Bool := (Person.ConvFallbackGen.RqR.K.map Prod.fst).contains p
+def inQ (p : Word) : Bool := (Person.Generated.Mask.Requant.K.map Prod.fst).contains p
 
 def kindOk (p : Word) (i : Instr) (a : Ab RV64.Lower.Reg) : Bool :=
   match i with
@@ -103,7 +103,7 @@ def okR (p : Word) : Bool :=
 
 def rqOk (p : Word) : Bool := okR p && decide (Dq.mem p)
 
-theorem rq_ok : (Person.ConvFallbackGen.RqR.K.map Prod.fst).all rqOk = true := by native_decide
+theorem rq_ok : (Person.Generated.Mask.Requant.K.map Prod.fst).all rqOk = true := by native_decide
 
 /-- At the calls: the target is requant's entry, the return site outside requant, aligned, and
     there the registers that agree are observed by `region_equiv` and not `t0..t6`; at requant's

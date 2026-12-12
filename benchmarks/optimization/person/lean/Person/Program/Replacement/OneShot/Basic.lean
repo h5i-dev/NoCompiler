@@ -23,7 +23,7 @@ open Person.RqFastL4 (fnL fnR)
 open Person.Requant.Hot (obsVq obsVq_le)
 open Person.Requant.Full (hzero cfi_all reg_all exits_all hent)
 open Person.ConvHot (Dc Dq Drc Dch ec Prc FastEquiv)
-open Person.ConvHotGen.HotScansQ (K S Xd Xr Xj)
+open Person.Generated.HotPatch.ScansRequant (K S Xd Xr Xj)
 
 theorem dq_eq : Dq = regionDL fnL [] := rfl
 

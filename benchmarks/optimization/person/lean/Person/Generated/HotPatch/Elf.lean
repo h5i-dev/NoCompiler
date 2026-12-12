@@ -30,7 +30,7 @@ original's obligations as in the other templates.
 -/
 set_option maxRecDepth 100000
 
-namespace Person.ConvHotGen.Elf
+namespace Person.Generated.HotPatch.Elf
 open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64
 open NoCompiler.Rel.ReplaceMixed NoCompiler.Rel.ReplaceMixedElf NoCompiler.Rel.ReplaceMixedMulti
 open NoCompiler.Rel.Replace.Safe (FaultFreeS TermS)
@@ -51,7 +51,7 @@ def segs : List Segment := [⟨0x10000, 0x0, 0x7241c, 0x7241c, 4⟩, ⟨0x8341c,
 def textSeg : Segment := ⟨0x8341c, 0x7241c, 0x5974c, 0x5974c, 5⟩
 
 /-- The original file. -/
-noncomputable def elfO : Elf := ⟨bytesO, linux4K, 243, 0x8341c, 0x10040, 10, segs⟩
+noncomputable def elfO : Person.Generated.HotPatch.Elf := ⟨bytesO, linux4K, 243, 0x8341c, 0x10040, 10, segs⟩
 
 /-- The new segment's program header (the `PT_NOTE` entry it replaces, file offset `0x238`). -/
 def phdrBytes : List UInt8 := [0x01, 0x00, 0x00, 0x00, 0x05, 0x00, 0x00, 0x00, 0x00, 0x50, 0x0f, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xe0, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xe0, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x24, 0x06, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x24, 0x06, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00]
@@ -59,7 +59,7 @@ def phdrBytes : List UInt8 := [0x01, 0x00, 0x00, 0x00, 0x05, 0x00, 0x00, 0x00, 0
 theorem phdrBytes_length : phdrBytes.length = 56 := by decide
 
 /-- The original with the rewritten program header: the refinement's left side. -/
-noncomputable def elfL : Elf := patchElf elfO 0x238 phdrBytes
+noncomputable def elfL : Person.Generated.HotPatch.Elf := patchElf elfO 0x238 phdrBytes
 
 /-- The entry-jump bytes written at `0x8d3e8` (file offset `0x7c3e8`). -/
 def jumpBytes : List UInt8 := [0x6f, 0x00, 0x98, 0x41]
@@ -73,8 +73,8 @@ theorem candBytes_length : candBytes.length = 1572 := by decide
 
 def newSeg : Segment := ⟨0x10e000, 0xf5000, 1572, 1572, 5⟩
 
-noncomputable def elf1 : Elf := patchElf elfL 0x7c3e8 jumpBytes
-noncomputable def elfR : Elf := addSegment elf1 0xf5000 candBytes newSeg
+noncomputable def elf1 : Person.Generated.HotPatch.Elf := patchElf elfL 0x7c3e8 jumpBytes
+noncomputable def elfR : Person.Generated.HotPatch.Elf := addSegment elf1 0xf5000 candBytes newSeg
 
 noncomputable def imgO : RV64Mixed.Image := textImage elfO.bytes 0x8341c 0x7241c 0x5974c
 noncomputable def imgL : RV64Mixed.Image := textImage elfL.bytes 0x8341c 0x7241c 0x5974c
@@ -286,7 +286,7 @@ theorem zone_below (x : Word) (h : Z x) : x.toNat < 0x10f000 := by
   simp only [Z, inRegion, decide_eq_true_eq] at h
   omega
 
-open Person.ConvHotGen.HotScans (K S Xd Xr Xj)
+open Person.Generated.HotPatch.Scans (K S Xd Xr Xj)
 
 /-- **The hot patch, whole program**: for coupled Linux handoffs of the original file and the
     patched file, under H-phdr (`hphdr`), the images are loaded and every run of the original is
@@ -352,4 +352,4 @@ theorem hot_patch (E : SysEnv) {inL inR : Linux.Input} {chL chR : LinuxRV64.Choi
 
 #print axioms hot_patch
 
-end Person.ConvHotGen.Elf
+end Person.Generated.HotPatch.Elf

@@ -66,7 +66,7 @@ def FastPre (T : Typed.TokEnv) (s : State) : Prop :=
       (∀ c ∈ σL.entryCaps, ∀ x, c.fp a.1 a.2 x → ¬ (Spec.stackRegion s 2384).mem x) ∧
       2384 ≤ (s.reg Reg.sp).toNat ∧ (s.reg Reg.sp).toNat ≤ 2 ^ 60
 
-abbrev R : ReorderCert := Person.ConvCert.replayCert.R
+abbrev R : ReorderCert := Person.Generated.Replay.Certificate.replayCert.R
 abbrev uq := Person.RqContract.u
 
 /-- **The preludes** (open): from an entry satisfying the fast contract, both runs pass their

@@ -5,7 +5,7 @@ import Person.Program.Original
 through the header-only parser (`ElfHeaders.parsedFor`, #154): only the ELF header and the
 program-header table are read, through the embedded file tree; the size is a number.
 -/
-namespace Person.Parsed
+namespace Person.Generated.Scan.Parsed
 open NoCompiler NoCompiler.Deployment NoCompiler.Rel.ReplaceMixedElf Person.Program.Original
 
 deriving instance DecidableEq for Segment
@@ -29,4 +29,4 @@ theorem elfL_parsed : elfL.ParsedFor linux4K 243 :=
 
 #print axioms elfL_parsed
 
-end Person.Parsed
+end Person.Generated.Scan.Parsed

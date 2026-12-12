@@ -11,7 +11,7 @@ import Person.Program.Replacement.Hot
 Two runs of the same code (the original ConvPerChannel body `[0x8d3ec, 0x8db84)` and requant
 `[0x8dbf4, 0x8dc80)`), one from the original's state after its first instruction, one from the
 state the patch hands to `nc_fallback`: they differ in `t0..t6` and in the 104 bytes below the
-entry `sp`. The table `Person.ConvFallbackGen` (`nocompiler-rel fn-mask`, not trusted) gives at
+entry `sp`. The table `Person.Generated.Mask.Conv` (`nocompiler-rel fn-mask`, not trusted) gives at
 each pc the registers that may differ; `tables_ok` checks it instruction by instruction
 (`okAt`: the instruction reads none of them, and its agreeing set covers each successor's), with
 the calls (`auipc ra; jalr ra`), requant's `ret` (to a return site, carried in `ra`) and the
@@ -27,7 +27,7 @@ open NoCompiler NoCompiler.Rel NoCompiler.Rel.Replace NoCompiler.Rel.ReplaceCtxR
 open NoCompiler.Shared NoCompiler.Rel.ReplaceCongrRV64
 open NoCompiler.Rel.ReplaceMixed (instrDst exec_reg_other reg_setReg_self reg_setReg_ne)
 open Person.Conv.FinalImage (cLc)
-open Person.ConvFallbackGen (K calls exits)
+open Person.Generated.Mask.Conv (K calls exits)
 
 /-! ## The table and its check -/
 

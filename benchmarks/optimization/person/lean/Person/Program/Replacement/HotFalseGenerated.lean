@@ -16,21 +16,21 @@ namespace Person.Program.Replacement.HotFalseGenerated
 open NoCompiler NoCompiler.Shared NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64
 open NoCompiler.Rel.ReplaceMixed
 
-theorem dc_eq : Person.ConvHot.Dc = Person.ConvHotGen.Elf.Dc := by decide
+theorem dc_eq : Person.ConvHot.Dc = Person.Generated.HotPatch.Elf.Dc := by decide
 
 theorem dq_eq : Person.ConvHot.Dq = [(0x8dbf4, 0x8c)] := by native_decide
 
-theorem drc_eq : Person.ConvHot.Drc = Person.ConvHotGen.Elf.Drc := by
+theorem drc_eq : Person.ConvHot.Drc = Person.Generated.HotPatch.Elf.Drc := by
   simp only [Person.ConvHot.Drc, dq_eq, dc_eq]
 
 theorem dq_not_dc (pc : Word) (h : Dom.mem Person.ConvHot.Dq pc) :
-    ¬ Dom.mem Person.ConvHotGen.Elf.Dc pc := by
+    ¬ Dom.mem Person.Generated.HotPatch.Elf.Dc pc := by
   rw [dq_eq] at h
   simp only [Dom.mem, List.any_cons, List.any_nil, Bool.or_false, Bool.or_eq_true,
     decide_eq_true_eq] at h ⊢
   bv_omega
 
-open Person.ConvHotGen.Elf (imgL imgR Drc Dc) in
+open Person.Generated.HotPatch.Elf (imgL imgR Drc Dc) in
 /-- **`hfalse`** in `hot_patch`'s form, from `GuardFalseM`. -/
 theorem hfalse_of (E : SysEnv) (s0 : RV64Mixed.State) (Z : Word → Prop) (K : DeadMap) (S : StackMap)
     (Pt : (Word → Prop) → NoCompiler.State → Prop)
@@ -49,7 +49,7 @@ theorem hfalse_of (E : SysEnv) (s0 : RV64Mixed.State) (Z : Word → Prop) (K : D
   obtain ⟨lk, rk, h1, h2, h3, h4, -, h6⟩ := h l r reach hent hpr hng ag l' run
   refine ⟨lk, rk, h1, h2, h3, h4, fun u ru iu => ?_⟩
   by_cases hq : Dom.mem Person.ConvHot.Dq u.integer.pc
-  · exact Person.ConvHotGen.Elf.hfetch _ (dq_not_dc _ hq)
+  · exact Person.Generated.HotPatch.Elf.hfetch _ (dq_not_dc _ hq)
   · exact h6 u ru iu hq
 
 end Person.Program.Replacement.HotFalseGenerated

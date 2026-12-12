@@ -5,7 +5,7 @@ the dispatcher and the saved return slot are distinct proof obligations. -/
 namespace Person.Program.Caller.Evidence
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.ReplaceMixed
 open Person.Program.Caller.ReturnEvidence (Kdead original_ret_word reach_after_unmodeled_syscall)
-open Person.ConvHotGen.HotScansQ (K)
+open Person.Generated.HotPatch.ScansRequant (K)
 
 set_option Elab.async false
 set_option maxRecDepth 20000
@@ -131,12 +131,12 @@ theorem existing_dispatcher_coverage :
 dispatcher edge whenever the source is reached. -/
 theorem strict_contract_excludes_dispatcher {E : ReplaceCtxRV64.SysEnv}
     {initial s t : RV64Mixed.State}
-    (coverage : DeadJumpHyp E Person.Program.Original.imgL fullDom initial K Person.ConvHotGen.HotScansQ.Xd)
+    (coverage : DeadJumpHyp E Person.Program.Original.imgL fullDom initial K Person.Generated.HotPatch.ScansRequant.Xd)
     (reached : ReachedM E Person.Program.Original.imgL fullDom initial s)
     (sourcePc : s.integer.pc = 0x8be48#64) (targetPc : t.integer.pc = 0x89f44#64)
     (live : s.integer.exit = none)
     (step : RV64Mixed.Step Person.Program.Original.imgL Perm.top s t) : False := by
-  have marked : Person.ConvHotGen.HotScansQ.Xd.contains s.integer.pc = true := by
+  have marked : Person.Generated.HotPatch.ScansRequant.Xd.contains s.integer.pc = true := by
     rw [sourcePc]
     decide +kernel
   have check := coverage s t reached ⟨fullDom_mem _, live⟩ marked step

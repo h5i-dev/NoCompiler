@@ -35,10 +35,10 @@ theorem obsVq_le : ∀ r, obsVq r = true → Person.RqFastL4.obsV r = true := by
   | some x => revert x; decide
 
 theorem exit_scan : scan4 (exitOk (fetchG Person.Program.Original.getL 0x8341c) [(0x8dbf4, 140)]
-    Person.ConvHotGen.HotScansQ.K obsVq) 0x8dbf4 35 = true := by
+    Person.Generated.HotPatch.ScansRequant.K obsVq) 0x8dbf4 35 = true := by
   decide +kernel
 
-theorem ret_ok : retOk Person.ConvHotGen.HotScansQ.K obsVq
+theorem ret_ok : retOk Person.Generated.HotPatch.ScansRequant.K obsVq
     Person.Generated.Scan.Hyps.callSites = true := by
   native_decide
 
@@ -46,7 +46,7 @@ theorem ret_ok : retOk Person.ConvHotGen.HotScansQ.K obsVq
     entry, each instruction's destination no longer dead (`deadx::region_map_ret`). -/
 def Kc : DeadMap := [(0x8dbf4, [5, 6, 7, 13, 14, 15, 16, 17, 28, 29, 30, 31]), (0x8dbf8, [5, 6, 7, 14, 15, 16, 17, 28, 29, 30, 31]), (0x8dbfc, [5, 6, 7, 14, 15, 16, 28, 29, 30, 31]), (0x8dc00, [5, 6, 7, 14, 15, 16, 28, 29, 30, 31]), (0x8dc04, [5, 6, 7, 14, 15, 16, 28, 29, 30, 31]), (0x8dc08, [5, 6, 7, 14, 15, 16, 28, 29, 30, 31]), (0x8dc0c, [5, 6, 7, 14, 16, 28, 29, 30, 31]), (0x8dc10, [5, 6, 7, 16, 28, 29, 30, 31]), (0x8dc14, [5, 6, 7, 16, 28, 29, 30, 31]), (0x8dc18, [5, 6, 7, 16, 28, 29, 30, 31]), (0x8dc1c, [5, 6, 7, 16, 28, 29, 30, 31]), (0x8dc20, [5, 6, 7, 16, 28, 29, 30, 31]), (0x8dc24, [5, 6, 7, 16, 28, 29, 30, 31]), (0x8dc28, [5, 6, 7, 16, 28, 29, 30, 31]), (0x8dc2c, [5, 6, 7, 28, 29, 30, 31]), (0x8dc30, [5, 6, 7, 28, 29, 30, 31]), (0x8dc34, [5, 6, 7, 28, 29, 30, 31]), (0x8dc38, [5, 6, 7, 28, 29, 30, 31]), (0x8dc3c, [5, 6, 7, 28, 29, 30, 31])]
 
-theorem kc_le : ∀ r, vAt Kc 0x8dbf4 r = true → vAt Person.ConvHotGen.HotScansQ.K 0x8dbf4 r = true := by
+theorem kc_le : ∀ r, vAt Kc 0x8dbf4 r = true → vAt Person.Generated.HotPatch.ScansRequant.K 0x8dbf4 r = true := by
   intro r
   cases r with
   | none => intro _; rfl

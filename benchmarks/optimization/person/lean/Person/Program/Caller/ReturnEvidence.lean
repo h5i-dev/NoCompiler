@@ -16,8 +16,8 @@ These checks concern the exact original and final image fetches.
 
 namespace Person.Program.Caller.ReturnEvidence
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.ReplaceMixed
-open Person.ConvHotGen.HotScansQ (K)
-abbrev Kdead := Person.ConvHotGen.HotScans.K
+open Person.Generated.HotPatch.ScansRequant (K)
+abbrev Kdead := Person.Generated.HotPatch.Scans.K
 
 set_option maxRecDepth 10000
 
@@ -111,7 +111,7 @@ theorem relaxed_jump_rejects_target :
 
 open Person.ConvHot (Drc imgR)
 open Person.Program.Original (imgL)
-open Person.ConvHotGen.HotScansQ (K)
+open Person.Generated.HotPatch.ScansRequant (K)
 
 set_option maxRecDepth 30000 in
 /-- Lift a checked a1 mismatch at ConvEval's continuation to the original and

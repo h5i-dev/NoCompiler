@@ -4,7 +4,7 @@ import NoCompiler.ISA.RV64.Machine
     may differ at each pc (absent: none), `calls` the `jalr` pcs of the `auipc ra; jalr ra`
     calls, `exits` the `ret`s reached that leave the function. Checked in Lean, not trusted. -/
 
-namespace Person.ConvFallbackGen
+namespace Person.Generated.Mask.Conv
 open NoCompiler
 
 def K : List (Word × List Reg) := [
@@ -510,4 +510,4 @@ def calls : List Word := [0x8d628#64, 0x8d808#64, 0x8d8cc#64, 0x8d9b8#64, 0x8da6
 
 def exits : List Word := [0x8d4c4#64]
 
-end Person.ConvFallbackGen
+end Person.Generated.Mask.Conv

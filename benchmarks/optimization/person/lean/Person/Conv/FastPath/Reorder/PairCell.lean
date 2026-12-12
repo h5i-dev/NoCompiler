@@ -27,7 +27,7 @@ open Person.Conv.FinalImage (cLc cRcF)
 open Person.ConvHot (Drc)
 open NoCompiler.Rel.ReplaceCtxRV64 (stepOf)
 
-abbrev originalCert := Person.ConvCert.replayCert.R
+abbrev originalCert := Person.Generated.Replay.Certificate.replayCert.R
 abbrev cert : ReorderCert := { originalCert with
   left := Person.Fast.L.certSpec
   right := Person.Fast.R.certSpec }

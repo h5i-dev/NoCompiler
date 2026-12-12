@@ -29,12 +29,12 @@ open NoCompiler.Shared NoCompiler.Rel.Replace
 open NoCompiler.Rel.ReplaceCongrRV64 (AgZ)
 open Person.ConvHot (elfP Dc Drc Prc FastEquiv)
 open Person.Program.Original (imgL)
-open Person.ConvHotGen.HotScansQ (K)
-open Person.ConvHotGen.HotScansZ (S)
+open Person.Generated.HotPatch.ScansRequant (K)
+open Person.Generated.HotPatch.ScansZone (S)
 open Person.Conv.FinalImage (cLc cRcF σL)
 
 /-- The certificate of the reorder block. -/
-abbrev R : ReorderCert := Person.ConvCert.replayCert.R
+abbrev R : ReorderCert := Person.Generated.Replay.Certificate.replayCert.R
 
 /-- requant's value in the contracts. -/
 abbrev uq := Person.RqContract.u

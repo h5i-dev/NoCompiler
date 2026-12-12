@@ -7,7 +7,7 @@ open NoCompiler NoCompiler.Rel NoCompiler.Rel.ReplaceMixed NoCompiler.Rel.Replac
 open NoCompiler.Rel.ReplaceCtxRV64
 open Person.Program.Original (getL imgL)
 open Person.Program.Replacement.OneShot.Targets (pairs)
-open Person.ConvHotGen.HotScansQ (K S Xd Xj)
+open Person.Generated.HotPatch.ScansRequant (K S Xd Xj)
 
 private theorem register_pairs :
     pairs.all (fun (_, q, t) => vLe (vAt K t) (postV imgL.fetch K q)) = true := by

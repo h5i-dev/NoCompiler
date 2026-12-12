@@ -21,7 +21,7 @@ open NoCompiler.Rel.ReplaceCtxRV64 (stepOf SysEnv)
 open NoCompiler.Rel.ReplaceCongrRV64 (AgZ)
 open NoCompiler.Rel.Reorder
 open Person.Conv.Code (cLc cRc)
-open Person.ConvHotGen.Elf (imgL imgR Drc Dc)
+open Person.Generated.HotPatch.Elf (imgL imgR Drc Dc)
 open Person.Conv.Compose
 
 abbrev ec : Word := 0x8d3e8#64

@@ -25,7 +25,7 @@ open Person.ConvHot (Drc ec)
 open Person.Conv.FinalImage (cLc)
 open Person.ConvGuard (codeI eI certAlI stepA stepA_pc)
 open Person.Conv.Fallback.Lockstep (Inv R M Zof inRD inPro inRQ lockstep vLeR vLeR_sound allR pcs)
-open Person.ConvFallbackGen (calls exits)
+open Person.Generated.Mask.Conv (calls exits)
 
 /-- The original's `ret` at `0x8d4c4`, on its run from `stepA s`, leaves `Drc`. -/
 def RetLeaves (s : State) : Prop :=

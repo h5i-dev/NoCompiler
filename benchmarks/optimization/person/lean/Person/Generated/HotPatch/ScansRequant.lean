@@ -10,7 +10,7 @@ import NoCompiler.Rel.Replacement.Mixed.Liveness.DeadStack
     resume pc 0x8d3ec; `Xd`, `Xr`, `Xj`: the pcs of the H-deadjump, H-deadstack read and jump
     contracts; `rets`: the return sites of the function's callers. -/
 
-namespace Person.ConvHotGen.HotScansQ
+namespace Person.Generated.HotPatch.ScansRequant
 open NoCompiler NoCompiler.Rel.ReplaceMixed
 
 -- ConvEval overwrites a0 at 0x8be1c before reading it.
@@ -26,4 +26,4 @@ def Xj : List Word := [0x8be48]
 
 def rets : List Word := [0x8be18]
 
-end Person.ConvHotGen.HotScansQ
+end Person.Generated.HotPatch.ScansRequant

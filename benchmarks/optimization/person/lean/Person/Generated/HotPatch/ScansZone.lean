@@ -12,20 +12,20 @@ import Person.Generated.HotPatch.ScansRequant
     resume pc 0x8d3ec; `Xd`, `Xr`, `Xj`: the pcs of the H-deadjump, H-deadstack read and jump
     contracts; `rets`: the return sites of the function's callers. -/
 
-namespace Person.ConvHotGen.HotScansZ
+namespace Person.Generated.HotPatch.ScansZone
 open NoCompiler NoCompiler.Rel.ReplaceMixed
 
 /-- `HotScansQ.K` with the entries the zone changes. -/
-def K : DeadMap := DeadMap.override Person.ConvHotGen.HotScansQ.K [(0x8be18, [5, 6, 7, 12, 13, 14, 15, 16, 17, 28, 29, 30, 31]), (0x8be1c, [5, 6, 7, 12, 13, 14, 15, 16, 17, 28, 29, 30, 31])]
+def K : DeadMap := DeadMap.override Person.Generated.HotPatch.ScansRequant.K [(0x8be18, [5, 6, 7, 12, 13, 14, 15, 16, 17, 28, 29, 30, 31]), (0x8be1c, [5, 6, 7, 12, 13, 14, 15, 16, 17, 28, 29, 30, 31])]
 
-def S : StackMap := Person.ConvHotGen.HotScans.S
+def S : StackMap := Person.Generated.HotPatch.Scans.S
 
-def Xd : List Word := Person.ConvHotGen.HotScans.Xd
+def Xd : List Word := Person.Generated.HotPatch.Scans.Xd
 
-def Xr : List Word := Person.ConvHotGen.HotScans.Xr
+def Xr : List Word := Person.Generated.HotPatch.Scans.Xr
 
-def Xj : List Word := Person.ConvHotGen.HotScans.Xj
+def Xj : List Word := Person.Generated.HotPatch.Scans.Xj
 
-def rets : List Word := Person.ConvHotGen.HotScans.rets
+def rets : List Word := Person.Generated.HotPatch.Scans.rets
 
-end Person.ConvHotGen.HotScansZ
+end Person.Generated.HotPatch.ScansZone

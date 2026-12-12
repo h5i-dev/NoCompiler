@@ -354,7 +354,7 @@ theorem zall_below (y : Word) (h : Zall y) : y.toNat < 0x10f000 := by
   simp only [Zall, inRegion, decide_eq_true_eq] at h; omega
 
 open Person.ConvHot (Dc Dq Dch Drc ec Prc FastEquiv)
-open Person.ConvHotGen.HotScansQ (K S Xd Xr Xj)
+open Person.Generated.HotPatch.ScansRequant (K S Xd Xr Xj)
 open Person.RqFastL4 (fnL)
 
 /-- **conv + requant, from the files**: for coupled Linux handoffs of the file with the rewritten

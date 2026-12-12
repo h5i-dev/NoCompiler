@@ -12,7 +12,7 @@ open NoCompiler NoCompiler.Rel NoCompiler.Rel.ReplaceMixed NoCompiler.Rel.Replac
 open NoCompiler.Rel.ReplaceMixedElf
 open Person.Program.Original (imgL getL)
 open Person.ConvHot (Dc Dq ec)
-open Person.ConvHotGen.HotScansQ (K S Xd Xr Xj)
+open Person.Generated.HotPatch.ScansRequant (K S Xd Xr Xj)
 
 theorem stack_scan : stackOk (fetchG Person.Program.Original.getL 0x8341c) Dc K S Xr Xj = true := by
   rw [stackOk_eq]; decide +kernel
