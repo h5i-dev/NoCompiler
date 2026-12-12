@@ -1,5 +1,5 @@
 import NoCompiler.ISA.RV64.Rel.Certificate.InferTyped
-import NoCompiler.Typed.Checker.Soundness
+import NoCompiler.ISA.RV64.Typed.Checker.Soundness
 open NoCompiler.ISA.RV64.Rel
 set_option maxRecDepth 200000
 set_option maxHeartbeats 0
@@ -14,7 +14,7 @@ for `F` = `f`, `g` (namespaces renamed; the typed exports, which include `main` 
 -- re-checks everything against the decoded image. Do not edit.
 
 namespace RelTests.ReplaceCall3.Left
-open NoCompiler NoCompiler.Typed NoCompiler.Logic
+open NoCompiler NoCompiler.Typed NoCompiler.Logic NoCompiler.ISA.RV64.Typed
 
 /-- `f` (Safe) -/
 def sig_f : Sig :=
@@ -151,7 +151,7 @@ end RelTests.ReplaceCall3.Left
 
 
 namespace RelTests.ReplaceCall3.Right
-open NoCompiler NoCompiler.Typed NoCompiler.Logic
+open NoCompiler NoCompiler.Typed NoCompiler.Logic NoCompiler.ISA.RV64.Typed
 
 /-- `f` (Safe) -/
 def sig_f : Sig :=
@@ -291,11 +291,11 @@ open NoCompiler NoCompiler.Rel
 open RelTests.ReplaceCall3.Left in
 def sigL : Typed.Sig := sig_f
 open RelTests.ReplaceCall3.Left in
-def fnL : Typed.Fn := fn_f
+def fnL : ISA.RV64.Typed.Fn := fn_f
 open RelTests.ReplaceCall3.Right in
 def sigR : Typed.Sig := sig_f
 open RelTests.ReplaceCall3.Right in
-def fnR : Typed.Fn := fn_f
+def fnR : ISA.RV64.Typed.Fn := fn_f
 def codeL : Code := ⟨0x11120#64, #[0xff010113#32, 0x00113423#32, 0x00913023#32, 0x00200493#32, 0x044000ef#32, 0x048000ef#32, 0x00700593#32, 0x01c000ef#32, 0xfff48493#32, 0xfe0496e3#32, 0x00013483#32, 0x00813083#32, 0x01010113#32, 0x00008067#32, 0xff010113#32, 0x00813023#32, 0x00b50433#32, 0x00040513#32, 0x00013403#32, 0x01010113#32, 0x00008067#32, 0x00151513#32, 0x00008067#32, 0x00350513#32, 0x00008067#32]⟩
 def DL : Dom := [(fnL.entry, 4 * fnL.size)]
 def eL : Word := fnL.entry
@@ -348,11 +348,11 @@ open NoCompiler NoCompiler.Rel
 open RelTests.ReplaceCall3.Left in
 def sigL : Typed.Sig := sig_g
 open RelTests.ReplaceCall3.Left in
-def fnL : Typed.Fn := fn_g
+def fnL : ISA.RV64.Typed.Fn := fn_g
 open RelTests.ReplaceCall3.Right in
 def sigR : Typed.Sig := sig_g
 open RelTests.ReplaceCall3.Right in
-def fnR : Typed.Fn := fn_g
+def fnR : ISA.RV64.Typed.Fn := fn_g
 def codeL : Code := ⟨0x11120#64, #[0xff010113#32, 0x00113423#32, 0x00913023#32, 0x00200493#32, 0x044000ef#32, 0x048000ef#32, 0x00700593#32, 0x01c000ef#32, 0xfff48493#32, 0xfe0496e3#32, 0x00013483#32, 0x00813083#32, 0x01010113#32, 0x00008067#32, 0xff010113#32, 0x00813023#32, 0x00b50433#32, 0x00040513#32, 0x00013403#32, 0x01010113#32, 0x00008067#32, 0x00151513#32, 0x00008067#32, 0x00350513#32, 0x00008067#32]⟩
 def DL : Dom := [(fnL.entry, 4 * fnL.size)]
 def eL : Word := fnL.entry

@@ -1,7 +1,7 @@
 import NoCompiler.Deployment.Link.ImageStep
 import NoCompiler.Machine.Bytes
 import NoCompiler.ISA.RV64.Mem
-import NoCompiler.Typed.Checker.Soundness.Ret
+import NoCompiler.ISA.RV64.Typed.Checker.Soundness.Ret
 
 /-! A reusable RV64 memcpy leaf for the three-instruction, four-byte path.
 The contract is deliberately keyed by decoded code and the concrete ABI.
@@ -77,7 +77,7 @@ theorem WordLeaf.run {c : Code} {entry : Word} {P : Perm} {D : Dom} {s : State}
     have address : ((b.reg 1 + (0 : BitVec 12).signExtend 64) &&& ~~~1) = s.reg 1 := by
       change (s.reg 1 + 0#64 &&& ~~~1) = s.reg 1
       rw [BitVec.add_zero]
-      exact NoCompiler.Typed.and_not_one_of_aligned _ access.returnAligned
+      exact NoCompiler.ISA.RV64.Typed.and_not_one_of_aligned _ access.returnAligned
     simp only [exec, jumpTo, address, ite_eq_left access.returnAligned] <;> rfl
   rw [third, Reach.opt_some]
   refine .done ⟨.inl returnOutside, rfl, live, rfl, ?_, ?_, ?_, rfl⟩

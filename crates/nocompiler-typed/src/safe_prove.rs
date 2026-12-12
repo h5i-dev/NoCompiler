@@ -154,7 +154,7 @@ fn rel(src: &str) -> String {
 
 /// The library tactic that proves `fn_<f>.check code = true`: `nocompiler_check`
 /// (`NoCompiler.Tactic`: one kernel check for the structure and one per point, joined by
-/// `Fn.check_of_parts_n`; the goal's head, `Typed.Fn.check`, `A64.Fn.check` or
+/// `Fn.check_of_parts_n`; the goal's head, `ISA.RV64.Typed.Fn.check`, `A64.Fn.check` or
 /// `Armv7em.Fn.check`, picks the ISA).
 const CHECK_TACTIC: &str = "nocompiler_check";
 
@@ -238,7 +238,7 @@ fn module(src: &str, tmp: &Path) -> Result<(String, Vec<String>, String), String
         format!("{body}\n\nopen {ns}\nopen NoCompiler NoCompiler.A64\n\n")
     } else {
         format!(
-            "{body}\n\nopen {ns}\nopen NoCompiler NoCompiler.Typed\nopen NoCompiler.Logic\n\ndef code : Code := ⟨0x{:x}#64, #[{}]⟩\n\n",
+            "{body}\n\nopen {ns}\nopen NoCompiler NoCompiler.Typed NoCompiler.ISA.RV64.Typed\nopen NoCompiler.Logic\n\ndef code : Code := ⟨0x{:x}#64, #[{}]⟩\n\n",
             sec.addr,
             ws.join(", ")
         )
@@ -675,7 +675,7 @@ mod memory_tests {
     #[test]
     fn the_record_imports_the_tactic_after_its_import() {
         for import in [
-            "import NoCompiler.Typed.Checker.Prog",
+            "import NoCompiler.ISA.RV64.Typed.Checker.Prog",
             "import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Prog",
         ] {
             let body = format!("-- Generated\n{import}\n\nnamespace R\nend R\n");

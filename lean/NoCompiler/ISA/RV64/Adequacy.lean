@@ -25,24 +25,6 @@ inductive HwRun (D : Dom) : State → State → Prop
   | refl {s : State} : HwRun D s s
   | step {s s₁ t : State} : D.mem s.pc → HwStep s s₁ → HwRun D s₁ t → HwRun D s t
 
-theorem Code.fetch_mem {c : Code} {pc : Word} {w : BitVec 32} (h : c.fetch pc = some w) :
-    ∀ k, k < 4 → c.mem (pc + BitVec.ofNat 64 k) := by
-  intro k hk
-  unfold Code.fetch at h
-  dsimp only at h
-  split at h
-  · rename_i hal
-    have hlt : (pc - c.base).toNat / 4 < c.words.size := by
-      refine Classical.byContradiction fun hn => ?_
-      rw [Array.getElem?_eq_none (by omega)] at h; cases h
-    unfold Code.mem
-    have e : pc + BitVec.ofNat 64 k - c.base = (pc - c.base) + BitVec.ofNat 64 k := by bv_omega
-    rw [e, BitVec.toNat_add]
-    have : (BitVec.ofNat 64 k).toNat = k := by simp; omega
-    rw [this]
-    exact Nat.lt_of_le_of_lt (Nat.mod_le _ _) (by omega)
-  · cases h
-
 /-- With the image loaded, the machine fetches what the image says. -/
 theorem Code.fetchMem_eq {c : Code} {m : Word → Byte} (hl : c.Loaded m) {pc : Word} {w : BitVec 32}
     (h : c.fetch pc = some w) : fetchMem m pc = w := hl pc w h

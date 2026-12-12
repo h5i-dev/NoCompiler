@@ -4,14 +4,14 @@ import NoCompiler.ISA.RV64.Rel.Dag.Signature
 import NoCompiler.ISA.RV64.Rel.Checker.Soundness
 import NoCompiler.ISA.AArch64.Rel.SigPre
 import NoCompiler.ISA.AArch64.Rel.Main
-import NoCompiler.Typed.Checker.Soundness.Prog
+import NoCompiler.ISA.RV64.Typed.Checker.Soundness.Prog
 
 /-! Deployment coverage is distinct from checker acceptance. Signatures
 must hold at the actual entry in every permitted placement. Facts that the
 checker cannot derive can be supplied only through a separately proved
 `Target.Covers` theorem. -/
 namespace NoCompiler.Deployment
-open NoCompiler.Typed NoCompiler.Logic
+open NoCompiler.Typed NoCompiler.Logic NoCompiler.ISA.RV64.Typed
 
 theorem pathCoverage {I W : Type} {target : Target I W State}
     {σ : Sig} {T : TokEnv} {X : Rel.Cert}

@@ -1,5 +1,5 @@
 import TypedTests.Static
-open NoCompiler NoCompiler.Typed
+open NoCompiler NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 namespace TypedTests.Static
 

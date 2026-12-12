@@ -102,8 +102,8 @@ theorem steps_of_run {σ : Type} {step : σ → σ → Prop} {D D' : σ → Prop
   | step hin st _ ih => exact .step (hsub _ hin) st ih
 
 section Untyped
-variable {C : CtxCertU} {cL cR : Code} {rs : List (Typed.Fn × Typed.Fn × Cert)}
-  {sh add : List Typed.Fn}
+variable {C : CtxCertU} {cL cR : Code} {rs : List (ISA.RV64.Typed.Fn × ISA.RV64.Typed.Fn × Cert)}
+  {sh add : List ISA.RV64.Typed.Fn}
 
 /-- **The Bool check of the regions in untyped shared code**: no covered pc a region entry; each
     region's checks and fit with stack zone `0` (`regionChecks`, `regionFitsC`), no `ecall` in
@@ -118,15 +118,15 @@ def dynOkB (C : CtxCertU) (cL cR : Code) : Bool :=
   C.dyns.all fun p => isJalr (cL.instr p) && cR.instr p == cL.instr p && decide (C.domL.mem p) &&
     decide (C.domR.mem p) && allAgr (C.agr p)
 
-def mainOkU (C : CtxCertU) (cL cR : Code) (rs : List (Typed.Fn × Typed.Fn × Cert))
-    (sh add : List Typed.Fn) (e0 : Word) : Bool :=
+def mainOkU (C : CtxCertU) (cL cR : Code) (rs : List (ISA.RV64.Typed.Fn × ISA.RV64.Typed.Fn × Cert))
+    (sh add : List ISA.RV64.Typed.Fn) (e0 : Word) : Bool :=
   C.pcs.all (fun p => !C.entry p) && dynOkB C cL cR &&
   rs.all (fun x => regionChecks cL cR x.1 x.2.1 x.2.2 add sh &&
     regionFitsC C.toCtxCert 0 x.1 x.2.1 x.2.2 add sh && noEcallDomB cR (regionDR x.2.1 add)) &&
   C.toCtxCert.okPt e0 && C.toCtxCert.noRa e0
 
-structure MainFactsU (C : CtxCertU) (cL cR : Code) (rs : List (Typed.Fn × Typed.Fn × Cert))
-    (sh add : List Typed.Fn) (e0 : Word) : Prop where
+structure MainFactsU (C : CtxCertU) (cL cR : Code) (rs : List (ISA.RV64.Typed.Fn × ISA.RV64.Typed.Fn × Cert))
+    (sh add : List ISA.RV64.Typed.Fn) (e0 : Word) : Prop where
   noEnt : ∀ p ∈ C.pcs, C.entry p = false
   dyn : ∀ p ∈ C.dyns, (∃ rd rs1 off, cL.instr p = some (.jalr rd rs1 off)) ∧
     cR.instr p = cL.instr p ∧ C.domL.mem p ∧ C.domR.mem p ∧ allAgr (C.agr p) = true
@@ -189,7 +189,7 @@ abbrev ReachedK (M : Code → State → State → Prop) (C : CtxCertU) (cL : Cod
 /-- **H-entry**: at each region entry the original reaches, `sp` is 16-aligned and the region's
     signature precondition holds. -/
 def EntryHyp (M : Code → State → State → Prop) (C : CtxCertU) (cL : Code)
-    (rs : List (Typed.Fn × Typed.Fn × Cert)) (T : Typed.TokEnv) (s0 : State) : Prop :=
+    (rs : List (ISA.RV64.Typed.Fn × ISA.RV64.Typed.Fn × Cert)) (T : Typed.TokEnv) (s0 : State) : Prop :=
   ∀ l, Reached M C cL s0 l → l.exit = none → ∀ x ∈ rs, l.pc = x.1.entry →
     aligned (l.reg 2) 16 ∧ ∃ a : Logic.Val × Typed.TokFp, x.1.sig.Pre T a.1 a.2 l
 
@@ -296,7 +296,7 @@ def MissHyp (M : Code → State → State → Prop) (C : CtxCertU) (cL : Code) (
 
 /-- **H-fp**: at each reached region entry, the candidate's permission reads no byte of `Z`. -/
 def FpHyp (M : Code → State → State → Prop) (C : CtxCertU) (cL : Code)
-    (rs : List (Typed.Fn × Typed.Fn × Cert)) (T : Typed.TokEnv) (Z : Word → Prop) (s0 : State) :
+    (rs : List (ISA.RV64.Typed.Fn × ISA.RV64.Typed.Fn × Cert)) (T : Typed.TokEnv) (Z : Word → Prop) (s0 : State) :
     Prop :=
   ∀ l, Reached M C cL s0 l → l.exit = none → ∀ x ∈ rs, l.pc = x.1.entry →
     ∀ a : Logic.Val × Typed.TokFp, x.2.1.sig.Pre T a.1 a.2 l →
@@ -467,7 +467,7 @@ theorem fpHyp_empty {M : Code → State → State → Prop} {T : Typed.TokEnv} {
   fun _ _ _ _ _ _ _ _ _ _ h => h
 
 /-- No region of the candidate reads memory: no entry capability and no stack frame. -/
-def noFpB (rs : List (Typed.Fn × Typed.Fn × Cert)) : Bool :=
+def noFpB (rs : List (ISA.RV64.Typed.Fn × ISA.RV64.Typed.Fn × Cert)) : Bool :=
   rs.all fun x => x.2.1.sig.entryCaps.isEmpty && x.2.1.sig.stack == 0
 
 /-- Candidate regions that read no memory satisfy H-fp for every zone. -/

@@ -6,7 +6,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../../lean"
 
 groups=(
-  "rv64-typed:NoCompiler/Typed/Checker/Soundness"
+  "rv64-typed:NoCompiler/ISA/RV64/Typed/Checker/Soundness"
   "a64-typed:NoCompiler/ISA/AArch64/Typed/Checker/Soundness NoCompiler/ISA/AArch64/Adequacy.lean"
   "armv7em-typed:NoCompiler/ISA/Armv7EM/Typed/Checker/Soundness NoCompiler/ISA/Armv7EM/Adequacy.lean"
   "rv64-rel:NoCompiler/Rel NoCompiler/ISA/RV64/Rel"

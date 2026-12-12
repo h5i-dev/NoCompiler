@@ -1,9 +1,9 @@
-import NoCompiler.Typed.Checker.Soundness
+import NoCompiler.ISA.RV64.Typed.Checker.Soundness
 
 open NoCompiler.Logic
 /-! ArithExt rules on small functions, checked by the kernel. `align`: `andi a0, a0, -8; ret`
     (the −2^k mask) rounds a pointer down to a multiple of 8. -/
-open NoCompiler NoCompiler.Typed
+open NoCompiler NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 namespace TypedTests.ArithExt
 

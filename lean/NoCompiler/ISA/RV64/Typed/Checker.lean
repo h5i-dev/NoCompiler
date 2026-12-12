@@ -1,0 +1,776 @@
+import NoCompiler.Typed.Checker.Call
+import NoCompiler.ISA.RV64.Typed.Checker.Ecall
+import NoCompiler.ISA.RV64.Typed.Checker.Link
+import NoCompiler.ISA.RV64.Typed.Checker.CtlFlow
+
+open NoCompiler.Logic
+
+/-
+The type checker, part 2: the rules for each instruction, frames, returns, the whole function.
+-/
+namespace NoCompiler.ISA.RV64.Typed
+open NoCompiler.Typed NoCompiler.ISA.RV64.Typed
+
+/-- `Code.instr` with the word read through the list: `List` indexing walks only up to the
+    word, while `Array` indexing first takes the image's size, which a kernel check computes
+    by walking the whole image (a linked range with a distant callee is tens of thousands
+    of words). -/
+def _root_.NoCompiler.Code.instrK (c : Code) (pc : Word) : Option Instr :=
+  let off := (pc - c.base).toNat
+  (if off % 4 = 0 then c.words.toList[off / 4]? else none).bind decode
+
+theorem _root_.NoCompiler.Code.instrK_eq (c : Code) (pc : Word) : c.instrK pc = c.instr pc := by
+  simp [Code.instrK, Code.instr, Code.fetch]
+
+namespace Fn
+open NoCompiler.Typed.Fn
+variable (f : Fn)
+
+/-- The type after a register-writing instruction other than a load. -/
+def arith (S : STy) (i : Instr) : Option STy :=
+  let x := f.freshAt S
+  let r := S.reg
+  match i with
+  -- the register writes go through the lowering (`Fn.aluOk`, CtlFlow.lean), which applies these rules
+  | .rop .mul rd a b =>
+    match r a, r b with
+    | some e1, some ⟨c, []⟩ => some (S.setReg rd (some (e1.smul c)))
+    | some ⟨c, []⟩, some e2 => some (S.setReg rd (some (e2.smul c)))
+    -- non-constant operands: `arithExt` (bounded products), else a fresh word
+    | _, _ => f.arithExt S i
+  | .iop .andi rd rs imm =>
+    -- a single bit `2^k` (k ≥ 1) and a negative mask go to `arithExt` (agent U's rules)
+    if 0 ≤ imm.toInt ∧
+        ((List.range 12).any fun k => 1 ≤ k && imm.signExtend 64 == BitVec.twoPow 64 k) = false then
+      -- with a mask `c = 2^k − 1`, also `e ≡ x (mod 2^k)` (the note's table), and the
+      -- quotient named: `e = 2^k·q + x` with `q = x + 1` (so a record that names it matches)
+      let mask : List Constr :=
+        match r rs with
+        | some e =>
+          match (List.range 13).find? (fun k => imm.toInt == 2 ^ k - 1) with
+          | some k => [.dvd (2 ^ k) (e.sub (.var x)),
+                       .eq e (((IExpr.var (x + 1)).smul (2 ^ k)).add (.var x))] ++
+            -- on an xor result: its zero test, from a fact `2^k ∣ y ⇔ 2^k ∣ a − b` (U)
+            (match e.asVar with
+             | some y => ((S.facts.filterMap (xorBitOf k y)).take 1).map (xorZeroFact x k)
+             | none => [])
+          | none => []
+        | none => []
+      some ((S.setReg rd (some (.var x))).addFacts
+        ([.le (.lit 0) (.var x), .le (.var x) (.lit imm.toInt)] ++ mask))
+    else f.arithExt S i
+  | .shift .srli rd rs sh =>
+    match r rs with
+    | some e =>
+      let (u, fs) := urep S (x + 2) e
+      some ((S.setReg rd (some (.var x))).addFacts (fs ++
+        [.eq u (((IExpr.var x).smul (2 ^ sh.toNat)).add (.var (x + 1))),
+         .le (.lit 0) (.var (x + 1)), .lt (.var (x + 1)) (.lit (2 ^ sh.toNat)),
+         .le (.lit 0) (.var x)]))
+    | none => some (anyWord S rd x)
+  -- 32-bit addition and subtraction: the sign-extended low word `x` (the note's table)
+  | .addiw rd rs imm =>
+    some (match r rs with
+      | some e => word32 S rd x (e.add (.lit imm.toInt))
+      | none => anyWord S rd x)
+  | .rwop .addw rd a b =>
+    some (match r a, r b with
+      | some e1, some e2 => word32 S rd x (e1.add e2)
+      | _, _ => anyWord S rd x)
+  | .rwop .subw rd a b =>
+    some (match r a, r b with
+      | some e1, some e2 => word32 S rd x (e1.sub e2)
+      | _, _ => anyWord S rd x)
+  -- every other instruction: the rules of ArithExt.lean (by default a fresh word)
+  | _ => f.arithExt S i
+
+/-- The range of a loaded value (sign or zero extension). -/
+def ldRange (x : Var) : LdOp → List Constr
+  | .lbu => [.le (.lit 0) (.var x), .lt (.var x) (.lit 256)]
+  | .lhu => [.le (.lit 0) (.var x), .lt (.var x) (.lit 65536)]
+  | .lwu => [.le (.lit 0) (.var x), .lt (.var x) (.lit (2 ^ 32))]
+  | .ld => [.le (.lit 0) (.var x), .lt (.var x) (.lit (2 ^ 64))]
+  | .lb => [.le (.lit (-128)) (.var x), .lt (.var x) (.lit 128)]
+  | .lh => [.le (.lit (-32768)) (.var x), .lt (.var x) (.lit 32768)]
+  | .lw => [.le (.lit (-2 ^ 31)) (.var x), .lt (.var x) (.lit (2 ^ 31))]
+
+/-- The access `[a, a + w)` lies in the capability and is aligned. -/
+def inCap (S : STy) (a : IExpr) (w : Nat) (c : HCap) (needRw : Bool) : Bool :=
+  match c.cap.kind with
+  | .bytes b =>
+    (!needRw || b.mode == .rw) && S.ent c.cap.guard &&
+    S.ent (.and (.le b.base a) (.and (.le (a.add (.lit w)) (b.base.add b.len)) (.dvd w a)))
+  | .token _ => false
+
+/-- The constant offset of `a` from the capability's start, when Ψ fixes it. -/
+def constOff (a base : IExpr) : Option Nat :=
+  match (a.sub base).toLin with
+  | ⟨c, []⟩ => if 0 ≤ c then some c.toNat else none
+  | _ => none
+
+/-- The capabilities in search order: first those whose base shares a variable with the
+    address `a` (a failed `inCap` is the expensive case of `ent`), then the rest. -/
+def prefCaps (cs : List HCap) (a : IExpr) : List HCap :=
+  let p (c : HCap) : Bool := match c.cap.kind with
+    | .bytes b => b.base.vars.any a.vars.contains
+    | .token _ => false
+  cs.filter p ++ cs.filter (fun c => !p c)
+
+theorem mem_prefCaps {cs : List HCap} {a : IExpr} {c : HCap} (h : c ∈ prefCaps cs a) :
+    c ∈ cs := by
+  unfold prefCaps at h
+  rcases List.mem_append.1 h with h | h <;> exact (List.mem_filter.1 h).1
+
+/-- The capability an access of `w` bytes at address `a0` lies in: first as `a0`; failing
+    that, as its unsigned representative `u(a0)`, whose facts are added to the type. -/
+def addrE (S : STy) (a0 : IExpr) (w : Nat) (needRw : Bool) : Option (STy × IExpr × HCap) :=
+  match (prefCaps S.caps a0).find? (fun c => inCap S a0 w c needRw) with
+  | some c => some (S, a0, c)
+  | none =>
+    let (u, fs) := urep S (f.freshAt S) a0
+    let S1 := S.addFacts fs
+    ((prefCaps S1.caps u).find? (fun c => inCap S1 u w c needRw)).map fun c => (S1, u, c)
+
+/-- The address of an access `off(rs)` of `w` bytes and the capability it lies in. -/
+def addr (S : STy) (rs : Reg) (off : BitVec 12) (w : Nat) (needRw : Bool) :
+    Option (STy × IExpr × HCap) :=
+  (S.reg rs).bind fun e => f.addrE S (e.add (.lit off.toInt)) w needRw
+
+/-- The value of a byte field at address `a` in any unguarded held capability, `a` a
+    constant offset from its start. -/
+def byteAt (S : STy) (a : IExpr) : Option IExpr :=
+  S.caps.findSome? fun c =>
+    match c.cap.guard, c.cap.kind with
+    | .tt, .bytes b =>
+      (constOff a b.base).bind fun k => (b.fields.find? (fun g => g.off == k && g.byte)).map (·.ty)
+    | _, _ => none
+
+/-- After `lbu` from a read-only capability at a constant offset `k`, the byte there is the
+    loaded value: the capability gains the byte field `k: u8(x)`. -/
+def addByte (S : STy) (op : LdOp) (c : HCap) (a : IExpr) (x : Var) : STy :=
+  match op, c.cap.kind with
+  | .lbu, .bytes b =>
+    if b.mode == .ro then
+      match constOff a b.base with
+      | some k =>
+        let b' := { b with fields := { off := k, ty := .var x, byte := true } :: b.fields }
+        { S with caps := S.caps.map fun d =>
+            if d.id == c.id then { d with cap := { d.cap with kind := .bytes b' } } else d }
+      | none => S
+    else S
+  | _, _ => S
+
+/-- The `n` little-endian bytes at `a` when each is a constant byte field (as `byteAt` finds
+    it). -/
+def constLE (S : STy) (a : IExpr) : Nat → Option Nat
+  | 0 => some 0
+  | n + 1 =>
+    match byteAt S a with
+    | some t =>
+      match t.toLin with
+      | ⟨c, []⟩ =>
+        if 0 ≤ c ∧ c < 256 then (constLE S (a.add (.lit 1)) n).map fun r => c.toNat + 256 * r
+        else none
+      | _ => none
+    | none => none
+
+/-- `constLE` at `a`, or, failing that, at `base + k` for the first byte field `k` of an
+    unguarded capability that Ψ proves equal to `a` (an offset with loop variables). -/
+def constLoad (S : STy) (a : IExpr) (w : Nat) : Option Nat :=
+  match constLE S a w with
+  | some v => some v
+  | none => S.caps.findSome? fun c =>
+    match c.cap.guard, c.cap.kind with
+    | .tt, .bytes b => b.fields.findSome? fun g =>
+      if g.byte then
+        match constLE S (b.base.add (.lit g.off)) w with
+        | some v => if S.ent (.eq a (b.base.add (.lit g.off))) then some v else none
+        | none => none
+      else none
+    | _, _ => none
+
+/-- A constant loaded value, extended as the opcode says. -/
+def constExt (op : LdOp) (v : Nat) : Int :=
+  match op with
+  | .lb | .lh | .lw => if 2 ^ (8 * op.width - 1) ≤ v then (v : Int) - 2 ^ (8 * op.width) else v
+  | _ => v
+
+/-- `lwu` of a 4-byte field `i32(e)` at a constant offset: the loaded `x` is `e` modulo 2^32. -/
+def lwuField (op : LdOp) (c : HCap) (a : IExpr) (x : Var) : List Constr :=
+  match op, c.cap.kind with
+  | .lwu, .bytes b =>
+    match (constOff a b.base).bind fun k =>
+        (b.fields.find? (fun g => g.off == k && !g.byte && g.w4)).map (·.ty) with
+    | some e => [.dvd (2 ^ 32) ((IExpr.var x).sub e)]
+    | none => []
+  | _, _ => []
+
+/-- A load of `op` into `rd` from address `a0`. -/
+def loadE (S : STy) (op : LdOp) (rd : Reg) (a0 : IExpr) : Option STy := do
+  let (S1, a, c) ← f.addrE S a0 op.width false
+  let x := f.freshAt S1
+  let fieldTy : Option IExpr :=
+    match op, c.cap.kind with
+    | .ld, .bytes b =>
+      (constOff a b.base).bind fun k =>
+        (b.fields.find? (fun g => g.off == k && !g.byte && !g.w4)).map (·.ty)
+    -- a 4-byte field (`i32(e)`): the sign-extended word is `e`; else as below
+    | .lw, .bytes b =>
+      ((constOff a b.base).bind fun k =>
+        (b.fields.find? (fun g => g.off == k && !g.byte && g.w4)).map (·.ty)) <|>
+      (constLoad S1 a op.width).map fun v => .lit (constExt op v)
+    | .lbu, _ => byteAt S1 a
+    | .ld, _ => none
+    -- a narrower load of constant byte fields: the constant
+    | _, _ => (constLoad S1 a op.width).map fun v => .lit (constExt op v)
+  match fieldTy with
+  | some t => pure (S1.setReg rd (some t))
+  | none =>
+    pure (addByte ((S1.setReg rd (some (.var x))).addFacts (ldRange x op ++ lwuField op c a x))
+      op c a x)
+
+/-- Fields of `b` that the store to `[a, a + w)` may change are dropped; an 8-byte store at
+    a constant offset replaces the field there. -/
+def storeFields (S : STy) (b : BytesCap) (a : IExpr) (w : Nat) (v : Option IExpr) : List Field :=
+  let keep := b.fields.filter fun g =>
+    S.ent (.or (.le (a.add (.lit w)) (b.base.add (.lit g.off)))
+               (.le ((b.base.add (.lit g.off)).add (.lit 8)) a))
+  match w, constOff a b.base, v with
+  | 8, some k, some t => { off := k, ty := t } :: keep.filter (·.off != k)
+  | _, _, _ => keep
+
+/-- A store of `w` bytes of `v` to address `a0`. -/
+def storeE (S : STy) (w : Nat) (v : Option IExpr) (a0 : IExpr) : Option STy := do
+  let (S1, a, c) ← f.addrE S a0 w true
+  match c.cap.kind with
+  | .bytes b =>
+    let b' := { b with fields := storeFields S1 b a w v }
+    pure { S1 with caps := S1.caps.map fun d =>
+      if d.id == c.id then { d with cap := { d.cap with kind := .bytes b' } } else d }
+  | .token _ => none
+
+/-- Branch facts on the taken and fall-through edges. -/
+def branchFacts (S : STy) (op : BrOp) (e1 e2 : IExpr) : List Constr × List Constr :=
+  let x := f.freshAt S
+  match op with
+  | .beq => ([Constr.eqMod e1 e2], [.not (Constr.eqMod e1 e2)])
+  | .bne => ([.not (Constr.eqMod e1 e2)], [Constr.eqMod e1 e2])
+  | .bltu | .bgeu =>
+    let (u1, f1) := urep S x e1
+    let (u2, f2) := urep S (x + 1) e2
+    let lt := Constr.lt u1 u2
+    let ge := Constr.le u2 u1
+    if op == .bltu then (f1 ++ f2 ++ [lt], f1 ++ f2 ++ [ge]) else (f1 ++ f2 ++ [ge], f1 ++ f2 ++ [lt])
+  | .blt | .bge =>
+    let (u1, f1) := srep S x e1
+    let (u2, f2) := srep S (x + 1) e2
+    let lt := Constr.lt u1 u2
+    let ge := Constr.le u2 u1
+    if op == .blt then (f1 ++ f2 ++ [lt], f1 ++ f2 ++ [ge]) else (f1 ++ f2 ++ [ge], f1 ++ f2 ++ [lt])
+
+/-- The target of a jump or branch at `k` with byte offset `off`. -/
+def target (k : Nat) (off : Int) : Option Nat :=
+  if off % 4 = 0 && 0 ≤ (k : Int) + off / 4 then some ((k : Int) + off / 4).toNat else none
+
+/-- Held capabilities for the `give` clauses: each one exclusive, not the one returned for a
+    borrow, distinct from the others (`used`), and covering the given one. -/
+def giveFrom (S : STy) (θ : Subst) : List Cap → List Nat → Option (List HCap)
+  | [], _ => some []
+  | gc :: gs, used =>
+    match S.caps.find? (fun c => !used.contains c.id && !(c.origin.any (· < f.sig.borrow.length)) &&
+        c.cap.exclusive && S.capSub θ c { id := c.id, origin := c.origin, cap := gc }) with
+    | none => none
+    | some c => (giveFrom S θ gs (c.id :: used)).map (c :: ·)
+
+/-- The return check, under an instantiation of the `out` variables. -/
+def retOkOn (rs : List Reg) (S : STy) (θ : Subst) : Bool :=
+  let σ := f.sig
+  rs.all (fun r => match S.reg r, f.regVar.lookup r with
+    | some e, some x => S.entEqMod e (.var x)
+    | _, _ => false) &&
+  θ.all (fun p => σ.outVars.contains p.1) &&
+  S.sub θ { regs := σ.outRegs, facts := [σ.post] } &&
+  ((σ.give.isEmpty && σ.borrow.all fun b => match b.cap.kind with | .bytes _ => true | .token _ => false) ||
+    (decide (S.depth = 0) && (f.giveFrom S θ σ.give []).isSome)) &&
+  σ.borrow.zipIdx.all fun (b, i) =>
+    S.caps.any fun c => c.origin == some i && S.capSub θ c { id := c.id, origin := some i, cap := b.exitCap }
+
+/-- The return check. -/
+def retOk (S : STy) (θ : Subst) : Bool := f.retOkOn keptRegs S θ
+
+def retWitness (S : STy) : Subst :=
+  let caps := f.sig.borrow.zipIdx.filterMap fun (borrow, index) =>
+    (S.caps.find? (·.origin == some index)).map fun source =>
+      { source with cap := borrow.exitCap }
+  S.instantiate { regs := f.sig.outRegs, facts := [f.sig.post], caps } f.sig.outVars
+
+def ret (S : STy) : Bool :=
+  f.retOk S (f.retWitness S)
+
+/-- The frame slot of an access `off(sp)` inside the frame, if it is one. -/
+def slotAt (S : STy) (rs : Reg) (off : BitVec 12) : Option Nat :=
+  match f.frame with
+  | some F =>
+    if rs == 2 && 0 ≤ off.toInt && F.slotOk S.depth off.toInt.toNat
+    then some off.toInt.toNat else none
+  | none => none
+
+/-- The prologue (Lemma 7 a): `sp` down by the frame size, a `rw` capability per
+    address-taken range, with identities from the record at the next point when it has new
+    ones. -/
+def framePushNew (k : Nat) (S : STy) (F : Frame) (e : IExpr) : List HCap :=
+  let newIds := match f.tyAt (k + 1) with
+    | some S' => (S'.caps.filter (fun (c : HCap) => !S.caps.any (fun d => d.id == c.id))).map (fun (c : HCap) => c.id)
+    | none => []
+  let base := S.caps.foldr (fun (c : HCap) m => max (c.id + 1) m) 0
+  F.addr.zipIdx.map fun (r, j) =>
+    { id := newIds.getD j (base + j), origin := none,
+      cap := { kind := .bytes { base := e.add (.lit ((r.1 : Int) - F.size)), len := .lit r.2,
+                                mode := .rw } } }
+
+/-- The prologue's (last) step from depth `d` (`0`, or the split's `pre`), `e` the entry `sp`:
+    the slots written at depth `d` move `size - d` up. -/
+def framePush (k : Nat) (S : STy) (F : Frame) (e : IExpr) (d : Nat := 0) : STy :=
+  { S with
+    regs := Typed.setBinding S.regs 2 (e.add (.lit (-(F.size : Int))))
+    depth := F.size
+    slots := if d = 0 then [] else S.slots.map fun p => (p.1 + (F.size - d), p.2)
+    caps := S.caps ++ f.framePushNew k S F e }
+
+/-- The capabilities the epilogue needs back: one per address-taken range, exactly. -/
+def framePopCaps (S : STy) (F : Frame) (e : IExpr) : Option (List HCap) :=
+  F.addr.mapM fun (o, l) => S.caps.find? fun c =>
+    c.origin == none && c.cap.guard == .tt &&
+    match c.cap.kind with
+    | .bytes b => b.mode == .rw && S.ent (.eq b.base (e.add (.lit o))) && S.ent (.eq b.len (.lit l))
+    | .token _ => false
+
+/-- The epilogue (Lemma 7 b): the frame's capabilities and slots are dropped, `sp` back. -/
+def framePop (S : STy) (F : Frame) (e : IExpr) (cs : List HCap) (d : Nat := 0) : STy :=
+  { S with
+    regs := Typed.setBinding S.regs 2 (e.add (.lit ((F.size - d : Nat) : Int)))
+    depth := d
+    slots := if d = 0 then [] else S.slots.filterMap fun p =>
+      if F.size - d ≤ p.1 then some (p.1 - (F.size - d), p.2) else none
+    caps := S.caps.filter fun c => !cs.any (·.id == c.id) }
+
+/-- The split prologue's first step (`down`) or the split epilogue's last: between depth 0 and
+    `pre`; no slots kept, no capabilities placed. -/
+def frameMid (S : STy) (F : Frame) (e : IExpr) (down : Bool) : STy :=
+  { S with
+    regs := Typed.setBinding S.regs 2
+      (e.add (.lit (if down then -(F.pre : Int) else (F.pre : Int))))
+    depth := if down then F.pre else 0
+    slots := [] }
+
+/-- The prologue or the epilogue, `addi sp, sp, imm` (Lemma 7): the type after it. -/
+def frameStep (k : Nat) (S : STy) (imm : BitVec 12) : Option STy :=
+  match f.frame, S.reg 2 with
+  | some F, some e =>
+    if S.depth == 0 && F.size != 0 && imm.toInt == -(F.size : Int) then
+      if ((f.framePush k S F e).caps.map (·.id)).Nodup ∧ S.ent (.le (.lit F.size) e) = true ∧
+          S.ent (.lt e (.lit (2 ^ 64))) = true then some (f.framePush k S F e) else none
+    else if S.depth == F.size && F.size != 0 && imm.toInt == (F.size : Int) then
+      match framePopCaps S F e with
+      | some cs => if (cs.map (·.id)).Nodup then some (framePop S F e cs) else none
+      | none => none
+    else if F.pre != 0 && F.size != 0 then
+      -- the split frame (`pre < size` by `frameDeclOk`)
+      if S.depth == 0 && imm.toInt == -(F.pre : Int) then some (frameMid S F e true)
+      else if S.depth == F.pre && imm.toInt == -((F.size - F.pre : Nat) : Int) then
+        let e0 := e.add (.lit F.pre)
+        if ((f.framePush k S F e0 F.pre).caps.map (·.id)).Nodup ∧
+            S.ent (.le (.lit F.size) e0) = true ∧ S.ent (.lt e0 (.lit (2 ^ 64))) = true then
+          some (f.framePush k S F e0 F.pre) else none
+      else if S.depth == F.size && imm.toInt == ((F.size - F.pre : Nat) : Int) then
+        match framePopCaps S F e with
+        | some cs => if (cs.map (·.id)).Nodup then some (framePop S F e cs F.pre) else none
+        | none => none
+      else if S.depth == F.pre && imm.toInt == (F.pre : Int) then some (frameMid S F e false)
+      else none
+    else none
+  | _, _ => none
+
+/-- The rules the lowering's transfers use at point `k` (CtlFlow.lean). -/
+def rules (k : Nat) : CtlFlow.Rules :=
+  ⟨f.branchFacts, f.loadE, f.storeE, f.arith, f.slotAt, f.frameStep k⟩
+
+/-- A load (into `x0` too): through the lowering (a frame slot, else `Fn.loadE`); never into
+    `sp`. -/
+def loadOk (k : Nat) (S : STy) (op : LdOp) (rd rs : Reg) (off : BitVec 12) : Bool :=
+  rd != 2 && CtlFlow.Fn.flowOk f (f.rules k) k S (.load op rd rs off)
+
+/-! ### Calls (the note's 呼出し rule, Lemma 8) -/
+
+/-- The callee's parameters from the registers its `in` clause types by a bare parameter, or
+    from its entry constraint when that fixes them. (Untrusted: the call rule checks the
+    entry constraint under the result.) -/
+def callInst0 (S : STy) (g : Sig) (y : Var) : Option IExpr :=
+  match g.inRegs.find? (fun p => p.2.asVar == some y) with
+  | some (r, _) => S.reg r
+  | none => (pinned y g.pre).map IExpr.lit
+
+/-- A parameter that is a byte field's bare value in a `borrow` clause takes the value of the
+    held byte field at the same address, the clause's base instantiated from the registers.
+    (Untrusted, as `callInst0`.) -/
+def fieldInst (S : STy) (g : Sig) (y : Var) : Option IExpr :=
+  let θ0 : Subst := g.params.filterMap fun z => (callInst0 S g z).map (z, ·)
+  g.borrow.findSome? fun bc =>
+    match bc.cap.kind with
+    | .bytes b => b.fields.findSome? fun fl =>
+        if fl.byte && fl.ty.asVar == some y then
+          byteAt S ((b.base.subst θ0).add (.lit (fl.off : Int)))
+        else none
+    | .token _ => none
+
+def callInst (S : STy) (g : Sig) : Option Subst :=
+  g.params.mapM fun y =>
+    match callInst0 S g y with
+    | some e => some (y, e)
+    | none => (fieldInst S g y).map fun e => (y, e)
+
+/-- The held capabilities at a call: the token conditions; no `take`
+    clause is lent from a capability that came from one of this function's borrows (it must be
+    given back); and every borrow of this function is still held, a byte borrow with its whole
+    range. -/
+def callHeldOk (S : STy) (g : Sig) (ls : List (BytesCap × HCap)) : Bool :=
+  tokHeldOk S g &&
+  (ls.drop g.borrow.length).all (fun p => !(p.2.origin.any (· < f.sig.borrow.length))) &&
+  (f.sig.borrow.zipIdx.all fun (b, i) => S.caps.any fun c =>
+    c.origin == some i && S.ent c.cap.guard &&
+    match c.cap.kind, b.cap.kind with
+    | .bytes hb, .bytes xb => S.ent (.and (.eq hb.base xb.base) (.eq hb.len xb.len))
+    | _, .token _ => true
+    | _, _ => false)
+
+/-- The field is outside every write loan taken from this capability. -/
+def fieldOutsideLoans (S : STy) (ls : List (BytesCap × HCap)) (id : Nat)
+    (held : BytesCap) (field : Field) : Bool :=
+  let start := held.base.add (.lit field.off)
+  ls.all fun (b, c) =>
+    if c.id == id && b.mode == .rw then
+      S.ent (.or (.le (b.base.add b.len) start) (.le (start.add (.lit 8)) b.base))
+    else true
+
+/-- Invalidate only fields that may overlap a write loan. -/
+def clearLent (S : STy) (ls : List (BytesCap × HCap)) (c : HCap) : HCap :=
+  if ls.any (fun p => p.2.id == c.id && p.1.mode == .rw) then
+    match c.cap.kind with
+    | .bytes h => { c with cap := { c.cap with kind := .bytes {
+        h with fields := h.fields.filter (fieldOutsideLoans S ls c.id h) } } }
+    | .token _ => c
+  else c
+
+/-- The constant offset of a guaranteed borrow within a held range. -/
+def borrowFieldOffset (h : BytesCap) (c : Cap) : Option Nat :=
+  match c.kind with
+  | .bytes b => do
+    if c.guard != .tt || b.fields.isEmpty then none else
+      let offset ← constOff b.base h.base
+      let _ ← constOff h.len (b.len.add (.lit (offset : Int)))
+      some offset
+  | .token _ => none
+
+/-- Restore a returned field map at its offsets in the held range. -/
+def restoreBorrowOne (out : Cap) (c : HCap) : HCap :=
+  match c.cap.kind with
+  | .token _ => c
+  | .bytes h =>
+    match out.kind, borrowFieldOffset h out with
+    | .bytes b, some offset =>
+      let fields := b.fields.map fun f => { f with off := offset + f.off }
+      let old := h.fields.filter fun f => !fields.any (fun g => f.off == g.off)
+      { c with cap := { c.cap with kind := .bytes { h with fields := fields ++ old } } }
+    | _, _ => c
+
+/-- Earlier borrow clauses take precedence at the same field offset. -/
+def restoreBorrow (returned : List Cap) (c : HCap) : HCap :=
+  returned.foldr restoreBorrowOne c
+
+def afterBorrow (S : STy) (g : Sig) (ρ : Subst) (ls : List (BytesCap × HCap)) (c : HCap) : HCap :=
+  restoreBorrow (g.borrow.map fun b => b.exitCap.subst ρ) (clearLent S ls c)
+
+/-- The held capabilities `take` clauses are lent from: the callee keeps them. -/
+def takenIds (g : Sig) (ls : List (BytesCap × HCap)) : List Nat :=
+  (ls.drop g.borrow.length).map (·.2.id)
+
+/-- Identities for the capabilities a callee gives, from the record at `k + 1`. -/
+def callIds (k : Nat) (S : STy) : List Nat :=
+  match f.tyAt (k + 1) with
+  | some S' => (S'.caps.filter (fun (c : HCap) => !S.caps.any (fun d => d.id == c.id))).map (·.id)
+  | none => []
+
+/-- The type after the call returns, with the callee's outputs and proved memory effects. -/
+def afterCall (S : STy) (g : Sig) (θ : Subst) (ls : List (BytesCap × HCap)) (ids : List Nat) : STy :=
+  let x := f.freshAt S
+  let ρ := θ ++ g.outVars.zipIdx.map fun (p : Var × Nat) => (p.1, IExpr.var (x + p.2))
+  let base := S.caps.foldr (fun (c : HCap) m => max (c.id + 1) m) 0
+  { S with
+    -- preserved registers kept; the `out` ones typed by the callee; every other one a fresh
+    -- word (after the renamed `out` variables)
+    regs := S.regs.filter (fun p => preservedRegs.contains p.1) ++
+      g.outRegs.map (fun p => (p.1, p.2.subst ρ)) ++
+      ((List.finRange 32).filter fun r => !preservedRegs.contains r && !g.outRegs.any (·.1 == r)).map
+        fun r => (r, IExpr.var (x + g.outVars.length + r.val))
+    facts := g.post.subst ρ :: S.facts
+    caps := (S.caps.filter (fun c => !(takenIds g ls).contains c.id)).map (afterBorrow S g ρ ls) ++
+      g.give.zipIdx.map fun (p : Cap × Nat) =>
+        { id := ids.getD p.2 (base + p.2), origin := none, cap := p.1.subst ρ } }
+
+/-- The words from `f`'s entry that a callee's domain must avoid: `f`'s code, and for a
+    callee that never returns also the word after it, where a last call returns to. -/
+def callSpan (g : Sig) : Nat := if g.noReturn then f.size + 1 else f.size
+
+/-- A call from point `k` of the callee at `t` (in the table), returning to `k + 1`. -/
+def callAt (k : Nat) (S : STy) (t : Word) : Bool :=
+  match f.callees.lookup t with
+  | none => false
+  | some g =>
+    match callInst S g with
+    | none => false
+    | some θ =>
+      (g.inRegs.all fun p => match S.reg p.1 with
+        | some e => S.entEqMod e (p.2.subst θ)
+        | none => false) &&
+      S.ent (g.pre.subst θ) &&
+      decide (S.depth + g.stack ≤ f.sig.stack) &&
+      match lends S g θ with
+      | none => false
+      | some ls =>
+        let S' := f.afterCall S g θ ls (f.callIds k S)
+        lendsApart S ls && (ls.drop g.borrow.length).all (·.2.cap.exclusive) &&
+        f.callHeldOk S g ls &&
+        decide ((S'.caps.map (·.id)).Nodup) && (g.noReturn || f.edge (some k) S' (k + 1))
+
+/-- `jal ra, off` to a callee in the table. -/
+def callOk (k : Nat) (S : STy) (off : BitVec 21) : Bool := f.callAt k S (f.pcOf k + off.signExtend 64)
+
+/-- Architecturally computed target of a register call. -/
+def regCallTarget (base : Word) (off : BitVec 12) : Word :=
+  (base + off.signExtend 64) &&& ~~~1
+
+/-- The two possible source words for each aligned callee address. -/
+def regCallBases (f : Fn) (off : BitVec 12) : List Word :=
+  f.callees.flatMap fun (address, _) =>
+    [address - off.signExtend 64, address + 1 - off.signExtend 64]
+
+/-- The words a register jump `(rs + off) & ~1` may go to, with `rs` a known constant. -/
+def constTgt (S : STy) (rs : Reg) (off : BitVec 12) : Option Link.Tgt :=
+  match S.reg rs with
+  | some e => if e.terms.isEmpty then some (.words [regCallTarget (BitVec.ofInt 64 e.const) off]) else none
+  | none => none
+
+/-- The words a register call may go to: a known constant, or the callees (`callAt`) the
+    register is proved to be one of. -/
+def regTgt (k : Nat) (S : STy) (rs : Reg) (off : BitVec 12) : Option Link.Tgt :=
+  match S.reg rs with
+  | some e =>
+    if e.terms.isEmpty then some (.words [regCallTarget (BitVec.ofInt 64 e.const) off])
+    else
+      let bs := (f.regCallBases off).filter fun base => f.callAt k S (regCallTarget base off)
+      if S.ent (regCallCases e bs) then some (.words (bs.map (regCallTarget · off))) else none
+  | none => none
+
+/-- Every word a jump may go to passes `ok`. -/
+def jumpsAll (ok : Word → Bool) : Option Link.Tgt → Bool
+  | some (.words ws) => ws.all ok
+  | _ => false
+
+/-- `jal ra, off` through the lowering: it links `ra` and jumps to `pc + off`. -/
+def callFlow (k : Nat) (off : BitVec 21) : Bool :=
+  Link.flow Link.noTgt (.jal 1 off) (f.pcOf k) fun q =>
+    q.linked && q.jump == some (.words [f.pcOf k + off.signExtend 64])
+
+/-- `jalr ra, off(rs)` through the lowering: every target the register may give is a callee
+    the call rule accepts (`callAt`). -/
+def callRegOk (k : Nat) (S : STy) (rs : Reg) (off : BitVec 12) : Bool :=
+  Link.flow (f.regTgt k S) (.jalr 1 rs off) (f.pcOf k) fun q =>
+    q.linked && jumpsAll (f.callAt k S) q.jump
+
+/-- A tail call of the callee at `t` (`tail`, 健全性の証明 末尾呼出し): the call's check, at
+    depth 0 with `ra` still the entry's, and the type after the callee returns passes this
+    function's return check (without `ra`: the callee returned through it). -/
+def tailAt (S : STy) (t : Word) : Bool :=
+  match f.callees.lookup t with
+  | none => false
+  | some g =>
+    match callInst S g with
+    | none => false
+    | some θ =>
+      (g.inRegs.all fun p => match S.reg p.1 with
+        | some e => S.entEqMod e (p.2.subst θ)
+        | none => false) &&
+      S.ent (g.pre.subst θ) &&
+      decide (S.depth = 0) && decide (g.stack ≤ f.sig.stack) &&
+      (match S.reg 1, f.regVar.lookup 1 with
+        | some e, some x => S.entEqMod e (.var x)
+        | _, _ => false) &&
+      match lends S g θ with
+      | none => false
+      | some ls =>
+        let S' := f.afterCall S g θ ls []
+        lendsApart S ls && (ls.drop g.borrow.length).all (·.2.cap.exclusive) &&
+        f.callHeldOk S g ls &&
+        decide ((S'.caps.map (·.id)).Nodup) &&
+        f.retOkOn preservedRegs S' (f.retWitness S')
+
+/-- `jalr zero, off(rs)` with `rs` a known constant (clang's `tail f`), through the lowering:
+    a jump to a callee the tail call rule accepts (`tailAt`). -/
+def tailRegOk (k : Nat) (S : STy) (rs : Reg) (off : BitVec 12) : Bool :=
+  Link.flow (constTgt S) (.jalr 0 rs off) (f.pcOf k) fun q =>
+    !q.linked && jumpsAll (f.tailAt S) q.jump
+
+/-- `ret` (`jalr zero, 0(ra)`) through the lowering: a jump to the entry's return address. -/
+def retFlow (k : Nat) : Bool :=
+  Link.flow Link.retTgt (.jalr 0 1 0) (f.pcOf k) fun q => !q.linked && q.jump == some .entryRa
+
+/-- A register write: through the lowering (CtlFlow.lean); `sp` only by the frame rules. -/
+def aluOk (k : Nat) (S : STy) (i : Instr) : Bool := CtlFlow.Fn.flowOk f (f.rules k) k S i
+
+/-- Check instruction `k`, decoded as `i`, at a point of type `S`. -/
+def instrAt (k : Nat) (S : STy) : Instr → Bool
+  -- control transfers: interpreted through the shared lowering (CtlFlow.lean)
+  | .branch op rs1 rs2 off => CtlFlow.Fn.flowOk f (f.rules k) k S (.branch op rs1 rs2 off)
+  | .jal rd off =>
+    if rd == 1 then f.callOk k S off && f.callFlow k off
+    else rd == 0 && CtlFlow.Fn.flowOk f (f.rules k) k S (.jal rd off)
+  | .jalr rd rs1 off =>
+    if rd == 1 then f.callRegOk k S rs1 off
+    else rd == 0 && ((rs1 == 1 && off == 0 && f.ret S && f.retFlow k) || f.tailRegOk k S rs1 off)
+  | .load op rd rs off => f.loadOk k S op rd rs off
+  | .store op rs1 rs2 off => CtlFlow.Fn.flowOk f (f.rules k) k S (.store op rs1 rs2 off)
+  | .ecall => f.ecallOk k S
+  | .unimp => false
+  | .lui rd imm => f.aluOk k S (.lui rd imm)
+  | .auipc rd imm => f.aluOk k S (.auipc rd imm)
+  | .iop op rd rs imm => f.aluOk k S (.iop op rd rs imm)
+  | .addiw rd rs imm => f.aluOk k S (.addiw rd rs imm)
+  | .shift op rd rs sh => f.aluOk k S (.shift op rd rs sh)
+  | .shiftw op rd rs sh => f.aluOk k S (.shiftw op rd rs sh)
+  | .rop op rd a b => f.aluOk k S (.rop op rd a b)
+  | .rwop op rd a b => f.aluOk k S (.rwop op rd a b)
+  | .uop op rd a => f.aluOk k S (.uop op rd a)
+
+/-- Check instruction `k` of the image. -/
+def instr (c : Code) (k : Nat) : Bool :=
+  match f.tyAt k, c.instrK (f.pcOf k) with
+  | some S, some i => f.instrAt k S i
+  | some _, none => false
+  -- no type in the record: no edge reaches the point (every edge needs its target's type)
+  | none, _ => true
+
+/-- The frame fits the stack; its slots and ranges lie inside it and apart (S4). -/
+def frameDeclOk : Bool :=
+  match f.frame with
+  | none => true
+  | some F =>
+    F.size % 16 == 0 && F.size ≤ f.sig.stack && F.slots.Nodup &&
+    F.slots.all (fun j => j % 8 == 0 && j + 8 ≤ F.size) &&
+    F.addr.all (fun r => r.1 + r.2 ≤ F.size) &&
+    ((F.slots.map (fun j => (j, 8)) ++ F.addr).zipIdx.all fun (r, i) =>
+      (F.slots.map (fun j => (j, 8)) ++ F.addr).zipIdx.all fun (q, j) =>
+        i == j || r.1 + r.2 ≤ q.1 || q.1 + q.2 ≤ r.1) &&
+    (F.pre == 0 || (F.pre < F.size && F.pre % 16 == 0))
+
+/-- A signature mentions parameters on entry and parameters and `out` variables on exit. -/
+def Sig.scoped (σ : Sig) : Bool :=
+  (σ.inRegs.all fun p => p.2.vars.all σ.params.contains) &&
+  (σ.pre.vars.all σ.params.contains) &&
+  (σ.borrow.all fun b => b.cap.guard.vars.all σ.params.contains &&
+    match b.cap.kind with
+    | .bytes x => (x.base.vars ++ x.len.vars ++ x.fields.flatMap (·.ty.vars)).all σ.params.contains &&
+        (b.outFields.flatMap (·.ty.vars)).all (fun y => σ.params.contains y || σ.outVars.contains y)
+    | .token _ => true) &&
+  (σ.outRegs.all fun p => p.2.vars.all (fun y => σ.params.contains y || σ.outVars.contains y)) &&
+  (σ.post.vars.all (fun y => σ.params.contains y || σ.outVars.contains y)) &&
+  σ.outVars.Nodup && (σ.outVars.all fun y => !σ.params.contains y)
+
+/-- The call rule requires scoped signatures and caller-saved output registers.
+    A callee giving back a heap region must hold the heap token. -/
+def calleeOk (g : Sig) : Bool :=
+  Sig.scoped g && g.params.Nodup &&
+  (g.entryCaps.all fun c => c.guard == .tt) && g.tokNames.Nodup &&
+  (g.inRegs.all fun p => p.1 != 1) &&
+  (g.outRegs.all fun p => !preservedRegs.contains p.1) &&
+  (g.take.all fun c => c.vars.all g.params.contains) &&
+  (g.give.all fun c => (match c.kind with
+      | .bytes x => (!x.heap || g.tokNames.contains heapTok)
+      | .token _ => true) &&
+    c.vars.all (fun y => g.params.contains y || g.outVars.contains y))
+
+/-- The structural conditions: loops nested, variables apart. -/
+def structOk : Bool :=
+  let σ := f.sig
+  σ.take.all (fun c => c.vars.all σ.params.contains) &&
+  σ.give.all (fun c => c.exclusive &&
+    c.vars.all (fun y => σ.params.contains y || σ.outVars.contains y)) &&
+  (f.callees.all fun p => calleeOk p.2) &&
+  f.frameDeclOk &&
+  σ.borrow.all (fun b => b.cap.guard == .tt) &&
+  (keptRegs.all fun r => (f.regVar.lookup r).isSome) &&
+  (f.protectedVars.Nodup) &&
+  ((List.range f.sig.entryCaps.length).map f.entryId).Nodup &&
+  (f.protectedVars.all (· < f.fresh)) &&
+  -- τ: none (address order) or a permutation of the points
+  (f.tau.isEmpty || (f.tau.length == f.size && (List.range f.size).all f.tau.contains)) &&
+  (f.loops.all fun L => f.pos L.head ≤ f.pos L.last && L.last < f.size &&
+     L.vars.all (fun x => x < f.fresh && !f.protectedVars.contains x) &&
+     L.meas.vars.all (· < f.fresh)) &&
+  decide ((f.loops.map (f.pos ·.head)).Pairwise (· < ·)) &&
+  decide (f.entry.toNat % 4 = 0) && decide (4 * f.size < 2 ^ 64) &&
+  (f.loops.all fun K => f.loops.all fun L =>
+    K.head == L.head || f.pos L.last < f.pos K.head || f.pos K.last < f.pos L.head ||
+    (f.pos K.head < f.pos L.head && f.pos L.last ≤ f.pos K.last) ||
+    (f.pos L.head < f.pos K.head && f.pos K.last ≤ f.pos L.last)) &&
+  -- the signature mentions parameters on entry and parameters and `out` variables on exit
+  (σ.inRegs.all fun p => p.2.vars.all σ.params.contains) &&
+  (σ.pre.vars.all σ.params.contains) &&
+  (σ.borrow.all fun b => b.cap.guard.vars.all σ.params.contains &&
+    match b.cap.kind with
+    | .bytes x => (x.base.vars ++ x.len.vars ++ x.fields.flatMap (·.ty.vars)).all σ.params.contains &&
+        (b.outFields.flatMap (·.ty.vars)).all (fun y => σ.params.contains y || σ.outVars.contains y)
+    | .token _ => true) &&
+  (σ.outRegs.all fun p => p.2.vars.all (fun y => σ.params.contains y || σ.outVars.contains y)) &&
+  (σ.post.vars.all (fun y => σ.params.contains y || σ.outVars.contains y)) &&
+  (σ.outVars.all fun y => !f.protectedVars.contains y) && σ.outVars.Nodup &&
+  -- a function that is not `partial` calls no `partial` function
+  (σ.isPartial || f.callees.all fun p => !p.2.isPartial) &&
+  -- a function that may not exit calls none that may
+  (f.callees.all fun p => p.2.exits == .returns || σ.exits == .mayExit)
+
+/-- The whole function. -/
+def check (c : Code) : Bool :=
+  f.structOk && f.edge none f.initTy 0 && (List.range f.size).all (f.instr c)
+
+/-- `check` from its parts, each its own (smaller) kernel computation (docs/implementation/typed.md
+    "Certificates"): the structure and the entry edge, and every point. -/
+theorem check_of_parts {c : Code} (hs : (f.structOk && f.edge none f.initTy 0) = true)
+    (hi : (List.range f.size).all (f.instr c) = true) : f.check c = true := by
+  unfold check; simp only [Bool.and_eq_true] at hs ⊢; exact ⟨hs, hi⟩
+
+/-- `check_of_parts` with the size given as a literal (`hn := rfl` unfolds only `size`), so
+    assembling the per-point theorems never compares two `List.all` terms by evaluation. -/
+theorem check_of_parts_n {c : Code} {n : Nat} (hn : f.size = n)
+    (hs : (f.structOk && f.edge none f.initTy 0) = true)
+    (hi : (List.range n).all (f.instr c) = true) : f.check c = true :=
+  f.check_of_parts hs (hn ▸ hi)
+
+end Fn
+
+theorem rangeAll_zero (p : Nat → Bool) : (List.range 0).all p = true := rfl
+
+theorem rangeAll_succ {p : Nat → Bool} {n : Nat} (h : (List.range n).all p = true)
+    (hn : p n = true) : (List.range (n + 1)).all p = true := by
+  rw [List.range_succ, List.all_append]; simp [h, hn]
+
+theorem rangeAll_single {p : Nat → Bool} {k : Nat} (h : p k = true) :
+    (List.range' k 1).all p = true := by simpa using h
+
+/-- Join two independently checked consecutive chunks without re-evaluating any check. -/
+theorem rangeAll_join {p : Nat → Bool} {start m n : Nat}
+    (left : (List.range' start m).all p = true)
+    (right : (List.range' (start + m) n).all p = true) :
+    (List.range' start (m + n)).all p = true := by
+  rw [← List.range'_append_1, List.all_append, left, right, Bool.true_and]
+
+end NoCompiler.ISA.RV64.Typed

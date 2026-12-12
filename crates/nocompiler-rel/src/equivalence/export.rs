@@ -47,7 +47,7 @@ pub(crate) fn code_def(name: &str, s: &Side, typed: bool) -> String {
 pub fn header(l: &Side, r: &Side, typed: bool, import: &str) -> String {
     let mut parts = vec![format!("import {import}")];
     if typed {
-        parts.push("import NoCompiler.Typed.Checker.Soundness".into());
+        parts.push("import NoCompiler.ISA.RV64.Typed.Checker.Soundness".into());
     }
     parts.push("set_option maxRecDepth 200000".into());
     parts.push("set_option maxHeartbeats 0".into());
@@ -67,9 +67,13 @@ pub fn header(l: &Side, r: &Side, typed: bool, import: &str) -> String {
         let (_, nl, il) = l.export.as_ref().unwrap();
         let (_, nr, ir) = r.export.as_ref().unwrap();
         parts.push(format!("open {nl} in\ndef sigL : Typed.Sig := sig_{il}"));
-        parts.push(format!("open {nl} in\ndef fnL : Typed.Fn := fn_{il}"));
+        parts.push(format!(
+            "open {nl} in\ndef fnL : ISA.RV64.Typed.Fn := fn_{il}"
+        ));
         parts.push(format!("open {nr} in\ndef sigR : Typed.Sig := sig_{ir}"));
-        parts.push(format!("open {nr} in\ndef fnR : Typed.Fn := fn_{ir}"));
+        parts.push(format!(
+            "open {nr} in\ndef fnR : ISA.RV64.Typed.Fn := fn_{ir}"
+        ));
     }
     parts.push(code_def("L", l, typed));
     parts.push(code_def("R", r, typed));

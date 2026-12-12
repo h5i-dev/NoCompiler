@@ -1,5 +1,5 @@
 import Examples.Musl.WmemsetCerts
-import NoCompiler.Typed.Checker.Soundness.TrackArgs
+import NoCompiler.ISA.RV64.Typed.Checker.Soundness.TrackArgs
 
 /-!
 # musl `wmemset`: functional correctness on top of the type check (hand-written part, T)
@@ -9,7 +9,7 @@ import NoCompiler.Typed.Checker.Soundness.TrackArgs
 arguments (`fillArgs_of_sig`); the type check and the generated table do the rest.
 -/
 namespace NoCompiler.Examples.Musl.Wmemset
-open NoCompiler NoCompiler.Typed NoCompiler.Typed.Track NoCompiler.Typed.Export.wmemset
+open NoCompiler NoCompiler.Typed NoCompiler.Typed.Track NoCompiler.Typed.Export.wmemset NoCompiler.ISA.RV64.Typed
 open NoCompiler.Examples.Musl.WmemsetTable
 
 theorem args_ok {T : TokEnv} {D : Dom} {e : Word} :

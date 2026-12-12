@@ -1,5 +1,5 @@
 import NoCompiler.Tactic.SegmentVC
-import NoCompiler.Typed.Checker.Soundness
+import NoCompiler.ISA.RV64.Typed.Checker.Soundness
 import NoCompiler.Tactic.Safe
 import NoCompiler.ISA.RV64.Rel.Composition.Point
 open NoCompiler.ISA.RV64.Rel
@@ -30,7 +30,7 @@ done:   mv   a0, a2             # 0x101c
   `sum_safe`: the checker supplies safety, termination and the point types. Symbolic segments
   connect the Lean predicates at the loop head and epilogue to the machine code.
 -/
-open NoCompiler NoCompiler.Typed
+open NoCompiler NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 namespace Examples.SumCorrect
 

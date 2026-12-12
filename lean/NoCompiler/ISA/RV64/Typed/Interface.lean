@@ -4,7 +4,7 @@ import NoCompiler.Typed.Interface
 /-! RV64's `Sig.Pre`/`Sig.Post` are `Typed.MachineView.Pre`/`Post` at `machine` (by `rfl`). -/
 namespace NoCompiler.ISA.RV64.Typed
 
-open NoCompiler.Typed NoCompiler.Logic
+open NoCompiler.Typed NoCompiler.Logic NoCompiler.ISA.RV64.Typed
 
 /-- RV64 as a `Typed.MachineView`: 64-bit words, 8-byte fields, sp = x2. -/
 def machine : MachineView where

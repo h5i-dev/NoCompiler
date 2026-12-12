@@ -20,7 +20,7 @@ use super::{ElfFile, Seg, find_symbol, hex, parse_elf, parse_hex, rd, sha256_hex
 /// The library modules an export imports.
 pub(crate) const IMPORTS: [&str; 4] = [
     "NoCompiler.ISA.RV64.Rel.Certificate.InferTyped",
-    "NoCompiler.Typed.Checker.Soundness",
+    "NoCompiler.ISA.RV64.Typed.Checker.Soundness",
     "NoCompiler.Deployment.RV64.Elf.Basic",
     "NoCompiler.Deployment.RV64.Liveness.Dead",
 ];
@@ -204,7 +204,7 @@ pub(crate) fn source(ns: &str, b: &Bound, typed: Option<&TypedPart>) -> Result<S
     if let Some(t) = typed {
         let _ = writeln!(
             s,
-            "/-- The candidate's words. -/\n{}\nopen {ns}.Left in\ndef fnL : Typed.Fn := fn_{f}\nopen {ns}.Right in\ndef fnR : Typed.Fn := fn_{f}\n",
+            "/-- The candidate's words. -/\n{}\nopen {ns}.Left in\ndef fnL : ISA.RV64.Typed.Fn := fn_{f}\nopen {ns}.Right in\ndef fnR : ISA.RV64.Typed.Fn := fn_{f}\n",
             t.code_r,
             f = t.fname
         );

@@ -95,7 +95,7 @@ theorem agree_of_obs {X : Cert} (ho : outsAllB X = true) (hz : X.zone = 0) {l r 
     · subst e; simp [State.reg]
     · exact hreg x e
 
-theorem region_seg {fL fR : Typed.Fn} {X : Cert} (T : Typed.TokEnv) {ret : Word}
+theorem region_seg {fL fR : ISA.RV64.Typed.Fn} {X : Cert} (T : Typed.TokEnv) {ret : Word}
     (hcL : fL.check cL = true) (hcR : fR.check cR = true) (hnL : fL.callees = [])
     (hnR : fR.callees = []) (hpL' : fL.sig.isPartial = false) (hpR' : fR.sig.isPartial = false)
     (hck : checkV cL [(fL.entry, 4 * fL.size)] fL.entry cR [(fR.entry, 4 * fR.size)] fR.entry X = true)
@@ -128,7 +128,7 @@ theorem region_seg {fL fR : Typed.Fn} {X : Cert} (T : Typed.TokEnv) {ret : Word}
     ⟨by rw [heR, ← ag.pc, hpc], fun x => (ag.reg x).symm, ag.trace.symm, ag.exit.symm,
       fun x _ => by rw [ag.mem]⟩
   have rr := regionRefines_of_typedZ (T := T) hcL hcR hnL hnR hpL' hpR' hck ht hpre hu hw hmf
-  have totL := exec_top ((Typed.Fn.check_sound_leaf fL cL T hcL hnL hpL') a l heL hpa)
+  have totL := exec_top ((ISA.RV64.Typed.Fn.check_sound_leaf fL cL T hcL hnL hpL') a l heL hpa)
   refine ⟨inDom [(fL.entry, 4 * fL.size)], inDom [(fR.entry, 4 * fR.size)],
     ⟨by rw [hpc]; exact hin0, hex⟩, subL, subR, fun l' run => ?_⟩
   obtain ⟨r', hr', hob⟩ := rr.matchRun ⟨heL, ⟨a, hpa⟩, heRe, zt⟩

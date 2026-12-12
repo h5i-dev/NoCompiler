@@ -1,9 +1,9 @@
-import NoCompiler.Typed.Checker.Base
+import NoCompiler.ISA.RV64.Typed.Checker.Base
 
 open NoCompiler.Logic
 /-! Tests of the entailment procedure (not part of the core library), checked by the
     kernel (`decide`). -/
-open NoCompiler.Typed
+open NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 namespace TypedTests.Presburger
 def v (x : Nat) : IExpr := .var x

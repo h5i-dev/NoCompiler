@@ -266,6 +266,23 @@ def mem (c : Code) (x : Word) : Prop := (x - c.base).toNat < 4 * c.words.size
     instruction runs. -/
 def Loaded (c : Code) (m : Word → Byte) : Prop :=
   ∀ pc w, c.fetch pc = some w → (read32 m pc).setWidth 32 = w
+theorem fetch_mem {c : Code} {pc : Word} {w : BitVec 32} (h : c.fetch pc = some w) :
+    ∀ k, k < 4 → c.mem (pc + BitVec.ofNat 64 k) := by
+  intro k hk
+  unfold Code.fetch at h
+  dsimp only at h
+  split at h
+  · rename_i hal
+    have hlt : (pc - c.base).toNat / 4 < c.words.size := by
+      refine Classical.byContradiction fun hn => ?_
+      rw [Array.getElem?_eq_none (by omega)] at h; cases h
+    unfold Code.mem
+    have e : pc + BitVec.ofNat 64 k - c.base = (pc - c.base) + BitVec.ofNat 64 k := by bv_omega
+    rw [e, BitVec.toNat_add]
+    have : (BitVec.ofNat 64 k).toNat = k := by simp; omega
+    rw [this]
+    exact Nat.lt_of_le_of_lt (Nat.mod_le _ _) (by omega)
+  · cases h
 end Code
 
 def fetchMem (m : Word → Byte) (pc : Word) : BitVec 32 := (read32 m pc).setWidth 32

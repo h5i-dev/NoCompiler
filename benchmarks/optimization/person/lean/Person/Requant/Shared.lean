@@ -85,9 +85,9 @@ theorem rqR_returns (T : Typed.TokEnv) {s : State}
       t.pc = s.reg 1 ∧ t.exit = none := by
   have domain : [(fnR.entry, 4 * fnR.size)] = DL := by decide
   have sameSignature : fnR.sig = fnL.sig := by decide
-  have hm : Typed.Meets codeR DL fnR.entry T fnR.sig := by
+  have hm : ISA.RV64.Typed.Meets codeR DL fnR.entry T fnR.sig := by
     rw [← domain]
-    exact Typed.Fn.check_sound_leaf fnR codeR T Person.RqFastL4.chkR Person.RqFastL4.calleesR
+    exact ISA.RV64.Typed.Fn.check_sound_leaf fnR codeR T Person.RqFastL4.chkR Person.RqFastL4.calleesR
   let a : Logic.Val × Typed.TokFp :=
     (fun v => if v = 0 then (s.reg 10).toInt else if v = 1 then (s.reg 11).toInt
       else (s.reg 12).toInt, fun _ => [])

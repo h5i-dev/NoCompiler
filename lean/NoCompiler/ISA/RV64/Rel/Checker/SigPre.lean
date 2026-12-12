@@ -1,5 +1,5 @@
 import NoCompiler.ISA.RV64.Rel.Checker.Soundness
-import NoCompiler.Typed.SigCompare
+import NoCompiler.ISA.RV64.Typed.SigCompare
 import NoCompiler.Rel.Checker.SigHyps
 
 open NoCompiler.Logic hiding Cert
@@ -18,7 +18,7 @@ the unary one's (`equiv_of_sig`).
 -/
 namespace NoCompiler.ISA.RV64.Rel
 open NoCompiler.Rel
-open NoCompiler.Typed
+open NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 theorem sigHyps0_holds {T : TokEnv} {ι : Val} {F : TokFp} {s : State} {σ : Sig} (K : Tables)
     (hp : σ.Pre T ι F s) : ∀ p ∈ sigHyps0 σ K, p.holds (ival (entryEnv s) K ι) := by

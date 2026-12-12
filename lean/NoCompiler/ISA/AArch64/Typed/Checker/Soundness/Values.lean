@@ -1,5 +1,5 @@
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Basic
-import NoCompiler.Typed.Checker.Soundness.Word
+import NoCompiler.Typed.Soundness.Word
 import NoCompiler.ISA.Arm.Flags
 
 /-

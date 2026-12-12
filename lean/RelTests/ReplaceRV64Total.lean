@@ -39,7 +39,7 @@ theorem c10 : (1 : Word) + (0xfff : BitVec 12).signExtend 64 = 0 := by decide +k
 
 /-- A call of a checked leaf region: its domain is given as `[(e, n)]` (`hd`, kernel-decided),
     so no tactic unfolds the generated `Fn`. -/
-theorem reach_region {fL : Typed.Fn} {e : Word} {n : Nat}
+theorem reach_region {fL : ISA.RV64.Typed.Fn} {e : Word} {n : Nat}
     (hd : [(fL.entry, 4 * fL.size)] = [(e, n)]) (hcL : fL.check cL = true)
     (hnL : fL.callees = []) (hpL' : fL.sig.isPartial = false) (hsig : sigOkB fL.sig = true)
     (sub : ∀ u, inDom [(e, n)] u → inL u) {s : State} (hpc : s.pc = e)
@@ -50,7 +50,7 @@ theorem reach_region {fL : Typed.Fn} {e : Word} {n : Nat}
   obtain ⟨he, hn⟩ := Prod.mk.inj (List.cons.inj hd).1
   subst he hn
   obtain ⟨a, hpa⟩ := pre_of T0 s hsig
-  have body := exec_top ((Typed.Fn.check_sound_leaf fL cL T0 hcL hnL hpL') a s
+  have body := exec_top ((ISA.RV64.Typed.Fn.check_sound_leaf fL cL T0 hcL hnL hpL') a s
     ⟨hpc, hex, hretD, hretA, hsp⟩ hpa)
   refine Core.Reach.call (entry := (· = s)) (returned := (fL.sig.spec T0).Done a s) (.done rfl) sub
     (fun u e => by subst e; exact body) ?_

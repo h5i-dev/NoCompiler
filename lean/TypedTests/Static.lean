@@ -1,4 +1,4 @@
-import NoCompiler.Typed.Checker.Soundness
+import NoCompiler.ISA.RV64.Typed.Checker.Soundness
 
 open NoCompiler.Logic
 /-! Static data in the Lean checker (I30/I32 with the linked image, docs/implementation/typed.md):
@@ -7,7 +7,7 @@ open NoCompiler.Logic
     `auipc`'s literal then meets `ℓ` in the solver, so the access is allowed; with the address
     as the capability's base after the entry (the export's pinned point types) the field is
     read too (`fn42` below). -/
-open NoCompiler NoCompiler.Typed
+open NoCompiler NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 namespace TypedTests.Static
 

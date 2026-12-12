@@ -2,7 +2,7 @@
 -- (Stage2.lean) for F = f and F = g, namespaces renamed, the shared typed exports kept once; plus
 -- `memfree_ok`. tests/regression/equivalence/replace_loop_{l,r}.s: a main loop calling two replaced leaf functions.
 import NoCompiler.ISA.RV64.Rel.Certificate.InferTyped
-import NoCompiler.Typed.Checker.Soundness
+import NoCompiler.ISA.RV64.Typed.Checker.Soundness
 open NoCompiler.ISA.RV64.Rel
 set_option maxRecDepth 200000
 set_option maxHeartbeats 0
@@ -11,7 +11,7 @@ set_option maxHeartbeats 0
 
 
 namespace RelTests.ReplaceLoop.Left
-open NoCompiler NoCompiler.Typed NoCompiler.Logic
+open NoCompiler NoCompiler.Typed NoCompiler.Logic NoCompiler.ISA.RV64.Typed
 
 /-- `f` (Safe) -/
 def sig_f : Sig :=
@@ -66,7 +66,7 @@ end RelTests.ReplaceLoop.Left
 
 
 namespace RelTests.ReplaceLoop.Right
-open NoCompiler NoCompiler.Typed NoCompiler.Logic
+open NoCompiler NoCompiler.Typed NoCompiler.Logic NoCompiler.ISA.RV64.Typed
 
 /-- `f` (Safe) -/
 def sig_f : Sig :=
@@ -124,11 +124,11 @@ open NoCompiler NoCompiler.Rel
 open RelTests.ReplaceLoop.Left in
 def sigL : Typed.Sig := sig_f
 open RelTests.ReplaceLoop.Left in
-def fnL : Typed.Fn := fn_f
+def fnL : ISA.RV64.Typed.Fn := fn_f
 open RelTests.ReplaceLoop.Right in
 def sigR : Typed.Sig := sig_f
 open RelTests.ReplaceLoop.Right in
-def fnR : Typed.Fn := fn_f
+def fnR : ISA.RV64.Typed.Fn := fn_f
 def codeL : Code := ⟨0x11120#64, #[0x00200493#32, 0x014000ef#32, 0x018000ef#32, 0xfff48493#32, 0xfe049ae3#32, 0xc0001073#32, 0x00151513#32, 0x00008067#32, 0x00350513#32, 0x00008067#32]⟩
 def DL : Dom := [(fnL.entry, 4 * fnL.size)]
 def eL : Word := fnL.entry
@@ -182,11 +182,11 @@ open NoCompiler NoCompiler.Rel
 open RelTests.ReplaceLoop.Left in
 def sigL : Typed.Sig := sig_g
 open RelTests.ReplaceLoop.Left in
-def fnL : Typed.Fn := fn_g
+def fnL : ISA.RV64.Typed.Fn := fn_g
 open RelTests.ReplaceLoop.Right in
 def sigR : Typed.Sig := sig_g
 open RelTests.ReplaceLoop.Right in
-def fnR : Typed.Fn := fn_g
+def fnR : ISA.RV64.Typed.Fn := fn_g
 def codeL : Code := ⟨0x11120#64, #[0x00200493#32, 0x014000ef#32, 0x018000ef#32, 0xfff48493#32, 0xfe049ae3#32, 0xc0001073#32, 0x00151513#32, 0x00008067#32, 0x00350513#32, 0x00008067#32]⟩
 def DL : Dom := [(fnL.entry, 4 * fnL.size)]
 def eL : Word := fnL.entry

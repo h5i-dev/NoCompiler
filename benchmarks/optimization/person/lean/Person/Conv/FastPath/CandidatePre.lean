@@ -19,7 +19,7 @@ capability is the only one that moves; every other one keeps its variables and l
 112 bytes the patch and the guard write. -/
 
 namespace Person.Conv.FastPath.CandidatePre
-open NoCompiler NoCompiler.Typed NoCompiler.Logic
+open NoCompiler NoCompiler.Typed NoCompiler.Logic NoCompiler.ISA.RV64.Typed
 
 abbrev σL : Sig := Person.Conv.FinalImage.σL
 abbrev σB : Sig := Export.conv_body_rq_typed.sig_nc_conv_body

@@ -32,10 +32,10 @@ def C : CtxCert where
 
 def rets : List Word := [0x11134]
 
-def rs : List (Typed.Fn × Typed.Fn × Cert) := [(Left.fn_f, Right.fn_f, F.cert)]
+def rs : List (ISA.RV64.Typed.Fn × ISA.RV64.Typed.Fn × Cert) := [(Left.fn_f, Right.fn_f, F.cert)]
 
 /-- The added helpers of the candidate. -/
-def add : List Typed.Fn := [Right.fn_h]
+def add : List ISA.RV64.Typed.Fn := [Right.fn_h]
 
 theorem ctx_ok : ctxOk C rets cL cR = true := by decide +kernel
 

@@ -1,5 +1,5 @@
 import NoCompiler.ISA.RV64.Rel.Composition.Point
-import NoCompiler.Typed.Checker.Soundness.Prog
+import NoCompiler.ISA.RV64.Typed.Checker.Soundness.Prog
 
 open NoCompiler.Logic hiding Cert
 
@@ -32,7 +32,7 @@ checker knows at every call and `ret` without re-checking the program.
 -/
 namespace NoCompiler.ISA.RV64.Rel
 open NoCompiler.Rel
-open NoCompiler.Typed
+open NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 section defs
 variable (c : Code) (A : Word → State → Prop) (J : Word → List Word)
@@ -303,7 +303,7 @@ theorem Fn.obsAt_of_inv (hst : f.StructSpec) {c : Code} (hinstr : ∀ k < f.size
     have ht : (s0.reg 1 + BitVec.signExtend 64 (0 : BitVec 12)) &&& ~~~1 = s0.reg 1 := by
       have hz : s0.reg 1 + BitVec.signExtend 64 (0 : BitVec 12) = s0.reg 1 := by
         apply BitVec.eq_of_toNat_eq; simp
-      rw [hz]; exact NoCompiler.Typed.and_not_one_of_aligned _ hal'
+      rw [hz]; exact NoCompiler.ISA.RV64.Typed.and_not_one_of_aligned _ hal'
     simp only [exec, hs0, hra, ht, jumpTo, if_pos he.retAligned] at hx
     cases hx
     exact ⟨by simp, hpc ▸ hi⟩
@@ -432,7 +432,7 @@ end callpre
 
 /-- **Theorem D with `MeetsO`**. -/
 theorem Prog.check_soundO {c : Code} {T : TokEnv} {A : Word → State → Prop} {J : Word → List Word} :
-    ∀ (fs : List Fn) (E : NoCompiler.Typed.Env),
+    ∀ (fs : List Fn) (E : NoCompiler.ISA.RV64.Typed.Env),
     (∀ f ∈ fs, noIndirect f c = true) →
     (∀ f ∈ fs, ∀ p ∈ f.callees, ∀ k < f.size, ∀ off : BitVec 21,
       c.instr (f.pcOf k) = some (.jal 1 off) → f.pcOf k + off.signExtend 64 = p.1 →
@@ -440,11 +440,11 @@ theorem Prog.check_soundO {c : Code} {T : TokEnv} {A : Word → State → Prop} 
       A p.1 s₁) →
     (∀ f ∈ fs, ∀ s, A f.entry s → ∀ k < f.size, c.instr (f.pcOf k) = some (.jalr 0 1 0) →
       s.reg 1 ∈ J (f.pcOf k)) →
-    (∀ x ∈ E, MeetsO c A J x.2.2 x.1 T x.2.1) → NoCompiler.Typed.Prog.check c E fs = true →
-    ∀ x ∈ NoCompiler.Typed.Prog.env E fs, MeetsO c A J x.2.2 x.1 T x.2.1
+    (∀ x ∈ E, MeetsO c A J x.2.2 x.1 T x.2.1) → NoCompiler.ISA.RV64.Typed.Prog.check c E fs = true →
+    ∀ x ∈ NoCompiler.ISA.RV64.Typed.Prog.env E fs, MeetsO c A J x.2.2 x.1 T x.2.1
   | [], _, _, _, _, hE, _ => hE
   | f :: fs, E, hni, hG, hR, hE, h => by
-    simp only [NoCompiler.Typed.Prog.check, Typed.checkProgram, Bool.and_eq_true, Bool.not_eq_true'] at h
+    simp only [NoCompiler.ISA.RV64.Typed.Prog.check, Typed.checkProgram, Bool.and_eq_true, Bool.not_eq_true'] at h
     obtain ⟨⟨⟨hc, hnp⟩, hcalls⟩, hrest⟩ := h
     refine Prog.check_soundO fs _ (fun g hg => hni g (List.mem_cons_of_mem _ hg))
       (fun g hg => hG g (List.mem_cons_of_mem _ hg)) (fun g hg => hR g (List.mem_cons_of_mem _ hg))
@@ -524,13 +524,13 @@ theorem hG_of_callSites {f : Fn} {c : Code} {T : TokEnv} {rets : Word → List W
 
 /-- **Theorem D with `MeetsO`**, `A` = `ARet B rets J`, from the Bool checks. -/
 theorem Prog.check_soundR {c : Code} {T : TokEnv} {B : Word → State → Prop}
-    {rets : Word → List Word} {J : Word → List Word} (fs : List Fn) (E : NoCompiler.Typed.Env)
+    {rets : Word → List Word} {J : Word → List Word} (fs : List Fn) (E : NoCompiler.ISA.RV64.Typed.Env)
     (hok : fs.all (fun f => noIndirect f c && retRowsOk f c rets && callSitesOk f c rets J) = true)
     (hB : ∀ f ∈ fs, ∀ p ∈ f.callees, ∀ a s₁, (p.2.spec T).pre a s₁ →
       aligned (s₁.reg Reg.sp) 16 → B p.1 s₁)
     (hE : ∀ x ∈ E, MeetsO c (ARet B rets J) J x.2.2 x.1 T x.2.1)
-    (h : NoCompiler.Typed.Prog.check c E fs = true) :
-    ∀ x ∈ NoCompiler.Typed.Prog.env E fs, MeetsO c (ARet B rets J) J x.2.2 x.1 T x.2.1 := by
+    (h : NoCompiler.ISA.RV64.Typed.Prog.check c E fs = true) :
+    ∀ x ∈ NoCompiler.ISA.RV64.Typed.Prog.env E fs, MeetsO c (ARet B rets J) J x.2.2 x.1 T x.2.1 := by
   have hf : ∀ f ∈ fs, noIndirect f c = true ∧ retRowsOk f c rets = true ∧
       callSitesOk f c rets J = true := by
     intro f hf

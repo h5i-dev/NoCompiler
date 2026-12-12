@@ -1,6 +1,6 @@
 import NoCompiler.Rel.Replacement.Composition.Safe
 import NoCompiler.ISA.RV64.Rel.Replacement.Context
-import NoCompiler.Typed.Checker.Soundness.Prog
+import NoCompiler.ISA.RV64.Typed.Checker.Soundness.Prog
 open NoCompiler.ISA.RV64.Rel
 
 open NoCompiler.Logic hiding Cert
@@ -26,8 +26,8 @@ contract as the refinement of `Rel/NoCompiler.ISA.RV64.Rel.Replacement.Context.w
   (`wholeRefine`) and the candidate memory safe under `main`'s permission, fault free and total
   inside the candidate's domain.
 -/
-namespace NoCompiler.Typed
-
+namespace NoCompiler.ISA.RV64.Typed
+open NoCompiler.Typed
 /-! ## The typed check reads the image only at the function's points -/
 
 theorem Fn.instr_congr (f : Fn) {c c' : Code} {k : Nat}
@@ -86,8 +86,7 @@ theorem check_fn {c : Code} {E : Env} {fs : List Fn} (h : Prog.check c E fs = tr
 
 end Prog
 
-end NoCompiler.Typed
-
+end NoCompiler.ISA.RV64.Typed
 namespace NoCompiler.ISA.RV64.Rel.Replacement.Safe
 open NoCompiler.Rel
 open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context NoCompiler.Rel.Replacement.Safe
@@ -97,7 +96,7 @@ open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context NoCom
     (`SafeS`), no reached state is stuck (`FaultFreeS`), and every run leaves `D` (or exits) where
     the signature's `Done` holds. -/
 theorem safe_of_meets {c : Code} {D : Dom} {entry : Word} {T : Typed.TokEnv} {σ : Typed.Sig}
-    (hM : Typed.Meets c D entry T σ) {a : Logic.Val × Typed.TokFp} {s0 : State}
+    (hM : ISA.RV64.Typed.Meets c D entry T σ) {a : Logic.Val × Typed.TokFp} {s0 : State}
     (he : Entry D entry s0) (hpre : (σ.spec T).pre a s0) :
     SafeS (stepOf c) (Step c ((σ.spec T).perm a s0)) (inDom D) s0 ∧
       FaultFreeS (stepOf c) (inDom D) s0 ∧
@@ -107,8 +106,8 @@ theorem safe_of_meets {c : Code} {D : Dom} {entry : Word} {T : Typed.TokEnv} {σ
     (exec_iff_core_live.mp (hM a s0 he hpre))
 
 section
-variable {C : CtxCert} {rets : List Word} {cL cR : Code} {rs : List (Typed.Fn × Typed.Fn × Cert)}
-  {hs sh : List Typed.Fn} {fM : Typed.Fn} {T : Typed.TokEnv} {A N : Nat}
+variable {C : CtxCert} {rets : List Word} {cL cR : Code} {rs : List (ISA.RV64.Typed.Fn × ISA.RV64.Typed.Fn × Cert)}
+  {hs sh : List ISA.RV64.Typed.Fn} {fM : ISA.RV64.Typed.Fn} {T : Typed.TokEnv} {A N : Nat}
 
 /-- **Safety and total equivalence of the candidate.** From the certificates of `wholeRefine`
     and the candidate's whole-program typed check `fs` (closed, `main` in its environment with
@@ -119,8 +118,8 @@ variable {C : CtxCert} {rets : List Word} {cL cR : Code} {rs : List (Typed.Fn ×
       exiting) where `main`'s signature holds. -/
 theorem safe_equiv (hok : ctxOk C rets cL cR = true) (hm : mainOk C cL cR rs hs sh A N fM rets = true)
     (ht : ∀ x ∈ rs, TableOk x.2.2.table) (hdet : Core.Det (stepOf cR) (inDom C.domR))
-    {fs : List Typed.Fn} (hP : Typed.Prog.check cR [] fs = true)
-    (hmain : (fM.entry, fM.sig, C.domR) ∈ Typed.Prog.env [] fs)
+    {fs : List ISA.RV64.Typed.Fn} (hP : ISA.RV64.Typed.Prog.check cR [] fs = true)
+    (hmain : (fM.entry, fM.sig, C.domR) ∈ ISA.RV64.Typed.Prog.env [] fs)
     {a : Logic.Val × Typed.TokFp} {s0 : State} (he : Entry C.domL fM.entry s0)
     (hR0 : ¬ C.domR.mem (s0.reg 1)) (hpre : (fM.sig.spec T).pre a s0) :
     Core.TotalRefine (stepOf cL) (stepOf cR) (inDom C.domL) (inDom C.domR)
@@ -128,8 +127,8 @@ theorem safe_equiv (hok : ctxOk C rets cL cR = true) (hm : mainOk C cL cR rs hs 
     SafeS (stepOf cR) (Step cR ((fM.sig.spec T).perm a s0)) (inDom C.domR) s0 ∧
     FaultFreeS (stepOf cR) (inDom C.domR) s0 ∧
     Core.Exec (stepOf cR) (inDom C.domR) ((fM.sig.spec T).Done a s0) s0 := by
-  have hM : Typed.Meets cR C.domR fM.entry T fM.sig :=
-    Typed.Prog.check_sound_closed hP _ hmain
+  have hM : ISA.RV64.Typed.Meets cR C.domR fM.entry T fM.sig :=
+    ISA.RV64.Typed.Prog.check_sound_closed hP _ hmain
   have heR : Entry C.domR fM.entry s0 := ⟨he.pc, he.live, hR0, he.retAligned, he.sp⟩
   exact ⟨wholeRefine hok hm ht hdet he hR0 hpre, safe_of_meets hM heR hpre⟩
 

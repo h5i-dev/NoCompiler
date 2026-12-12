@@ -3,8 +3,6 @@ import NoCompiler.Rel.Replacement.Checker.RelatedEntries
 import NoCompiler.ISA.AArch64.Rel.Spec
 import NoCompiler.ISA.AArch64.Typed.Sem
 import NoCompiler.ISA.AArch64.Ext.Lemmas
-import NoCompiler.ISA.RV64.Rel.Checker.Soundness
-open NoCompiler.ISA.RV64.Rel
 
 /-!
 # The AArch64 relational theorems

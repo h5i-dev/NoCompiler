@@ -1,7 +1,7 @@
 import NoCompiler.ISA.RV64.Rel.Checker.SigPre
 import NoCompiler.ISA.AArch64.Rel.SigPre
 
-open NoCompiler NoCompiler.Typed
+open NoCompiler NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 private def left : Sig :=
   { params := [0], inRegs := [(⟨10, by decide⟩, .var 0)], stack := 16
