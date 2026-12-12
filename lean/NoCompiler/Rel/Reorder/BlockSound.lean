@@ -9,7 +9,7 @@ keeps the entry registers, the uninterpreted functions and every memory name but
 -/
 
 namespace NoCompiler.Rel.Reorder
-open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Shared
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.Shared
 
 section
 variable {Img DomT : Type} (I : Isa Img DomT) (dec : Path → Tm → Option Bool)

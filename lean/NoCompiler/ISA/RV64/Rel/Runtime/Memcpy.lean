@@ -8,7 +8,6 @@ The contract is deliberately keyed by decoded code and the concrete ABI.
 Other implementations and sizes need independent evidence. -/
 
 namespace NoCompiler.ISA.RV64.Rel.Runtime.Memcpy
-open NoCompiler.Rel NoCompiler.Rel.Runtime
 
 /-- Four-byte implementation using t0 as the only general-purpose scratch. -/
 structure WordLeaf (c : Code) (entry : Word) : Prop where

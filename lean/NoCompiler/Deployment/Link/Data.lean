@@ -5,7 +5,6 @@ loader must establish the bytes at each runtime address. Neither ELF byte
 equality nor a pointer correspondence grants runtime read permission. -/
 
 namespace NoCompiler.Deployment.Link.Data
-open NoCompiler.Rel
 
 /-- A mapped byte range. The offset from its base is measured in bytes. -/
 def LoadedBytes (m : Word → Byte) (base : Word) (bytes : Array Byte) : Prop :=

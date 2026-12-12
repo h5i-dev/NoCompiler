@@ -5,7 +5,7 @@ import Person.Conv.FastPath.Epilogue
 /-! Output placement for the candidate cut. The placement facts refer to
 the actual byte spans of the output and of the block's stack allocation. -/
 namespace Person.Fast.FirstCellLayout
-open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
 open Person.ConvNest
 
 def orderedOutput : Tm :=

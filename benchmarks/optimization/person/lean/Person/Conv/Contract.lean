@@ -93,7 +93,7 @@ theorem agz_refl (s : State) : AgZ (fun _ => False) s s :=
 theorem abi_keep : ∀ q : NoCompiler.Reg, abiV (some q) = true →
     q ∈ Person.ConvReorder.keepE ∨ q = 0 ∨ q = 3 ∨ q = 4 := by decide
 
-open NoCompiler.ISA.RV64.Rel.Gen (FinalFrom) in
+open NoCompiler.Rel.Gen (FinalFrom) in
 /-- The returns' agreement (`FinalFrom` over `keepE`, the 2400 bytes below `sp` excluded, `gp`/`tp`
     unwritten on both sides) is the LP64 observation. -/
 theorem obs_of_final {s l' r' : State}

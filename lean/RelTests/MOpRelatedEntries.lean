@@ -3,7 +3,7 @@ import NoCompiler.ISA.Armv7EM.Rel.Main
 
 namespace RelTests.MOpRelatedEntries
 
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.Symbolic.MicroOp NoCompiler.ISA.RV64.Rel.Gen
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Symbolic.MicroOp NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen
 
 private def cert : Cert where
   outs := [⟨0, by decide⟩]

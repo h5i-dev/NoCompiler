@@ -23,7 +23,6 @@ at the right one's, any two runs that end are observably equal. Together with th
 (`NoCompiler.ISA.RV64.Rel.equiv_of_meets`).
 -/
 namespace NoCompiler.ISA.RV64.Rel
-open NoCompiler.Rel
 
 /-- A finished execution inside `D`: from `s` to the first final state `s'`. -/
 inductive Run (c : Code) (D : Dom) : State → State → Prop

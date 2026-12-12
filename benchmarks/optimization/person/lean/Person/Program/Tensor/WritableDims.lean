@@ -3,7 +3,7 @@ open NoCompiler.ISA.RV64.Rel
 
 namespace Person.Program.Tensor.WritableDims
 
-open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf
 open Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse
 
 set_option maxRecDepth 12000

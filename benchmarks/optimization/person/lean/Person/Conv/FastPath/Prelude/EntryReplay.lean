@@ -144,7 +144,7 @@ theorem checked : replaySegment code domain cuts fuel entry seed tree = some out
 end RBody
 
 namespace PersonReplayChecks
-open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen
 open NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf
 
 /-- The finite image check compares fetched raw words, even at unvisited holes. -/

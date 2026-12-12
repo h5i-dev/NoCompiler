@@ -8,7 +8,7 @@ resolution of each `Add` (`add_resolution`) and the conv entry from the caller's
 (`add_conv_from_temp`). -/
 
 namespace Person.Program.Dispatch.ResolverRegistration
-open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf
 open Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse
 open Person.Program.Caller.Provenance Person.Program.Tensor.EvalFrame
 set_option maxRecDepth 12000

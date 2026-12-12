@@ -7,7 +7,7 @@ set_option maxHeartbeats 2500000
 namespace Person.Fast
 
 namespace PersonFullUse
-open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen
 
 /-- Use small checked slices to replay a full-image concrete run. All steps
     still belong to the original machine and the caller's full domain. -/

@@ -23,7 +23,7 @@ set_option maxRecDepth 100000
 
 namespace Person.ConvFinal
 open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context NoCompiler.Deployment.RV64
-open NoCompiler.Deployment.RV64.Elf NoCompiler.ISA.RV64.Rel.Gen
+open NoCompiler.Deployment.RV64.Elf NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen
 open Person.ConvCodes (bindB_append bindB_zeros jumpW)
 open Person.RqContract (DL)
 

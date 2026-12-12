@@ -2,7 +2,7 @@ import Person.Generated.Replay.Right
 import Person.Conv.FastPath.Right.Frame
 set_option maxRecDepth 200000
 set_option maxHeartbeats 0
-open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder Person.Fast.R
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder Person.Fast.R
 namespace Person.Fast.R
 set_option profiler true
 set_option profiler.threshold 100

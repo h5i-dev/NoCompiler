@@ -17,7 +17,7 @@ head visit:
   fresh memory outside its buffer read its head memory (`redir`).
 -/
 namespace NoCompiler.Rel.Reorder
-open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen
 
 /-- A buffer invariant: words `base + 8i`, `i < N`, are `h` with `cv := i`. -/
 structure BufInv where

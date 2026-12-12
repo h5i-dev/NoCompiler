@@ -12,7 +12,7 @@ uninterpreted functions are `uL` (`NoCompiler.ISA.RV64.Rel.Lowered.machU uL`): a
 to `uf k a0 a1 a2`. The code is never executed again at a call.
 -/
 namespace Person.RqContract
-open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen
 
 /-- requant's bytes. -/
 def DL : Dom := [(0x8dbf4, 140)]

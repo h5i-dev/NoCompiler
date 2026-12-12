@@ -32,7 +32,6 @@ theorem entryDomain_fetch {L R : Code} {entries : List (Word × BitVec 32)}
 end NoCompiler.Code
 
 namespace NoCompiler.Deployment.Link
-open NoCompiler.Rel
 
 theorem reuseDecodedRegion {L R : Code} {P : Perm} {D : Dom}
     {Q : State → Prop} {s : State}

@@ -7,7 +7,7 @@ entry and the packed values it reads (`packed_values`, `packed_from_end`), and t
 segment without a map jump (`frame_without_map`, `preserve_without_map`). -/
 
 namespace Person.Fast.PairCellRightSegment
-open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
 open NoCompiler.ISA.RV64.Rel.Replacement.Context (domSubAll_sub)
 open Person.Fast.R (certSpec replayCode)
 

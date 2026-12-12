@@ -1,7 +1,6 @@
 import NoCompiler.Rel.Checker.Gen.MicroOp
 import NoCompiler.Rel.Symbolic.MicroOp.Memory
 import NoCompiler.ISA.RV64.Lower
-open NoCompiler.ISA.RV64.Rel
 
 /-!
 The RV64 symbolic step of the generic relational checker (`NoCompiler.ISA.RV64.Rel.Gen`), read off the RV64 lowering

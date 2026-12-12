@@ -8,7 +8,7 @@ registers), outside the zone, `N·k = len`; and, over two copies of the cut (`Tm
 of different ranks have different cells. With `spec_seg` they give `Side.Ok` (`spec_ok`).
 -/
 namespace NoCompiler.Rel.Reorder
-open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen
 
 section
 variable {Img DomT : Type} (I : Isa Img DomT) (dec : Path → Tm → Option Bool) (S : Spec)

@@ -12,7 +12,7 @@ the fast requant's own contract (`rqR0_sem`) with the equality `rq_eq`. The orig
 the same term in a0 once the candidate's call site shows `preT`.
 -/
 namespace Person.RqContract
-open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen
 
 /-- Boolean conjunction of two conditions. -/
 def andT (p q : Tm) : Tm := .ite p q (.blit false)

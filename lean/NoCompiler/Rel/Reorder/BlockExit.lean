@@ -13,7 +13,7 @@ valuation that extends the block's start valuation.
 -/
 
 namespace NoCompiler.Rel.Reorder
-open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Shared
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.Shared
 
 /-- Words over the entry variables and `vs` (no memory, no segment-start registers). -/
 def Tm.wordsIn (vs : List Nat) : Tm → Bool
