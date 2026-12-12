@@ -577,7 +577,7 @@ pub(crate) fn write_search_check(out: &mut String, id: &str) {
     let _ = writeln!(
         out,
         "{SEARCH_CHECK_START}{id} : fn_{id}.check code = true := by {}\n",
-        crate::prove::decide_tactic()
+        nocompiler_proof::axioms::decide_tactic()
     );
 }
 
@@ -1170,7 +1170,7 @@ pub fn to_lean_text(
                 o,
                 "set_option maxRecDepth 100000 in\n/-- Theorem D's check (`native_decide`, or the kernel under kernel-only). -/\ntheorem prog_checked : Prog.check code {env} prog = true := by\n  simp only [prog, Prog.check, NoCompiler.Generic.Typed.checkProgram, {}, Bool.true_and]\n  {}\n",
                 chks.join(", "),
-                crate::prove::decide_tactic()
+                nocompiler_proof::axioms::decide_tactic()
             );
             if !ext.is_empty() {
                 let _ = writeln!(

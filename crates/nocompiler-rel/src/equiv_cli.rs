@@ -392,7 +392,7 @@ impl EquivArgs {
             lemmas: f.lemmas,
             goal_secs: f.goal_secs,
             goal_rounds: f.goal_rounds,
-            kernel: d.kernel || nocompiler_typed::prove::kernel_only(),
+            kernel: d.kernel || nocompiler_proof::axioms::kernel_only(),
             require_typed: d.require_typed,
             strategy: f.strategy,
             cert: self.cert,

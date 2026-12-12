@@ -1,6 +1,6 @@
 //! Collect untrusted certificates from compiled Lean evaluation and render the
 //! per-point kernel checks used by the proof command.
-use crate::lean_runtime::{self, Completion, Limits, Mode};
+use nocompiler_proof::lean_runtime::{self, Completion, Limits, Mode};
 use std::{
     collections::{BTreeMap, BTreeSet},
     fmt::Write as _,

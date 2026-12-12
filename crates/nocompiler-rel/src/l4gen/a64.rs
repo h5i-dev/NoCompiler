@@ -477,7 +477,7 @@ proof replaces it).\n-/\n\
     }
 
     fn sig_pre_thms(&self, cert: &str) -> Result<String, String> {
-        let dec = nocompiler_typed::prove::decide_tactic();
+        let dec = nocompiler_proof::axioms::decide_tactic();
         let (_, pres) = split_list(cert, "pre := [", "pre")?;
         let mut t = String::new();
         let mut names = Vec::new();
@@ -498,7 +498,7 @@ proof replaces it).\n-/\n\
     }
 
     fn region_ok_body(&self, sig_pre: &str) -> String {
-        let dec = nocompiler_typed::prove::decide_tactic();
+        let dec = nocompiler_proof::axioms::decide_tactic();
         format!(
             "theorem left_ok : (A64.Rel.typedLeafOk fnL codeL && fnL.callees.isEmpty) = true := by {dec}\n\n\
 theorem right_ok : (A64.Rel.typedLeafOk fnR codeR && fnR.callees.isEmpty) = true := by {dec}\n\n\

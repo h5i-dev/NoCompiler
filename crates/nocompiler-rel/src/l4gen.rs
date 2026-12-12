@@ -1045,7 +1045,7 @@ impl L4Args {
             Some(c) => isa.sig_pre_thms(c)?,
             None => String::new(),
         };
-        let dec = nocompiler_typed::prove::decide_tactic();
+        let dec = nocompiler_proof::axioms::decide_tactic();
         let free_str = if free {
             format!("theorem free_ok : freePre fnL.sig = true := by {dec}\n")
         } else {

@@ -3,9 +3,9 @@
 #![allow(unused_imports)]
 
 use crate::{rules, sigpre};
-use nocompiler_typed::{
+use nocompiler_proof::{
+    axioms::{AxiomPolicy, Evidence},
     lean_runtime::{self, Completion, Limits, Mode, Run},
-    prove::{AxiomPolicy, Evidence},
 };
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};

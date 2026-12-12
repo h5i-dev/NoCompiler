@@ -15,7 +15,7 @@
 //!
 //! Nothing here is trusted: the verdict is a Lean theorem whose axioms are checked.
 
-use nocompiler_typed::prove::Evidence;
+use nocompiler_proof::axioms::Evidence;
 use serde_json::{Map, Value, json};
 use std::path::Path;
 

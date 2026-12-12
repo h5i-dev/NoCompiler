@@ -322,7 +322,7 @@ pub(crate) fn write_link_certificates(
     profile: &str,
 ) {
     // the proof mode: one guarded `native_decide` per check by default (docs/trust.md)
-    let native = crate::prove::native_option_in();
+    let native = nocompiler_proof::axioms::native_option_in();
     for (_, id) in functions {
         let _ = writeln!(
             out,

@@ -1304,7 +1304,7 @@ fn run(frontend: &Frontend, args: &Args, dir: &Path, mode: Mode, target: Target)
     let lean = args
         .lean_dir
         .clone()
-        .unwrap_or_else(nocompiler_typed::prove::default_lean_dir);
+        .unwrap_or_else(nocompiler_proof::lean_dir::default_lean_dir);
     let (rules, invariant_report) = refine_invariants(
         &declared,
         candidates,

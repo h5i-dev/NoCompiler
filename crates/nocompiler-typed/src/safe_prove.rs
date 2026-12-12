@@ -32,9 +32,9 @@
 //! `KERNEL_LOGDIR`.
 
 use crate::toolchain::{cflags_for, clang, env_or, lean_dir, link, root, run, typed_command};
-use crate::{
+use nocompiler_proof::{
+    axioms::{AxiomPolicy, Evidence},
     lean_runtime::{self, Completion, Limits, Mode},
-    prove::{AxiomPolicy, Evidence},
 };
 use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
@@ -55,7 +55,7 @@ pub struct Args {
     #[arg(long, requires = "ledger")]
     ledger_from: Option<String>,
     /// Memory limit per Lean job, e.g. 4G (KERNEL_MEM).
-    #[arg(long, value_parser = crate::toolchain::memory_limit)]
+    #[arg(long, value_parser = nocompiler_proof::lean_runtime::memory_limit)]
     mem: Option<String>,
     /// Time limit per Lean job in seconds (KERNEL_TIMEOUT).
     #[arg(long, value_parser = clap::value_parser!(u64).range(1..=i64::MAX as u64))]
@@ -76,7 +76,7 @@ struct Opts {
 }
 
 fn mem_bytes(s: &str) -> u64 {
-    crate::toolchain::memory_bytes(s).unwrap_or(4 << 30)
+    nocompiler_proof::lean_runtime::memory_bytes(s).unwrap_or(4 << 30)
 }
 
 /// A `/proc/meminfo` field in bytes; `None` where there is no such file (macOS, Windows).
@@ -288,7 +288,7 @@ fn prove(o: &Opts, head: &str, args: &str, name: &str, tmp: &Path) -> Map<String
         theorem: &theorem,
         policy: AxiomPolicy::configured(),
     };
-    let native = crate::prove::native_option_in();
+    let native = nocompiler_proof::axioms::native_option_in();
     let text = evidence.module(&format!(
         "{head}set_option maxRecDepth 100000 in\n{native}theorem {theorem} : fn_{id}.check {args} = true := by {CHECK_TACTIC}\n"
     ));
@@ -475,7 +475,7 @@ fn write_ledger(
 ) -> Result<(), String> {
     let led = json!({
         "checker": "nocompiler safe prove",
-        "meaning": if crate::prove::kernel_only() { "proved: Fn.check_sound with a kernel proof of fn.check on the linked image (standard axioms only); checked: the Rust checker alone (trusted)" } else { "proved: Fn.check_sound with a proof of fn.check on the linked image (native_decide: standard axioms and the Lean compiler, listed per function); checked: the Rust checker alone (trusted)" },
+        "meaning": if nocompiler_proof::axioms::kernel_only() { "proved: Fn.check_sound with a kernel proof of fn.check on the linked image (standard axioms only); checked: the Rust checker alone (trusted)" } else { "proved: Fn.check_sound with a proof of fn.check on the linked image (native_decide: standard axioms and the Lean compiler, listed per function); checked: the Rust checker alone (trusted)" },
         "files": files.iter().map(|f| ledger_entry(f, results)).collect::<Vec<_>>(),
     });
     let text = serde_json::to_string_pretty(&led).map_err(|e| e.to_string())?;
