@@ -20,10 +20,10 @@ NoCompiler has two halves. The Lean library states and proves the theorems; its 
 ```mermaid
 flowchart BT
   isa["lean/isa: ISA models (trusted)"]
-  machine["Machine: memory, permissions, micro-operations, IsaLowering"]
+  machine["Machine: Word64, memory, permissions, micro-operations, IsaLowering"]
   logic["Logic: integer expressions, Presburger, certificates, bit vectors"]
   core["Core: Reach, Refine, Equiv, composition (any state type)"]
-  typed["Typed: type language, meaning, point facts, generic transfer"]
+  typed["Typed: Language, Semantics, Interface, Point, PointFacts"]
   rel["Rel: relational spec, symbolic execution, certificates, checker, summaries, reorder, replacement (abstract)"]
   isaAd["ISA/<ISA>/{Lowering, Typed, Rel}: per-ISA instances"]
   dep["Deployment: ELF, binding, patching, Linux, bare metal"]
@@ -43,6 +43,7 @@ flowchart BT
 
 Rules the layout keeps:
 
+- `Machine.Word64` and `Machine.Memory.{Basic,Access}` are trusted definitions in `lean/isa/shared/`; the rest of `Machine` is proved.
 - Only `ISA/<ISA>/` and `Deployment/` import an ISA model. `Logic`, `Machine`, `Core`, `Typed` and `Rel` are ISA-independent: they reach an ISA only through `IsaLowering` ([soundness.md](implementation/soundness.md)).
 - `Core` knows a state type and a transition relation, nothing about machines or checkers.
 - A checker's soundness is proved once in `Typed` or `Rel`; an ISA instance proves its lowering and instantiates the theorems ([isa.md](implementation/isa.md)).

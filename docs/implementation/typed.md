@@ -39,11 +39,17 @@ Each ISA has the same theorems over its own step relation; the ISA-independent p
 
 ## Where it lives
 
-| Lean | What |
+| Lean module | What |
 | --- | --- |
-| `NoCompiler.Logic` | integer expressions, constraints, Presburger queries, certificates; bit-vector facts |
-| `NoCompiler.Typed` | the ISA-independent type language, its meaning, point types and facts, the generic transfer and its soundness |
-| `NoCompiler.ISA.<ISA>.Typed` | per ISA: the checker instance (`Fn`, `Prog`, `Fn.check`), its `Meets` and the soundness theorems above |
+| `NoCompiler.Logic.Integer.{Expression,Constraint,Presburger}` | index variables and valuations (`Var`, `Val`, `IExpr`), constraints (`Constr`), Presburger queries (`Lit`, `Query`, `Query.check_sound`); `Logic.Integer.Search` is the untrusted search |
+| `NoCompiler.Logic.Certificate`, `NoCompiler.Logic.BitVec` | cutting-plane certificates (`Lin`, `CStep`, `Cert`, `Cert.check_sound`); `HasIntW` |
+| `NoCompiler.Machine.*` | memory regions and permissions, access safety, micro-operations, `IsaLowering` |
+| `NoCompiler.Typed.Language`, `NoCompiler.Typed.Semantics` | the type language (`Cap`, `Borrow`, `Sig`, …) and its meaning (`CapW`, `SigW`, ⟦σ⟧) |
+| `NoCompiler.Typed.Interface` | the pre- and post-condition of a signature, once for all ISAs |
+| `NoCompiler.Typed.Point.*`, `NoCompiler.Typed.PointFacts` | point types, the generic transfer and its soundness, point facts (`PointFacts.Sound`) for the relational checker |
+| `NoCompiler.ISA.{RV64,AArch64,Armv7EM}.Typed` | per ISA: the checker (`Fn`, `Prog`, `Fn.check`), its `Meets` and the soundness theorems |
+
+`Logic`, `Machine` and `Typed` import no ISA; an ISA's checker implements `Typed.Interface` and `PointFacts`.
 
 The Rust side mirrors it: `nocompiler-typed` (parser, inference, checker, export to Lean) and `nocompiler-frontend` (C/C++/Rust to typed assembly); see [architecture.md](../architecture.md).
 
