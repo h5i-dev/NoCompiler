@@ -43,8 +43,7 @@ benchmarks/optimization/unzip. They are closed Boolean checks over finite ranges
 
 The target `Person.Targets.Scans` checks them all in the kernel for person's `K` (1,025 pcs), `J`
 (22) and `C` (18): `Person.Requant.FullKernel.person_l4_fast_full_kernel` is the theorem without them.
-It is built from `Generated.Scan.{Cfi,Hyps,Dead,Checks}` and `Requant.FullKernel`. `Generated.Scan.Addr`
-(the address-taken scan behind H-call) is not used by the theorem.
+It is built from `Generated.Scan.{Cfi,Hyps,Dead,Checks}` and `Requant.FullKernel`.
 
 | hypothesis | class |
 | --- | --- |
@@ -74,7 +73,7 @@ cd lean && lake build Person.Targets.All
 Build one module at a time if memory is short: a `lake build` of a module rebuilds its outdated
 dependencies in parallel. Every `Person.Targets.Function` module takes seconds (the region's path check
 `Requant.Relation` ~1 s by `native_decide`; ~25 min in the kernel). `Person.Targets.Scans`, on one core, each
-module under 8 GB: `Generated.Scan.Addr` ~7 min, `Cfi` ~3 min, `Dead` ~2 min.
+module under 8 GB: `Cfi` ~3 min, `Dead` ~2 min.
 
 `benchmarks/optimization/person/requant/requant_fast.lean` (the hand goals for `--lemmas … --lean-check`) imports the
 goal module: build it first (`lake build Person.Requant.Goals`). These goals use `bv_decide`, so
@@ -103,7 +102,7 @@ include it). Run locally:
 - `cargo run --release -p nocompiler-audit -- statements --file benchmarks/optimization/person/statements.toml`
   after `lake build Person.Targets.Function` (the audit runs Lean on the built module);
 - the kernel negatives are `example`s in `Person.Program.Original` and `Person.Requant.Image` (a patch one byte off, the images'
-  words swapped, a fetch inside the region), and in `Person.Generated.Scan.Hyps` and `Person.Generated.Scan.Addr`
+  words swapped, a fetch inside the region), and in `Person.Generated.Scan.Hyps`
   (a call site off by one word).
 
 ## Generated files
