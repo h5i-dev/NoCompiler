@@ -29,7 +29,7 @@ shared `IsaLowering` (its `exec`, `handoff`, `InstrOk`) and the shared `Core` ru
   machines and the candidate memory safe and fault free.
 -/
 namespace NoCompiler.Rel.Replacement.Safe
-open NoCompiler.Shared NoCompiler.Core NoCompiler.Rel.Replacement
+open NoCompiler.Machine NoCompiler.Core NoCompiler.Rel.Replacement
 open NoCompiler.Rel.Replacement.Ctx (pcOf)
 
 variable {w : Nat} (L : IsaLowering w)

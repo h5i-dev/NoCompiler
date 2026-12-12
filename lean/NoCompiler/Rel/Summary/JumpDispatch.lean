@@ -7,7 +7,7 @@ The jumps a unit's exploration makes: past a sum loop (Rel/Reorder/Jump.lean) or
 (`JRec`).
 -/
 namespace NoCompiler.Rel.Reorder
-open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen
 
 /-- A jump: past a sum loop (Rel/Reorder/Jump.lean) or a map loop (Rel/Reorder/MapJump.lean). -/
 inductive Jmp where

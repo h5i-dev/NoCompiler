@@ -76,8 +76,8 @@ theorem loaded_entry_exec (layout : Linux.Layout) (limit : Nat) :
     List.mem_cons_of_mem _ List.mem_cons_self
   have textR : Person.Orig.textSeg ∈ Person.ConvHot.elfR.segments :=
     List.mem_append_left _ text
-  exact ⟨code_load_exec text (by decide) (by unfold Shared.Region.covers; decide +kernel),
-    code_load_exec textR (by decide) (by unfold Shared.Region.covers; decide +kernel)⟩
+  exact ⟨code_load_exec text (by decide) (by unfold Machine.Region.covers; decide +kernel),
+    code_load_exec textR (by decide) (by unfold Machine.Region.covers; decide +kernel)⟩
 
 theorem loaded_initial_route {policy : Linux.Policy} {limit : Nat}
     {chooseL chooseR : Selector NoCompiler.Deployment.Linux.LPSStartup.OS} {osRel : NoCompiler.Deployment.Linux.LPSStartup.OS → NoCompiler.Deployment.Linux.LPSStartup.OS → Prop}

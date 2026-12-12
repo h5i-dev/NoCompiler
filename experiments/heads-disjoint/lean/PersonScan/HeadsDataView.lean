@@ -43,9 +43,9 @@ private theorem original_steps_of_view {P : Perm} {Q : State → Prop} {Z : Word
       obtain ⟨matched, viewedStep, agreement⟩ :=
         step_congrZ read permitted (Person.ConvCodes.hneL _ live) related
       have same := Person.ConvCompose.det_stepOf Person.ConvCodes.hneL a matched a' inside
-        (viewedStep.mono (Shared.Perm.le_top _)) step
+        (viewedStep.mono (Machine.Perm.le_top _)) step
       obtain ⟨v, path, finalAgree, finalExec⟩ := ih (next u' permitted) (same ▸ agreement)
-      exact ⟨v, .step live (permitted.mono (Shared.Perm.le_top _)) path, finalAgree, finalExec⟩
+      exact ⟨v, .step live (permitted.mono (Machine.Perm.le_top _)) path, finalAgree, finalExec⟩
 
 /-- The original prelude supplies the real head. A left nest path proved
 over candidate data then determines a path in the original Linux process,
@@ -168,11 +168,11 @@ theorem candidate_body_on_elf {OS : Type} {model : Model OS} {choose : Selector 
     ∃ v : Config OS,
       ((∃ ρ t, PersonInitialMap.Ready ρ t ∧ PersonInitialMap.RankZero ρ t v.cpu.integer ∧
         t.reg 2 = r.cpu.integer.reg 2 ∧ Person.Fast.PackSlots.Values r.cpu.integer t ∧
-        MemoryFrame (⟨r.cpu.integer.reg 2, 136⟩ :: PersonInitialMap.scratch (t.reg 2) ++
+        NoCompiler.Machine.MemoryFrame (⟨r.cpu.integer.reg 2, 136⟩ :: PersonInitialMap.scratch (t.reg 2) ++
           PersonInitialMap.packRegion ρ) r.cpu.integer.mem v.cpu.integer.mem) ∨
         (PersonInitialMap.Alternate v.cpu.integer ∧
           ¬ Person.Fast.CandidateBodyFrame.BodySelection r.cpu.integer ∧
-          MemoryFrame [⟨r.cpu.integer.reg 2, 136⟩] r.cpu.integer.mem v.cpu.integer.mem)) ∧
+          NoCompiler.Machine.MemoryFrame [⟨r.cpu.integer.reg 2, 136⟩] r.cpu.integer.mem v.cpu.integer.mem)) ∧
       Core.Steps (Execution.step (machine model Person.ConvHot.imgR choose))
         Execution.running (.current r) (.current v) ∧
       ∃ m < n, Core.Run.N (stepOf Person.ConvFinal.cRcF) (inDom Drc) m v.cpu.integer finish := by

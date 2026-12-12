@@ -8,7 +8,7 @@ constructed by the Linux loader. The replacement theorem supplies the
 application's safety, termination and observation claims. -/
 namespace NoCompiler.Deployment.LinuxA64
 
-open NoCompiler Shared Rel NoCompiler.Rel.Replacement
+open NoCompiler Machine Rel NoCompiler.Rel.Replacement
 
 /-- The Linux process starts with zero LR. The checked program's domain must
 exclude it even when the program terminates by SVC instead of returning. -/

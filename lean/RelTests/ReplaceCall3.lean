@@ -1,8 +1,6 @@
 import NoCompiler.ISA.RV64.Rel.Certificate.InferTyped
 import NoCompiler.Typed.Checker.Soundness
 open NoCompiler.ISA.RV64.Rel
-
-open NoCompiler.Logic
 set_option maxRecDepth 200000
 set_option maxHeartbeats 0
 
@@ -16,7 +14,7 @@ for `F` = `f`, `g` (namespaces renamed; the typed exports, which include `main` 
 -- re-checks everything against the decoded image. Do not edit.
 
 namespace RelTests.ReplaceCall3.Left
-open NoCompiler NoCompiler.Typed
+open NoCompiler NoCompiler.Typed NoCompiler.Logic
 
 /-- `f` (Safe) -/
 def sig_f : Sig :=
@@ -153,7 +151,7 @@ end RelTests.ReplaceCall3.Left
 
 
 namespace RelTests.ReplaceCall3.Right
-open NoCompiler NoCompiler.Typed
+open NoCompiler NoCompiler.Typed NoCompiler.Logic
 
 /-- `f` (Safe) -/
 def sig_f : Sig :=

@@ -148,7 +148,7 @@ theorem register_conv_returns {OS : Type} {img : RV64Mixed.Image}
   have restoredLink : loadVal .ld a.cpu.integer.mem (a.cpu.integer.reg 2 + 8) = 0x836ac := by
     rw [aSp, ← savedLink]
     apply loadVal_congr
-    apply Shared.readLE_congr
+    apply Machine.readLE_congr
     intro j hj
     change j < 8 at hj
     apply frame
@@ -221,7 +221,7 @@ theorem register_conv_returns {OS : Type} {img : RV64Mixed.Image}
 #print axioms register_conv_returns
 
 namespace RegisterTemp
-open NoCompiler.ISA.RV64.Rel.Gen Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse
+open NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse
 
 def code : Code := ⟨0x8b8b8, #[0xff010113#32, 0x00113423#32, 0x0008e5b7#32,
   0xe4858593#32, 0x0008e637#32, 0x16c60613#32]⟩
@@ -358,7 +358,7 @@ theorem register_conv_temp {OS : Type} {img : RV64Mixed.Image}
   · rwa [bSp'] at cb
   · intro x outsideTemp outsideSave
     rw [frame x (by rwa [bSp']), saved.mem]
-    exact Shared.writeLE_other _ _ _ _ _ outsideSave
+    exact Machine.writeLE_other _ _ _ _ _ outsideSave
 
 #print axioms register_conv_temp
 
@@ -509,7 +509,7 @@ theorem publish_node_registration {OS : Type} {img : RV64Mixed.Image}
       exact read64_writeLE_same _ _ _
     · intro x outside
       rw [mem]
-      exact Shared.writeLE_other _ _ _ _ _ outside
+      exact Machine.writeLE_other _ _ _ _ _ outside
   · cases effects
 
 /-- The dispatcher loads this node field and then dereferences the linked
@@ -569,7 +569,7 @@ theorem dispatch_registered {OS : Type} {img : RV64Mixed.Image}
     by rw [invoked, State.setPc_exit, State.setReg_exit, active]⟩
 
 namespace SelectedNode
-open NoCompiler.ISA.RV64.Rel.Gen Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse
+open NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse
 
 def code : Code := ⟨0x89ee8, #[0x038a3d03#32, 0x028d2503#32, 0x01951663#32, 0x030d0513#32, 0x0140006f#32, 0x000d8593#32, 0x0d100613#32, 0x00a66663#32, 0x21756533#32, 0x00053583#32, 0x04043983#32, 0x00098e63#32, 0x0009b503#32, 0x01053603#32, 0x00098513#32, 0x000600e7#32, 0x00050a93#32, 0x0080006f#32, 0x00000a93#32]⟩
 def domain : Dom := [(0x89ee8, 60), (0x89f30, 4)]
@@ -648,7 +648,7 @@ private theorem staticCoverage (u : State) (active : inDom domain u) (alignedPc 
       staticSuccs u.pc .ordinary (.integer i) = some successors ∧ ∀ p ∈ successors, aligned p 4 := by
   let d := (u.pc - code.base).toNat
   have regions : d < 60 ∨ (u.pc - 0x89f30).toNat < 4 := by
-    simpa [Shared.Dom.mem, Shared.Region.mem, domain, code, d] using active.1
+    simpa [Machine.Dom.mem, Machine.Region.mem, domain, code, d] using active.1
   have range : d < 60 ∨ (72 ≤ d ∧ d < 76) := by
     rcases regions with h | h
     · exact Or.inl h

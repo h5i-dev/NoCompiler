@@ -4,8 +4,6 @@ import Person.Conv.Guard.Read
 import Person.Conv.Code
 open NoCompiler.ISA.RV64.Rel
 
-open NoCompiler.Logic
-
 /-! # The candidate terminates (`hexR`)
 
 From conv's entry `ec` of the final image: the jump to the patch (`0x10e000`), the patch and the
@@ -13,7 +11,7 @@ guard run loop-free to the body's call (`ConvGuard.patch_end`), the body returns
 and the patch's epilogue returns to conv's caller (`ConvCandBody.body_reach`). -/
 
 namespace Person.ConvCandExit
-open NoCompiler NoCompiler.Shared NoCompiler.Typed NoCompiler.Rel NoCompiler.Rel.Replacement
+open NoCompiler NoCompiler.Machine NoCompiler.Typed NoCompiler.Rel NoCompiler.Rel.Replacement NoCompiler.Logic
 open NoCompiler.Deployment.RV64
 open NoCompiler.ISA.RV64.Rel.Replacement.Context (stepOf)
 open Person.ConvHot (Drc ec)
@@ -65,9 +63,9 @@ theorem keep_saved (T : TokEnv) {ι : Val} {F : TokFp} {s u : State}
       rintro rfl; rw [Person.ConvCandPre.cSA_excl] at hex; cases hex
     have hfp : c.fp (shift ι) F (u.reg 2 + 24#64 + BitVec.ofNat 64 i) := ⟨r, hrc, hm⟩
     refine hlay c hc _ ((Person.ConvCandPre.other_congr T hc hne).1 _ |>.mpr hfp) ?_
-    simp only [Spec.stackRegion, Shared.Region.mem, hu2]
+    simp only [Spec.stackRegion, Machine.Region.mem, hu2]
     bv_omega
-  · simp only [Spec.stackRegion, Shared.Region.mem, Person.ConvCandPre.stackB] at hm
+  · simp only [Spec.stackRegion, Machine.Region.mem, Person.ConvCandPre.stackB] at hm
     have : u.reg Reg.sp = u.reg 2 := rfl
     rw [this, hu2] at hm
     bv_omega

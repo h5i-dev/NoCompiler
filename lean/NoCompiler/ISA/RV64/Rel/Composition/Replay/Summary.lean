@@ -87,7 +87,7 @@ theorem ReplaySummary.of_reach {c : Code} {D : Dom} {s : State} {Post : State �
 theorem replay_summary_replay {c : Code} {D : Dom} {s : State}
     {Cut PrefixExit Post : State → Prop}
     {Resume Early : State → State → Prop}
-    {writes : State → State → Footprint}
+    {writes : State → State → NoCompiler.Machine.Footprint}
     (prefixPlan : ReplayPrefix c D s (fun t => Cut t ∨ PrefixExit t))
     (summary : ∀ t, Cut t → ReplaySummary c D t (fun u =>
       (Resume t u ∧ WriteFrame (writes t u) t u) ∨ Early t u))
@@ -100,10 +100,10 @@ theorem replay_summary_replay {c : Code} {D : Dom} {s : State}
 
 /-- The ordinary memory predicate established at a summary return can
     discharge suffix seed facts, using the summary or suffix endpoint frame. -/
-theorem replaySeed_of_frame {reads writes : Footprint} {P : Mem → Prop}
+theorem replaySeed_of_frame {reads writes : NoCompiler.Machine.Footprint} {P : Mem → Prop}
     {t u : State} {seed : Path}
-    (frame : WriteFrame writes t u) (locality : ReadsOnly reads P)
-    (disjoint : Footprint.Disjoint reads writes) (established : P t.mem)
+    (frame : WriteFrame writes t u) (locality : NoCompiler.Machine.ReadsOnly reads P)
+    (disjoint : NoCompiler.Machine.Footprint.Disjoint reads writes) (established : P t.mem)
     (seedOf : P u.mem → seed.Holds (entryEnv u)) :
     seed.Holds (entryEnv u) :=
   seedOf (frame.transport locality disjoint established)

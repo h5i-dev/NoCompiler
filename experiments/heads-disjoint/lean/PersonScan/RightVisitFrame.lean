@@ -33,7 +33,7 @@ theorem right_visit_stride {s u : State} (visit : RightCellReplay.PairFinished s
   rw [regs.2.2.1]
   apply congrArg (s.reg 23 + ·)
   apply NoCompiler.Rel.loadVal_congr .ld
-  apply Shared.readLE_congr
+  apply Machine.readLE_congr
   intro i hi
   change i < 8 at hi
   apply right_visit_scratch (s := s) (u := u) visit even odd

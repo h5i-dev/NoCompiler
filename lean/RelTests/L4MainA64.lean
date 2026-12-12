@@ -11,7 +11,7 @@ The two images are built from `examples/equivalence/a64/replace_main_{l,r}.s` wi
 The changed word is the first instruction of `bump`; both versions tail-call `helper`.
 -/
 namespace RelTests.L4MainA64
-open NoCompiler Shared Core Deployment Rel NoCompiler.Rel.Replacement NoCompiler.ISA.AArch64.Rel.Replacement.Context
+open NoCompiler Machine Core Deployment Rel NoCompiler.Rel.Replacement NoCompiler.ISA.AArch64.Rel.Replacement.Context
 open RelTests.ReplaceMainA64
 
 set_option maxRecDepth 100000

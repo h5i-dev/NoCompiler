@@ -9,7 +9,7 @@ register outside `V`); the results agree on that computed set.
 -/
 namespace NoCompiler.ISA.RV64.Rel.Replacement.Congr
 open NoCompiler.Rel
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.Replacement NoCompiler.ISA.RV64.Rel.Replacement.Context NoCompiler.Shared
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Replacement NoCompiler.ISA.RV64.Rel.Replacement.Context NoCompiler.Machine
 
 theorem step_congrVZ {c d : Code} {V : RV64.Lower.Reg → Bool} {F : FlagBit → Bool}
     {Z : Word → Prop} {i : Instr} {ops : List RV64.Lower.Op} {a : Ab RV64.Lower.Reg}

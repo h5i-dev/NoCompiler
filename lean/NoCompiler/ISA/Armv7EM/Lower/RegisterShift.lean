@@ -1,6 +1,6 @@
 import NoCompiler.ISA.Armv7EM.Lower.Shift
 namespace NoCompiler.Armv7em.Lower
-open NoCompiler.Shared
+open NoCompiler.Machine
 
 private def shiftAmount (r : Reg4) : VExp 32 Reg :=
   .bin .and (readReg r) (.lit 255#32)

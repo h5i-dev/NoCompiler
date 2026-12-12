@@ -2,10 +2,8 @@ import NoCompiler.Rel.Checker.TypeView
 import NoCompiler.Generic.Typed
 import NoCompiler.Typed.Checker.Soundness.Congr
 
-open NoCompiler.Logic
-
 namespace NoCompiler.Rel.TyView
-open NoCompiler.Typed
+open NoCompiler.Typed NoCompiler.Logic
 
 /-- Keep the signature constraint when all its variables are protected parameters. -/
 def parameterFacts (params : List Var) (pre : Constr) : List Constr :=

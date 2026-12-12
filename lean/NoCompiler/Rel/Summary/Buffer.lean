@@ -17,7 +17,7 @@ head visit:
   fresh memory outside its buffer read its head memory (`redir`).
 -/
 namespace NoCompiler.Rel.Reorder
-open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen
 
 /-- A buffer invariant: words `base + 8i`, `i < N`, are `h` with `cv := i`. -/
 structure BufInv where
@@ -51,7 +51,7 @@ theorem BufInv.holds_of_frame {B : BufInv} {mv : Nat} {before after : Env}
   intro i hi
   have preserved : loadVal .ld (after.m mv) (B.base.W after + 8 * i) =
       loadVal .ld (before.m mv) (B.base.W after + 8 * i) :=
-    NoCompiler.Rel.loadVal_congr .ld (Shared.readLE_congr (frame i hi))
+    NoCompiler.Rel.loadVal_congr .ld (Machine.readLE_congr (frame i hi))
   rw [preserved, base, contents i hi]
   exact old i (count ▸ hi)
 

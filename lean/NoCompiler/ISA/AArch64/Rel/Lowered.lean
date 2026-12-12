@@ -12,11 +12,11 @@ import NoCompiler.Rel.Symbolic.MicroOp.Memory
 The shared relational interpreter runs the micro-ops of `Lower.isaAll`. The AArch64
 adapter supplies the representation of register slots, NZCV, vector registers and byte
 memory. It uses the existing term constructors for opaque ISA operations. The resulting
-side is interpreted by the same `NoCompiler.ISA.RV64.Rel.Gen.Rep` as the relational certificate checker.
+side is interpreted by the same `NoCompiler.Rel.Gen.Rep` as the relational certificate checker.
 -/
 
 namespace NoCompiler.A64.Rel
-open NoCompiler.Rel NoCompiler.Shared
+open NoCompiler.Rel NoCompiler.Machine NoCompiler.ISA.Arm
 
 /-- The lowering uses three register slots local to one instruction. -/
 private structure FlowSide where
@@ -70,7 +70,7 @@ private theorem lowWord_sound (ρ : Env) (t : Tm) :
         (of_decide_eq_true width : op.width ≤ 4)
       rw [Tm.W_ld, loadVal_zx unsigned]
       apply BitVec.eq_of_toNat_eq
-      have bound := Nat.lt_of_lt_of_le (Shared.readLE_lt (mem.M ρ) (a.W ρ) op.width) limit
+      have bound := Nat.lt_of_lt_of_le (Machine.readLE_lt (mem.M ρ) (a.W ρ) op.width) limit
       simp only [BitVec.toNat_setWidth, BitVec.toNat_ofNat,
         Nat.mod_eq_of_lt bound, Nat.mod_mod_of_dvd _ (by decide : 2 ^ 32 ∣ 2 ^ 64)]
     · exact zx32T_W ρ _
@@ -194,7 +194,7 @@ private def readHalves (q : FlowSide) (vt : BitVec 5) : FlowSide :=
       | .pairSecond => some (storeHalf q.side vt true)
       | d => updated.stores d }
 
-private def storeWord (q : FlowSide) (acc : Shared.Access) (value : Lower.Exp) (a v : Tm) : Tm :=
+private def storeWord (q : FlowSide) (acc : Machine.Access) (value : Lower.Exp) (a v : Tm) : Tm :=
   match value with
   | .reg r =>
     if isTemp r && decide (acc.bytes = 8) then
@@ -261,7 +261,7 @@ private theorem atView (ρ : Env) (q : Side) (s : Arm64.State) :
 private def TempRep (ρ : Env) (q : FlowSide) (m : MState 64 Lower.Slot Arm64.State) : Prop :=
   (∀ {r t}, isTemp r = true → q.temps r = some t → t.W ρ = m.reg r) ∧
   (∀ {r store}, isTemp r = true → q.stores r = some store → ∀ mem a,
-    (store mem a).M ρ = Shared.writeLE (mem.M ρ) (a.W ρ) (m.reg r).toNat 8)
+    (store mem a).M ρ = Machine.writeLE (mem.M ρ) (a.W ρ) (m.reg r).toNat 8)
 
 private abbrev FlowRep (ρ : Env) (q : FlowSide) (m : MState 64 Lower.Slot Arm64.State) : Prop :=
   Rep ρ q.side (byteView m) ∧ TempRep ρ q m
@@ -355,10 +355,10 @@ private theorem flowWord_sound {ρ : Env} {q : FlowSide} {m : MState 64 Lower.Sl
   · exact wordExpr_sound h ht
 
 private theorem storeWord_sound {ρ : Env} {q : FlowSide} {m : MState 64 Lower.Slot Arm64.State}
-    (h : FlowRep ρ q m) (acc : Shared.Access) {e : Lower.Exp} {v : Tm}
+    (h : FlowRep ρ q m) (acc : Machine.Access) {e : Lower.Exp} {v : Tm}
     (ha : flowWord q e = some v) (a : Tm) :
     (storeWord q acc e a v).M ρ =
-      Shared.writeLE (q.side.mem.M ρ) (a.W ρ) (e.eval m).toNat acc.bytes := by
+      Machine.writeLE (q.side.mem.M ρ) (a.W ρ) (e.eval m).toNat acc.bytes := by
   cases e <;> try (simp only [storeWord, NoCompiler.Rel.Symbolic.MicroOp.storeTerm_sound, flowWord_sound h ha])
   case reg r =>
     split
@@ -674,7 +674,7 @@ private theorem storeHalf_sound {ρ : Env} {q : FlowSide}
     let V := m.aux.readVReg128 vt
     let half := if upper then (V >>> 64).truncate 64 else V.truncate 64
     (storeHalf q.side vt upper mem a).M ρ =
-      Shared.writeLE (mem.M ρ) (a.W ρ) half.toNat 8 := by
+      Machine.writeLE (mem.M ρ) (a.W ρ) half.toNat 8 := by
   let V := m.aux.readVReg128 vt
   let W := if upper then V >>> 64 else V
   have he := esOf_ok (q.side.regs (vL vt.toNat))
@@ -1350,7 +1350,7 @@ theorem symViaLowering_sound {ρ : Env} {q : Side} {i : Arm64.Instr ⊕ Ext.Inst
     {ld : LdOp → Tm → Tm → Tm}
     (hld : ∀ op m a, (ld op m a).eval ρ = (Tm.ld op m a).eval ρ)
     (hu : ρ.u = fpU) (h : Rep ρ q s) (hex : Lower.isaAll.exec i s = some t) :
-    NoCompiler.ISA.RV64.Rel.Gen.Covers mach 30 ρ t (symViaLowering ld i q) := by
+    NoCompiler.Rel.Gen.Covers mach 30 ρ t (symViaLowering ld i q) := by
   have initial : VectorRep ρ { flow := { side := q } } (Lower.view s) :=
     ⟨(atView ρ q s).2 h, by
       constructor <;> intro _ _ _ absent <;> cases absent⟩

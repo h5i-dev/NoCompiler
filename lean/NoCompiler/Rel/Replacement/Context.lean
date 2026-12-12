@@ -27,7 +27,7 @@ region entries are the hypothesis `hreg` (what a region checker supplies through
 * `hG`: a left-side invariant `G` that `hmiss` uses is preserved by shared steps.
 -/
 namespace NoCompiler.Rel.Replacement
-open NoCompiler.Shared NoCompiler.Core
+open NoCompiler.Machine NoCompiler.Core
 
 variable {w : Nat} {R X A : Type} [DecidableEq R]
 

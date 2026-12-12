@@ -1,5 +1,5 @@
 import NoCompiler.ISA.RV64.Rel.Composition.CallProof
-open NoCompiler.Deployment.Link NoCompiler.ISA.RV64.Rel
+open NoCompiler.ISA.RV64.Rel
 
 /-! An opt-in RV64 execution model for mixed-width integer instructions, floating-point memory
 operations and bit transfers, the A extension's LR/SC/AMO, and an unspecified deterministic step
@@ -329,12 +329,12 @@ theorem Allowed.mono {P Q : Perm} (h : P.le Q) {op : Operation} {s : State}
     (allowed : Allowed P op s) : Allowed Q op s := by
   cases op with
   | integer i => exact InstrOk.mono h allowed
-  | flw | fld => exact Shared.Perm.canRead_mono h allowed
-  | fsw | fsd => exact Shared.Perm.canWrite_mono h allowed
+  | flw | fld => exact Machine.Perm.canRead_mono h allowed
+  | fsw | fsd => exact Machine.Perm.canWrite_mono h allowed
   | fmvToFp | fmvFromFp | unmodeled => trivial
-  | lr => exact Shared.Perm.canRead_mono h allowed
-  | sc => exact fun ha hr => Shared.Perm.canWrite_mono h (allowed ha hr)
-  | amo => exact ⟨Shared.Perm.canRead_mono h allowed.1, fun ha => Shared.Perm.canWrite_mono h (allowed.2 ha)⟩
+  | lr => exact Machine.Perm.canRead_mono h allowed
+  | sc => exact fun ha hr => Machine.Perm.canWrite_mono h (allowed ha hr)
+  | amo => exact ⟨Machine.Perm.canRead_mono h allowed.1, fun ha => Machine.Perm.canWrite_mono h (allowed.2 ha)⟩
 
 /-- A narrow value occupies the low word of an RV64D floating-point register. -/
 def nanBox32 (value : BitVec 32) : Word := 0xffffffff00000000 ||| value.zeroExtend 64
@@ -447,8 +447,8 @@ theorem step_iff_of_same_fetch {L R : Image} {P : Perm} {s t : State}
   decWord := inferInstance
   step := Step
   inD := fun D s => D.mem s.integer.pc
-  domSub := Shared.Dom.sub
-  permLe := Shared.Perm.le
+  domSub := Machine.Dom.sub
+  permLe := Machine.Perm.le
   pc := fun s => s.integer.pc
   live := fun s => s.integer.exit = none
   liveOk := fun s => s.integer.exit.isNone

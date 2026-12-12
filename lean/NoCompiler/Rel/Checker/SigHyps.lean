@@ -1,5 +1,5 @@
 import NoCompiler.Rel.Symbolic.Arithmetic.Decide
-import NoCompiler.Shared.Cap
+import NoCompiler.Typed.Semantics.CapabilityW
 open NoCompiler.Logic
 
 /-!

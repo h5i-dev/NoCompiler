@@ -5,7 +5,7 @@ import Person.Conv.Guard.Spec
 /-! Shared block words of the real convolution entry. Only the argument
 spans read by the preludes are used to transport this valuation. -/
 namespace Person.Fast.FirstCellInputs
-open NoCompiler NoCompiler.Rel NoCompiler.Shared NoCompiler.Typed
+open NoCompiler NoCompiler.Rel NoCompiler.Machine NoCompiler.Typed
 open Person.ConvGuard (H W D OD outP biasP r32)
 open Person.ConvCandPre (σL)
 open NoCompiler.ISA.RV64.Rel.Replacement.Congr (AgZ)
@@ -122,7 +122,7 @@ theorem agree {l r : State} {Z : Word → Prop} {T : TokEnv} {ι : Val} {F : Tok
       (bytes : ∀ i < width, c.fp ι F (base + BitVec.ofNat 64 off + BitVec.ofNat 64 i)) :
       readLE l.mem (base + BitVec.ofNat 64 off) width =
         readLE r.mem (base + BitVec.ofNat 64 off) width := by
-    apply Shared.readLE_congr
+    apply Machine.readLE_congr
     intro i hi
     exact data.mem _ (reads _ (Person.ConvCandPre.fp_readable σL T member (bytes i hi)))
   have params (off : Nat) (bound : off + 4 ≤ 48) :

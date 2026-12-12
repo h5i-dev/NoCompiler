@@ -123,7 +123,7 @@ theorem writeLE_congr {m₁ m₂ : Word → Byte} {x : Word} (a : Word) (v n : N
   induction n generalizing a v with
   | zero => exact hm
   | succ n ih =>
-    simp only [Shared.writeLE]
+    simp only [Machine.writeLE]
     split
     · rfl
     · exact ih _ _

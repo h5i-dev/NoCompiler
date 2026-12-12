@@ -19,7 +19,7 @@ open NoCompiler.Tactic
   NoCompiler.Armv7em.Prog.check
 -- RV64 relational: path checkers with refutation tables, the split checker, the DAG checkers
 #nocompiler_native_guard NoCompiler.ISA.RV64.Rel.check NoCompiler.ISA.RV64.Rel.checkV NoCompiler.ISA.RV64.Rel.checkVH
-  NoCompiler.ISA.RV64.Rel.checkH NoCompiler.Rel.refCheck NoCompiler.ISA.RV64.Rel.Gen.checkWithZoneChecks
+  NoCompiler.ISA.RV64.Rel.checkH NoCompiler.Rel.refCheck NoCompiler.Rel.Gen.checkWithZoneChecks
   NoCompiler.ISA.RV64.Rel.Dag.dagCheck NoCompiler.ISA.RV64.Rel.DagN.dagCheckN
   NoCompiler.ISA.RV64.Rel.DagSig.sigRegionsOk NoCompiler.ISA.RV64.Rel.DagSig.sigInputOk
 -- AArch64 / ARMv7E-M relational

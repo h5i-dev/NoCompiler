@@ -44,8 +44,8 @@ theorem readlink_profile (candidate : Bool) :
   obtain ⟨src, readable, srcFits⟩ := List.any_eq_true.mp read
   obtain ⟨dst, writable, dstFits⟩ := List.any_eq_true.mp write
   refine ⟨s, found, args, ⟨by decide, by decide, ?_, congrArg (·.2.2.2.2) args⟩, ?_⟩
-  · exact Shared.Perm.canRead_of_covers readable (of_decide_eq_true srcFits)
-  · exact Shared.Perm.canWrite_of_covers writable (of_decide_eq_true dstFits)
+  · exact Machine.Perm.canRead_of_covers readable (of_decide_eq_true srcFits)
+  · exact Machine.Perm.canWrite_of_covers writable (of_decide_eq_true dstFits)
 
 #print axioms readlink_profile
 

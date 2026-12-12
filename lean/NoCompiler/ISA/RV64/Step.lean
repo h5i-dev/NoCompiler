@@ -1,5 +1,5 @@
 import NoCompiler.ISA.RV64.Env
-import NoCompiler.Shared.Mem
+import NoCompiler.Machine.Memory.Basic
 import NoCompiler.Core.Reach
 
 /-
@@ -40,10 +40,10 @@ def InstrOk (P : Perm) : Instr → State → Prop
   | _, _ => True
 
 theorem InstrOk.mono {P Q : Perm} (h : P.le Q) : ∀ {i s}, InstrOk P i s → InstrOk Q i s
-  | .load .., _, hi => Shared.Perm.canRead_mono h hi
-  | .store .., _, hi => Shared.Perm.canWrite_mono h hi
+  | .load .., _, hi => Machine.Perm.canRead_mono h hi
+  | .store .., _, hi => Machine.Perm.canWrite_mono h hi
   | .ecall, _, ⟨hw, hr⟩ =>
-    ⟨fun e => Shared.Perm.canRead_mono h (hw e), fun e => Shared.Perm.canWrite_mono h (hr e)⟩
+    ⟨fun e => Machine.Perm.canRead_mono h (hw e), fun e => Machine.Perm.canWrite_mono h (hr e)⟩
   | .lui .., _, _ | .auipc .., _, _ | .jal .., _, _ | .jalr .., _, _ | .branch .., _, _
   | .iop .., _, _ | .addiw .., _, _ | .shift .., _, _ | .shiftw .., _, _ | .rop .., _, _
   | .rwop .., _, _ | .uop .., _, _ | .unimp, _, _ => trivial

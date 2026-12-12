@@ -138,7 +138,7 @@ theorem dispatcher_load_rule {OS : Type} {model : Model OS}
       read64 r.cpu.integer.mem (ea r.cpu.integer 8 24) := by
     rw [← address]
     apply congrArg (BitVec.ofNat 64)
-    apply Shared.readLE_congr
+    apply Machine.readLE_congr
     intro i hi
     exact agree.mem _ (frame i hi)
   obtain ⟨l', r', hwL, hwR, nextL, nextR, a1⟩ :=

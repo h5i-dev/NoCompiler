@@ -2,7 +2,7 @@ import NoCompiler.Rel.Symbolic.Arithmetic.Norm
 
 /-! The normaliser preserves values: `nf_eval`, `norm_eval`. -/
 namespace NoCompiler.Rel
-open NoCompiler.Typed.Bytes
+open NoCompiler.Machine.Bytes
 
 /-- Any valuation (for statements that do not depend on one). -/
 def Env.zero : Env := ⟨fun _ => 0, fun _ _ => 0, fun _ => fun _ => 0, fun _ _ _ _ => 0⟩

@@ -1,7 +1,7 @@
 import NoCompiler.Deployment.RV64.Sys
 open NoCompiler.ISA.RV64.Rel
 
-open NoCompiler.Logic
+open NoCompiler.Logic hiding Cert
 
 /-!
 # Dead registers after the replaced region
@@ -22,7 +22,7 @@ reads, `linuxRegs`, and resumes at `pc + 4` unless the process exits) and an inp
 
 namespace NoCompiler.Deployment.RV64
 open NoCompiler.Rel
-open NoCompiler NoCompiler.Shared NoCompiler.Rel NoCompiler.Rel.Replacement
+open NoCompiler NoCompiler.Machine NoCompiler.Rel NoCompiler.Rel.Replacement
 open NoCompiler.Rel.RV64Mixed (Image Width Operation decodeFetched)
 open NoCompiler.Rel.RV64MixedLower (isa)
 open NoCompiler.Rel.Replacement.Safe (FaultFreeS TermS exec_iff_safe_term)
@@ -236,7 +236,7 @@ open NoCompiler.ISA.RV64.Rel.Replacement.Context (regionChecks regionChecks_soun
 
 /-- The agreement after a region from its observation `ObsFrom`, on the observed registers. -/
 theorem agree_of_obsV {X : Cert} {N : Nat} {Z : Word → Prop} {V : RV64.Lower.Reg → Bool}
-    {F F' : Shared.FlagBit → Bool} (hz : X.zone = N) {l r l' r' : State}
+    {F F' : Machine.FlagBit → Bool} (hz : X.zone = N) {l r l' r' : State}
     (hW : ∀ x, Z x ↔ (Spec.stackRegion l N).mem x)
     (ag : MAgree V F Z (RV64.Lower.view l) (RV64.Lower.view r)) (h0 : l.regs 0 = r.regs 0)
     (h0l : l'.regs 0 = l.regs 0) (h0r : r'.regs 0 = r.regs 0)
@@ -303,7 +303,7 @@ theorem regionSegV {cL cR : Code} {fL fR : Typed.Fn} {X : Cert} {Z : Word → Pr
       rfl (run_regs0 run) (run_regs0 hr1) hob
   have h1' : MAgree (outsV X) (fun _ => true) (fun _ => False)
       (RV64.Lower.view l') (RV64.Lower.view r1) :=
-    ⟨h1.reg, h1.flag, fun x _ => h1.mem x (by simp [hz, Spec.stackRegion, Shared.Region.mem]),
+    ⟨h1.reg, h1.flag, fun x _ => h1.mem x (by simp [hz, Spec.stackRegion, Machine.Region.mem]),
       h1.pc, h1.aux⟩
   have hpR := NoCompiler.ISA.RV64.Rel.Replacement.Congr.regionChecks_preR hc hpa
   have hexR := exec_iff_core_live.mp (NoCompiler.ISA.RV64.Rel.Replacement.Congr.regionChecks_meetsR hc T a l heR hpR)

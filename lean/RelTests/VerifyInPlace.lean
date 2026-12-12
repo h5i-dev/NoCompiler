@@ -45,7 +45,7 @@ theorem boundR : NoCompiler.Deployment.Image.rvBind imgR 0x100080 codeR = true :
 /-- The equivalence of the code the two ELF files deliver: each file parses, its code image is
     in any memory that holds the file's executable bytes at their link-time addresses, and the
     two code images are equivalent. -/
-theorem deployed_equiv (mL mR : Word → Shared.Byte)
+theorem deployed_equiv (mL mR : Word → Machine.Byte)
     (hL : NoCompiler.Deployment.Image.Holds imgL 0 mL)
     (hR : NoCompiler.Deployment.Image.Holds imgR 0 mR) :
     NoCompiler.Deployment.Image.parse bytesL = some imgL ∧ NoCompiler.Deployment.Image.parse bytesR = some imgR ∧

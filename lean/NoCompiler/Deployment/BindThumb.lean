@@ -51,7 +51,7 @@ theorem thumbBytes_loaded {L lb : Nat} {c : Code} {m : Addr32 → Byte}
   intro pc hw fetch
   obtain ⟨i, hi, rfl, hw'⟩ := fetch16_index fetch
   have hv : (c.halfwords[i]?.getD 0).toNat < 256 ^ 2 := (c.halfwords[i]?.getD 0).isLt
-  have read : Shared.readLE m (c.base + BitVec.ofNat 32 (2 * i)) 2 =
+  have read : Machine.readLE m (c.base + BitVec.ofNat 32 (2 * i)) 2 =
       (c.halfwords[i]?.getD 0).toNat := by
     apply readLE_unitBytes hv
     intro j hj

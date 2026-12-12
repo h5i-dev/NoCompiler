@@ -8,7 +8,7 @@ insertion that copies the ConvEval callback, and a live resolver lookup (`Lookup
 the callback returned, `lookup_process`). -/
 
 namespace Person.Program.Dispatch.ResolverRegistration
-open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf
 open Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse
 open Person.Program.Caller.Provenance Person.Program.Tensor.EvalFrame
 set_option maxRecDepth 12000
@@ -549,7 +549,7 @@ private theorem coverage (u : State) (active : inDom domain u) (alignedPc : alig
       staticSuccs u.pc .ordinary (.integer i) = some successors ∧ ∀ p ∈ successors, aligned p 4 := by
   let d := (u.pc - code.base).toNat
   have regions : d < 44 ∨ (u.pc - 0x84dc0).toNat < 4 := by
-    simpa [Shared.Dom.mem, Shared.Region.mem, domain, code, d] using active.1
+    simpa [Machine.Dom.mem, Machine.Region.mem, domain, code, d] using active.1
   have range : d < 44 ∨ (48 ≤ d ∧ d < 52) := by
     rcases regions with h | h
     · exact Or.inl h

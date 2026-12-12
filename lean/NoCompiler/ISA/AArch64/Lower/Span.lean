@@ -2,7 +2,7 @@ import NoCompiler.ISA.AArch64.Lower.Base
 
 namespace NoCompiler.A64.Lower
 
-open Shared
+open Machine
 
 theorem add_offset (a : Word) (n k : Nat) :
     a + BitVec.ofNat 64 (n + k) = a + BitVec.ofNat 64 n + BitVec.ofNat 64 k := by

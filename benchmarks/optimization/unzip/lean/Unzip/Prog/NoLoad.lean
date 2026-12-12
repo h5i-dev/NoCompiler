@@ -1,4 +1,4 @@
-import NoCompiler.Shared.MOp
+import NoCompiler.Machine.Lowering
 import NoCompiler.Rel.Replacement.Composition.Congr
 
 /-!
@@ -9,7 +9,7 @@ is a write (`run_noLoad`), so it misses any zone for reading: H-miss (no data re
 bytes) is an obligation only at the instructions that load.
 -/
 namespace NoCompiler.Unzip.Prog
-open NoCompiler NoCompiler.Shared NoCompiler.Rel.Replacement
+open NoCompiler NoCompiler.Machine NoCompiler.Rel.Replacement
 
 variable {w : Nat} {R X A : Type} [DecidableEq R]
 

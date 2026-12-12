@@ -10,7 +10,7 @@ The certificate of the reorder rule (`reorder` blocks in the certificate text, w
 runs the rule's three checks; `sound` is `reorder_full`.
 -/
 namespace NoCompiler.Rel.Reorder
-open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen
 
 structure ReorderCert where
   left : Spec

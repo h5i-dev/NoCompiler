@@ -2,7 +2,7 @@ import NoCompiler.Typed.Checker
 import NoCompiler.Typed.Checker.ArithDefs
 import NoCompiler.Typed.Checker.ArithExt
 import NoCompiler.Typed.Checker.Base
-import NoCompiler.Typed.Checker.Bytes
+import NoCompiler.Machine.Bytes
 import NoCompiler.Typed.Checker.BytesMul
 import NoCompiler.Typed.Checker.CtlFlow
 import NoCompiler.Typed.Checker.Ecall
@@ -66,10 +66,11 @@ import NoCompiler.Typed.Checker.Soundness.WordFacts
 import NoCompiler.Typed.Checker.Track
 import NoCompiler.Typed.Checker.TrackFill
 import NoCompiler.Typed.Checker.TrackTwo
-import NoCompiler.Typed.ExitPolicy
+import NoCompiler.Typed.Language.ExitPolicy
+import NoCompiler.Typed.Semantics.Ends
 import NoCompiler.Typed.Interface
 import NoCompiler.Typed.PointFacts
-import NoCompiler.Typed.Lang
+import NoCompiler.Typed.Language.Basic
 import NoCompiler.Typed.Sem
 import NoCompiler.Typed.SemPartial
 import NoCompiler.Typed.SigCompare

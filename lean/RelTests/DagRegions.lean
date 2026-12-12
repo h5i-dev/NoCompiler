@@ -236,11 +236,11 @@ private def splitCut : Rel.Cut := { pcL := 0x1000, pcR := 0x2000, mem := 4, memR
 private def cutL := Rel.cutSide false splitCut.pcLo [] [] 6
 private def cutR := Rel.cutSide true (some splitCut.pcR) [] [] 7
 
-#guard NoCompiler.ISA.RV64.Rel.Gen.checkCut NoCompiler.ISA.RV64.Rel.Lowered.isa Rel.decArith splitCut [] cutL cutR [] = true
-#guard NoCompiler.ISA.RV64.Rel.Gen.checkCut NoCompiler.ISA.RV64.Rel.Lowered.isa Rel.decArith { splitCut with memRight := none } [] cutL cutR [] = false
-#guard NoCompiler.ISA.RV64.Rel.Gen.checkCut NoCompiler.ISA.RV64.Rel.Lowered.isa Rel.decArith { splitCut with memRight := some 4 } [] cutL cutR [] = false
-#guard NoCompiler.ISA.RV64.Rel.Gen.checkCut A64.Rel.isa Rel.decArith splitCut [] cutL cutR [] = true
-#guard NoCompiler.ISA.RV64.Rel.Gen.checkCut A64.Rel.isa Rel.decArith { splitCut with memRight := none } [] cutL cutR [] = false
+#guard NoCompiler.Rel.Gen.checkCut NoCompiler.ISA.RV64.Rel.Lowered.isa Rel.decArith splitCut [] cutL cutR [] = true
+#guard NoCompiler.Rel.Gen.checkCut NoCompiler.ISA.RV64.Rel.Lowered.isa Rel.decArith { splitCut with memRight := none } [] cutL cutR [] = false
+#guard NoCompiler.Rel.Gen.checkCut NoCompiler.ISA.RV64.Rel.Lowered.isa Rel.decArith { splitCut with memRight := some 4 } [] cutL cutR [] = false
+#guard NoCompiler.Rel.Gen.checkCut A64.Rel.isa Rel.decArith splitCut [] cutL cutR [] = true
+#guard NoCompiler.Rel.Gen.checkCut A64.Rel.isa Rel.decArith { splitCut with memRight := none } [] cutL cutR [] = false
 
 private def pairedStore (offsetL offsetR valueR : Word) : Bool :=
   let left := Rel.Tm.var 10
@@ -282,7 +282,7 @@ private def pairedReadCert (withFact : Bool) : Rel.Cert :=
       else [] }
 
 private def checkedRelocatedRead (withFact : Bool) : Bool :=
-  NoCompiler.ISA.RV64.Rel.Gen.checkWithFrom NoCompiler.ISA.RV64.Rel.Lowered.isa Rel.decArith [] readLeft (readDom readLeft) readRight (readDom readRight)
+  NoCompiler.Rel.Gen.checkWithFrom NoCompiler.ISA.RV64.Rel.Lowered.isa Rel.decArith [] readLeft (readDom readLeft) readRight (readDom readRight)
     (pairedReadCert withFact) (Rel.entrySide readLeft.base) (rightPointerEntry readRight.base)
 
 #guard checkedRelocatedRead true = true
@@ -296,7 +296,7 @@ private def checkedArmRelocatedRead (withFact : Bool) : Bool :=
     pre := if withFact then
       [.br .beq (.ld .ld (.mvar 0) (.var 1)) (.ld .ld (.mvar 9) (.var 45))]
       else [] }
-  NoCompiler.ISA.RV64.Rel.Gen.checkWithFrom A64.Rel.isa Rel.decArith A64.preservedRegs
+  NoCompiler.Rel.Gen.checkWithFrom A64.Rel.isa Rel.decArith A64.preservedRegs
     armReadL (readDom armReadL) armReadR (readDom armReadR)
     cert (Rel.entrySide armReadL.base) right
 
@@ -313,9 +313,9 @@ example {ρ : Rel.Env} {pair : NoCompiler.ISA.RV64.Rel.RegionPair} {sigL sigR : 
     (baseL : ρ.w 11 = (capL.region valsL).base)
     (baseR : ρ.w 45 = (capR.region valsR).base)
     (width : 8 ≤ (capL.region valsL).size)
-    (ctx : NoCompiler.ISA.RV64.Rel.Gen.Ctx (M := NoCompiler.ISA.RV64.Rel.traceMach s.trace) NoCompiler.ISA.RV64.Rel.Lowered.isa ρ s (readDom readLeft) (readDom readRight) 9 t.mem)
-    (repL : NoCompiler.ISA.RV64.Rel.Gen.Rep (NoCompiler.ISA.RV64.Rel.traceMach s.trace) 1 ρ (Rel.entrySide readLeft.base) s)
-    (repR : NoCompiler.ISA.RV64.Rel.Gen.Rep (NoCompiler.ISA.RV64.Rel.traceMach s.trace) 1 ρ (rightPointerEntry readRight.base) t)
+    (ctx : NoCompiler.Rel.Gen.Ctx (M := NoCompiler.ISA.RV64.Rel.traceMach s.trace) NoCompiler.ISA.RV64.Rel.Lowered.isa ρ s (readDom readLeft) (readDom readRight) 9 t.mem)
+    (repL : NoCompiler.Rel.Gen.Rep (NoCompiler.ISA.RV64.Rel.traceMach s.trace) 1 ρ (Rel.entrySide readLeft.base) s)
+    (repR : NoCompiler.Rel.Gen.Rep (NoCompiler.ISA.RV64.Rel.traceMach s.trace) 1 ρ (rightPointerEntry readRight.base) t)
     (runL : NoCompiler.ISA.RV64.Rel.Run readLeft (readDom readLeft) s l)
     (runR : NoCompiler.ISA.RV64.Rel.Run readRight (readDom readRight) t r) :
     l.reg 13 = r.reg 13 := by
@@ -328,7 +328,7 @@ example {ρ : Rel.Env} {pair : NoCompiler.ISA.RV64.Rel.RegionPair} {sigL sigR : 
     simp [pairedReadCert] at member
     subst f
     exact fact
-  have result := NoCompiler.ISA.RV64.Rel.Gen.checkWith_sound_fromEntries (M := NoCompiler.ISA.RV64.Rel.traceMach s.trace) (NoCompiler.ISA.RV64.Rel.traceSym s.trace)
+  have result := NoCompiler.Rel.Gen.checkWith_sound_fromEntries (M := NoCompiler.ISA.RV64.Rel.traceMach s.trace) (NoCompiler.ISA.RV64.Rel.traceSym s.trace)
     Rel.decArith_sound checked ctx repL repR (by rfl) (by rfl) pre (NoCompiler.ISA.RV64.Rel.run_gen runL) (NoCompiler.ISA.RV64.Rel.run_gen runR)
   exact result.2.2.2.1 13 (by decide)
 

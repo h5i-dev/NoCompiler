@@ -2,7 +2,7 @@ import NoCompiler.ISA.AArch64.Lower.Svc
 
 namespace NoCompiler.A64.Lower
 
-open Shared
+open Machine
 
 def dot (d : Ext.Dot.Instr) : List Op :=
   [.opaque (.dot d) [] [], .setPc nextPc]

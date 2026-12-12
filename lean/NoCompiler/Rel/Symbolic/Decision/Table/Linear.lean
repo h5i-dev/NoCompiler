@@ -223,7 +223,7 @@ private theorem signedWord32_range (ρ : Env) (a : Tm) (h : signedWord32 a = tru
     rw [hz]
     exact ⟨bounds.1, by omega⟩
   | .ld .lw m addr, _ =>
-    let z := BitVec.ofNat 32 (Shared.readLE (m.M ρ) (addr.W ρ) 4)
+    let z := BitVec.ofNat 32 (Machine.readLE (m.M ρ) (addr.W ρ) 4)
     change i32lo ≤ (z.signExtend 64).toInt ∧ (z.signExtend 64).toInt < _
     have bounds := sext32_range z
     exact ⟨bounds.1, by omega⟩

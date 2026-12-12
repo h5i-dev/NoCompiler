@@ -2,7 +2,7 @@ import RelTests.CtxScale.Small
 
 /-! Negatives of the segmented table (cases.toml `lean-ctx-seg`): one segment's check fails. -/
 namespace RelTests.CtxScale.SmallNeg
-open NoCompiler.Shared NoCompiler.Rel.Replacement RelTests.CtxScale RelTests.CtxScale.Small
+open NoCompiler.Machine NoCompiler.Rel.Replacement RelTests.CtxScale RelTests.CtxScale.Small
 
 /-- The candidate differs at a covered pc (the first of segment 1). -/
 def seg1' : Seg toy Unit :=

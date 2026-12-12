@@ -8,7 +8,7 @@ installs ConvEval. The interpreter's graph invariant connects these checked edge
 protects the two saved words. -/
 
 namespace Person.Program.Caller.Provenance
-open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen
 open NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf
 open Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse
 open Person.Program.Caller.Plans
@@ -259,7 +259,7 @@ theorem preserves_saved_word {before after : Mem} {a : Word}
     (frame : ∀ i < 8, after (a + BitVec.ofNat 64 i) = before (a + BitVec.ofNat 64 i)) :
     read64 after a = read64 before a := by
   unfold read64
-  exact congrArg (BitVec.ofNat 64) (Shared.readLE_congr frame)
+  exact congrArg (BitVec.ofNat 64) (Machine.readLE_congr frame)
 
 theorem restored_from_saved {caller saved before after : State}
     (push : SavedConv caller saved) (sameSp : before.reg 2 = saved.reg 2)
@@ -410,7 +410,7 @@ theorem store_callback_effect {s : State} (pc : s.pc = 0x9095c) (live : s.exit =
     let b := s.reg 10
     have miss (m : Mem) (value : Nat) {off width : Nat} (bounds : off + width ≤ 56) :
         writeLE m (b + BitVec.ofNat 64 off) value width x = m x := by
-      apply Shared.writeLE_other
+      apply Machine.writeLE_other
       have move : x - (b + BitVec.ofNat 64 off) = (x - b) - BitVec.ofNat 64 off := by bv_omega
       rw [move]
       have fits : (BitVec.ofNat 64 off).toNat = off := by
@@ -426,7 +426,7 @@ theorem store_callback_effect {s : State} (pc : s.pc = 0x9095c) (live : s.exit =
     simp only [miss _ _ (off := 48) (width := 8) (by decide), miss _ _ (off := 40) (width := 4) (by decide),
       miss _ _ (off := 32) (width := 8) (by decide), miss _ _ (off := 24) (width := 8) (by decide),
       miss _ _ (off := 16) (width := 8) (by decide), miss _ _ (off := 8) (width := 8) (by decide)]
-    exact Shared.writeLE_other _ _ _ _ _ (by change 8 ≤ (x - s.reg 10).toNat; omega)
+    exact Machine.writeLE_other _ _ _ _ _ (by change 8 ≤ (x - s.reg 10).toNat; omega)
 
 theorem store_callback {s : State} (pc : s.pc = 0x9095c) (live : s.exit = none)
     (link : aligned (s.reg 1) 4) (fn : s.reg 13 = 0x8b8f4) :

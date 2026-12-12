@@ -10,7 +10,7 @@ namespace NoCompiler.Typed
 theorem Fn.apart_sound {f : Fn} {Dg : Dom} {n : Nat} (h : f.apartFrom Dg n = true) {j : Nat}
     (hj : j < n) : ¬ Dg.mem (f.pcOf j) := by
   unfold Fn.apartFrom at h
-  unfold Shared.Dom.mem
+  unfold Machine.Dom.mem
   simp only [List.all_eq_true, decide_eq_true_eq] at h
   simp only [List.any_eq_true, decide_eq_true_eq, not_exists, not_and, Nat.not_lt]
   intro r hr
@@ -23,12 +23,12 @@ theorem Fn.apart_sound {f : Fn} {Dg : Dom} {n : Nat} (h : f.apartFrom Dg n = tru
   omega
 
 theorem Dom.mem_cons_of_mem {r : Word × Nat} {D : Dom} {x : Word} (h : D.mem x) :
-    Shared.Dom.mem (r :: D) x := by
-  unfold Shared.Dom.mem at *; rw [List.any_cons, h, Bool.or_true]
+    Machine.Dom.mem (r :: D) x := by
+  unfold Machine.Dom.mem at *; rw [List.any_cons, h, Bool.or_true]
 
-theorem Dom.mem_head {r : Word × Nat} {D : Dom} {x : Word} (h : Shared.Dom.mem [r] x) :
-    Shared.Dom.mem (r :: D) x := by
-  unfold Shared.Dom.mem at *
+theorem Dom.mem_head {r : Word × Nat} {D : Dom} {x : Word} (h : Machine.Dom.mem [r] x) :
+    Machine.Dom.mem (r :: D) x := by
+  unfold Machine.Dom.mem at *
   rw [List.any_cons, List.any_nil, Bool.or_false] at h
   rw [List.any_cons, h, Bool.true_or]
 

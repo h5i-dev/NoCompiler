@@ -16,8 +16,6 @@ import NoCompiler.ISA.AArch64.Lower.HandoffFlow
 import NoCompiler.ISA.AArch64.Lower.Extension
 import NoCompiler.Typed.Checker
 
-open NoCompiler.Logic
-
 /-
 The Lean checker for typed AArch64, first profile.
 
@@ -42,7 +40,7 @@ Not trusted: `check_sound` (NoCompiler/A64/Sound) proves an accepted function me
 signature.
 -/
 namespace NoCompiler.A64
-open NoCompiler.Typed
+open NoCompiler.Typed NoCompiler.Logic
 
 /-- NZCV as the checker knows it: the flags of `a − b` (`sub`, from `subs`/`cmp`) or `a + b`
     (from `adds`/`cmn`), at 64 bits, or at 32 bits (`w32`: the operands' low words). -/

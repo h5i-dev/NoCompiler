@@ -139,7 +139,7 @@ theorem right_buffer_in_actual_memory {s : State} {ρ : Env}
   have word : loadVal .ld s.mem (ρ.w 2 + 136#64 + 8#64 * i) =
       loadVal .ld (ρ.m 1) (ρ.w 2 + 136#64 + 8#64 * i) := by
     apply NoCompiler.Rel.loadVal_congr
-    apply Shared.readLE_congr
+    apply Machine.readLE_congr
     intro j hj
     exact equality _ (FirstCellLayout.packed_byte_separated_of_cells cells
       (Nat.lt_of_lt_of_le byte depth) hj).1
@@ -151,7 +151,7 @@ theorem right_buffer_in_actual_memory {s : State} {ρ : Env}
     ((loadVal .lb s.mem (ρ.w 16 + (2#64 * ρ.w 39) * ρ.w 31 + ρ.w 31 + i)) <<< 24) +
     loadVal .lb s.mem (ρ.w 16 + (2#64 * ρ.w 39) * ρ.w 31 + i)
   rw [word, packed]
-  simp only [loadVal, Shared.readLE, equality _ low, equality _ high]
+  simp only [loadVal, Machine.readLE, equality _ low, equality _ high]
 
 
 /-- A same-pair visit leaves the cut's saved slots intact. Rebuilding its

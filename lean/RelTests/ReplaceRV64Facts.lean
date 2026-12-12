@@ -167,7 +167,7 @@ theorem det_L : Core.Det stepL inL := det_of noL
 theorem det_R : Core.Det stepR inR := det_of noR
 
 theorem instrOk_top (i : Instr) (s : State) : InstrOk Perm.top i s := by
-  cases i <;> simp [InstrOk, SysOk, Shared.Perm.top_canRead, Shared.Perm.top_canWrite]
+  cases i <;> simp [InstrOk, SysOk, Machine.Perm.top_canRead, Machine.Perm.top_canWrite]
 
 /-- The shared `main`: the same instruction on both sides. -/
 theorem instr_main {p : Word} (h : (p - 0x11120).toNat < 20) : cR.instr p = cL.instr p := by

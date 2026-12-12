@@ -1,4 +1,4 @@
-import NoCompiler.Typed.Capability
+import NoCompiler.Typed.Semantics.Capability
 
 open NoCompiler.Logic
 
@@ -21,19 +21,19 @@ def pool (ι : Val) (F : TokFp) (x : Word) : Prop :=
     (∃ b ∈ σ.borrow, (match b.cap.kind with | .token _ => true | .bytes _ => false) = true ∧
       b.cap.fp ι F x)
 
-def readRegions (ι : Val) (F : TokFp) : List (Shared.Region 64) :=
+def readRegions (ι : Val) (F : TokFp) : List (Machine.Region 64) :=
   (σ.entryCaps.filter (fun c => !c.exclusive)).flatMap (·.regions ι F)
 
-def writeRegions (ι : Val) (F : TokFp) : List (Shared.Region 64) :=
+def writeRegions (ι : Val) (F : TokFp) : List (Machine.Region 64) :=
   (σ.entryCaps.filter (·.exclusive)).flatMap (·.regions ι F)
 
 end Sig
 
 theorem Sig.pool_eq (σ : Sig) (ι : Val) (F : TokFp) (x : Word) :
-    σ.pool ι F x = Shared.SigW.pool σ ι F x := rfl
+    σ.pool ι F x = Typed.SigW.pool σ ι F x := rfl
 theorem Sig.readRegions_eq (σ : Sig) (ι : Val) (F : TokFp) :
-    σ.readRegions ι F = Shared.SigW.readRegions σ ι F := rfl
+    σ.readRegions ι F = Typed.SigW.readRegions σ ι F := rfl
 theorem Sig.writeRegions_eq (σ : Sig) (ι : Val) (F : TokFp) :
-    σ.writeRegions ι F = Shared.SigW.writeRegions σ ι F := rfl
+    σ.writeRegions ι F = Typed.SigW.writeRegions σ ι F := rfl
 
 end NoCompiler.Typed

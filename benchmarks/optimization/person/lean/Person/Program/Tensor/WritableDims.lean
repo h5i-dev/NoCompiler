@@ -3,7 +3,7 @@ open NoCompiler.ISA.RV64.Rel
 
 namespace Person.Program.Tensor.WritableDims
 
-open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf
 open Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse
 
 set_option maxRecDepth 12000
@@ -58,7 +58,7 @@ private theorem memory_prefix {ρ : Env} {root : Tm} {x : Word} :
       rw [beq_iff_eq.mp e]
     · obtain ⟨rest, existsRest, rfl⟩ := Option.map_eq_some_iff.mp good
       rw [show (Tm.st size mem addr data).M ρ = writeLE (mem.M ρ) (addr.W ρ) (data.W ρ).toNat size by rfl,
-        Shared.writeLE_other _ _ _ _ _ (preserved _ (List.mem_cons_self ..))]
+        Machine.writeLE_other _ _ _ _ _ (preserved _ (List.mem_cons_self ..))]
       exact ih existsRest (fun p h => preserved p (List.mem_cons_of_mem _ h))
 
 private def offsets : List Nat := [4, 8, 12, 16]
@@ -320,11 +320,11 @@ theorem inferred_dimension_keeps_rank {OS : Type} {img : RV64Mixed.Image}
   apply Person.Program.Tensor.Shape.EvalTensorRank.transport rank
   · intro i hi
     rw [writes]
-    exact Shared.writeLE_other _ _ _ _ _ (separate i hi)
+    exact Machine.writeLE_other _ _ _ _ _ (separate i hi)
   · intro i hi
     dsimp only
     rw [pointer, writes]
-    apply Shared.writeLE_other
+    apply Machine.writeLE_other
     have index : (BitVec.ofNat 64 i).toNat = i := by
       rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega : i < 2^64)]
     bv_omega
@@ -354,7 +354,7 @@ theorem scalar_dimension_has_rank_zero {OS : Type} {img : RV64Mixed.Image}
     apply Eq.trans _ pointer
     exact loadVal_congr .ld (readLE_congr fun i hi => by
       rw [writes]
-      exact Shared.writeLE_other _ _ _ _ _ (separate i hi))
+      exact Machine.writeLE_other _ _ _ _ _ (separate i hi))
   unfold Person.Program.Tensor.Shape.EvalTensorRank
   rw [ref, writes]
   change ((BitVec.ofNat 32 (readLE (writeLE s.cpu.integer.mem dims 0 4) dims 4)).signExtend 64).toNat ≤ 4

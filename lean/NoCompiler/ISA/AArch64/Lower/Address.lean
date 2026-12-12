@@ -2,7 +2,7 @@ import NoCompiler.ISA.AArch64.Lower.Shift
 
 namespace NoCompiler.A64.Lower
 
-open Shared
+open Machine
 
 def extend (x : Exp) : Arm64.ExtendType → Exp
   | .UXTB => .zext 8 x

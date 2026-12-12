@@ -21,7 +21,7 @@ set_option maxRecDepth 100000
 
 namespace Person.ConvFn
 open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context NoCompiler.Deployment.RV64
-open NoCompiler.Shared NoCompiler.Rel.Replacement
+open NoCompiler.Machine NoCompiler.Rel.Replacement
 open Person.ConvHot (Drc ec)
 open Person.ConvFinal (cLc)
 open Person.ConvGuard (codeI eI certAlI stepA stepA_pc)

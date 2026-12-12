@@ -2,7 +2,7 @@ import NoCompiler.Generic.Transfer
 
 namespace TypedTests.MOpWidths
 
-open NoCompiler.Shared
+open NoCompiler.Machine
 
 private def initial : MState 64 Unit Unit :=
   ⟨fun _ => 0x1234567880000023#64, fun _ => 0, ⟨false, false, false, false, true⟩, 0, ()⟩

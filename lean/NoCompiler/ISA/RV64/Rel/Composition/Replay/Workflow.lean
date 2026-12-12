@@ -49,7 +49,7 @@ structure Pipeline (first last : Plan) (full : Code) (D : Dom) (s : State)
   Alternate : State → Prop
   Resume : State → State → Prop
   Early : State → State → Prop
-  writes : State → State → Footprint
+  writes : State → State → NoCompiler.Machine.Footprint
   firstUse : first.Use full D s (fun t => Cut t ∨ Alternate t)
   summary : ∀ t, Cut t → ReplaySummary full D t
     (fun u => (Resume t u ∧ WriteFrame (writes t u) t u) ∨ Early t u)

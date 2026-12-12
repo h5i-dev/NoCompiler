@@ -1,11 +1,11 @@
-import NoCompiler.Shared.MOp
+import NoCompiler.Machine.Lowering
 import NoCompiler.Rel.Symbolic.Arithmetic.NormSound
 
 /-! Relational load and store terms over the shared 64-bit little-endian memory. -/
 namespace NoCompiler.Rel.Symbolic.MicroOp
 
 open NoCompiler.Rel (Tm Env nf)
-open Shared (Access)
+open Machine (Access)
 
 private def loadOp (a : Access) : Option LdOp :=
   match a.bytes, a.signed with
@@ -20,13 +20,13 @@ private def loadOp (a : Access) : Option LdOp :=
 
 private theorem loadOp_sound {acc : Access} {op : LdOp} (h : loadOp acc = some op)
     (mem : Word → Byte) (addr : Word) :
-    NoCompiler.loadVal op mem addr = Shared.loadVal mem acc addr := by
+    NoCompiler.loadVal op mem addr = Machine.loadVal mem acc addr := by
   rcases acc with ⟨bytes, align, signed⟩
   rcases bytes with _ | _ | _ | _ | _ | _ | _ | _ | _ | bytes <;>
     cases signed <;> simp [loadOp] at h
   all_goals
     subst op
-    simp [NoCompiler.loadVal, Shared.loadVal, read8, read16, read32, read64]
+    simp [NoCompiler.loadVal, Machine.loadVal, read8, read16, read32, read64]
 
 /-- Apply Gen's current path-specific resolver to a supported access. The resolver supplies
     the value. The lowering's access guard and alignment still govern whether a load succeeds. -/
@@ -36,7 +36,7 @@ def loadTerm (resolve : LdOp → Tm → Tm → Tm) (acc : Access) (mem addr : Tm
 theorem loadTerm_sound {resolve : LdOp → Tm → Tm → Tm} {ρ : Env}
     (hresolve : ∀ op m a, (resolve op m a).eval ρ = (Tm.ld op m a).eval ρ)
     {acc : Access} {mem addr value : Tm} (h : loadTerm resolve acc mem addr = some value) :
-    value.W ρ = Shared.loadVal (mem.M ρ) acc (addr.W ρ) := by
+    value.W ρ = Machine.loadVal (mem.M ρ) acc (addr.W ρ) := by
   obtain ⟨op, hop, rfl⟩ := Option.map_eq_some_iff.mp h
   exact (congrArg NoCompiler.Rel.V.W (hresolve op mem addr)).trans
     (loadOp_sound hop (mem.M ρ) (addr.W ρ))
@@ -45,9 +45,9 @@ theorem loadTerm_unsigned_bound {resolve : LdOp → Tm → Tm → Tm} {ρ : Env}
     (hresolve : ∀ op m a, (resolve op m a).eval ρ = (Tm.ld op m a).eval ρ)
     {acc : Access} {mem addr value : Tm} (h : loadTerm resolve acc mem addr = some value)
     (unsigned : acc.signed = false) : (value.W ρ).toNat < 2 ^ (8 * acc.bytes) := by
-  rw [loadTerm_sound hresolve h, Shared.loadVal, unsigned]
+  rw [loadTerm_sound hresolve h, Machine.loadVal, unsigned]
   simp only [Bool.false_eq_true, ↓reduceIte, BitVec.toNat_ofNat]
-  exact Nat.lt_of_le_of_lt (Nat.mod_le _ _) (by simpa [Nat.pow_mul] using Shared.readLE_lt (mem.M ρ) (addr.W ρ) acc.bytes)
+  exact Nat.lt_of_le_of_lt (Nat.mod_le _ _) (by simpa [Nat.pow_mul] using Machine.readLE_lt (mem.M ρ) (addr.W ρ) acc.bytes)
 
 /-- A store of the low bytes of its source, with native 64-bit address wraparound. -/
 def storeTerm (acc : Access) (mem addr value : Tm) : Tm :=
@@ -55,7 +55,7 @@ def storeTerm (acc : Access) (mem addr value : Tm) : Tm :=
 
 theorem storeTerm_sound (ρ : Env) (acc : Access) (mem addr value : Tm) :
     (storeTerm acc mem addr value).M ρ =
-      Shared.writeLE (mem.M ρ) (addr.W ρ) (value.W ρ).toNat acc.bytes := by
+      Machine.writeLE (mem.M ρ) (addr.W ρ) (value.W ρ).toNat acc.bytes := by
   change ((nf (Tm.st acc.bytes mem addr value)).eval ρ).M = _
   rw [NoCompiler.Rel.nf_eval]
   exact Tm.M_st ρ _ _ _ _
@@ -83,11 +83,11 @@ private theorem widenSucc {w : Nat} (hw : w ≤ 64) (addr : BitVec w)
 theorem readLE_lowWidth {w : Nat} (hw : w ≤ 64) {mem : BitVec w → Byte}
     {wide : Word → Byte} (hmem : ∀ x, wide (x.setWidth 64) = mem x)
     {addr : BitVec w} {bytes : Nat} (span : addr.toNat + bytes ≤ 2 ^ w) :
-    Shared.readLE wide (addr.setWidth 64) bytes = Shared.readLE mem addr bytes := by
+    Machine.readLE wide (addr.setWidth 64) bytes = Machine.readLE mem addr bytes := by
   induction bytes generalizing addr with
   | zero => rfl
   | succ bytes ih =>
-    simp only [Shared.readLE, hmem]
+    simp only [Machine.readLE, hmem]
     cases bytes with
     | zero => rfl
     | succ bytes =>
@@ -112,9 +112,9 @@ theorem loadTerm_lowWidth {w : Nat} (hw : w ≤ 64)
     {bytes : BitVec w → Byte} {a : BitVec w}
     (hmem : ∀ x, mem.M ρ (x.setWidth 64) = bytes x)
     (ha : addr.W ρ = a.setWidth 64) (span : a.toNat + acc.bytes ≤ 2 ^ w) :
-    (value.W ρ).setWidth w = Shared.loadVal bytes acc a := by
+    (value.W ρ).setWidth w = Machine.loadVal bytes acc a := by
   rw [loadTerm_sound hresolve h, ha]
-  unfold Shared.loadVal
+  unfold Machine.loadVal
   rw [readLE_lowWidth hw hmem span]
   split
   · exact narrowSignExtend hw _
@@ -127,18 +127,18 @@ theorem writeLE_lowWidth {w : Nat} (hw : w ≤ 64) {mem : BitVec w → Byte}
     {wide : Word → Byte} (hmem : ∀ x, wide (x.setWidth 64) = mem x)
     {addr : BitVec w} {bytes : Nat} (span : addr.toNat + bytes ≤ 2 ^ w)
     (value : Nat) (x : BitVec w) :
-    Shared.writeLE wide (addr.setWidth 64) value bytes (x.setWidth 64) =
-      Shared.writeLE mem addr value bytes x := by
+    Machine.writeLE wide (addr.setWidth 64) value bytes (x.setWidth 64) =
+      Machine.writeLE mem addr value bytes x := by
   induction bytes generalizing addr value with
   | zero => exact hmem x
   | succ bytes ih =>
     by_cases hx : x = addr
-    · simp [Shared.writeLE, hx]
+    · simp [Machine.writeLE, hx]
     · have hwx : x.setWidth 64 ≠ addr.setWidth 64 := by
         intro eq
         apply hx
         simpa [BitVec.setWidth_setWidth_of_le _ hw] using congrArg (BitVec.setWidth w) eq
-      simp only [Shared.writeLE, hx, hwx, ↓reduceIte]
+      simp only [Machine.writeLE, hx, hwx, ↓reduceIte]
       cases bytes with
       | zero => exact hmem x
       | succ bytes =>
@@ -152,7 +152,7 @@ theorem storeTerm_lowWidth {w : Nat} (hw : w ≤ 64) {ρ : Env} (acc : Access)
     (ha : addr.W ρ = a.setWidth 64) (hv : value.W ρ = v.setWidth 64)
     (span : a.toNat + acc.bytes ≤ 2 ^ w) (x : BitVec w) :
     (storeTerm acc mem addr value).M ρ (x.setWidth 64) =
-      Shared.writeLE bytes a v.toNat acc.bytes x := by
+      Machine.writeLE bytes a v.toNat acc.bytes x := by
   rw [storeTerm_sound, ha, hv, BitVec.toNat_setWidth,
     Nat.mod_eq_of_lt (Nat.lt_of_lt_of_le v.isLt (Nat.pow_le_pow_right (by decide) hw))]
   exact writeLE_lowWidth hw hmem span v.toNat x
@@ -162,8 +162,8 @@ theorem storeTerm_lowWidth {w : Nat} (hw : w ≤ 64) {ρ : Env} (acc : Access)
 theorem writeLE_outsideWidth {w : Nat} (hw : w ≤ 64) (mem : Word → Byte)
     {a : BitVec w} {bytes : Nat} (span : a.toNat + bytes ≤ 2 ^ w)
     (value : Nat) {x : Word} (outside : 2 ^ w ≤ x.toNat) :
-    Shared.writeLE mem (a.setWidth 64) value bytes x = mem x := by
-  apply Shared.writeLE_other
+    Machine.writeLE mem (a.setWidth 64) value bytes x = mem x := by
+  apply Machine.writeLE_other
   have haNat : (a.setWidth 64).toNat = a.toNat := by
     rw [BitVec.toNat_setWidth,
       Nat.mod_eq_of_lt (Nat.lt_of_lt_of_le a.isLt (Nat.pow_le_pow_right (by decide) hw))]

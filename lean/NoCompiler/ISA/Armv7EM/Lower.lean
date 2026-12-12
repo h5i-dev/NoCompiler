@@ -7,7 +7,7 @@ import NoCompiler.ISA.Armv7EM.Lower.Memory
 
 namespace NoCompiler.Armv7em
 
-open Shared
+open Machine
 
 namespace Lower
 

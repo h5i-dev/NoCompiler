@@ -16,7 +16,7 @@ step of the checker (`Fn.ctl_step`), whose execution, permissions and successor 
 -/
 namespace NoCompiler.Typed.CtlFlow
 
-open NoCompiler.Shared
+open NoCompiler.Machine
 
 variable {f : Fn} {T : TokEnv} {P : Perm} {s0 : State} {ι0 : Val} {F : TokFp}
 
@@ -618,7 +618,7 @@ theorem loadTmp_sound (hst : f.StructSpec) (k : Nat) (ι : Val) {q q' : Q} {acc 
   -- the run: the access at the address, the loaded value in the temporary
   have run : ∀ (A : Word), a.eval (RV64.Lower.view s) = A → aligned A op.width →
       MOp.step RV64.Lower.sem ((RV64.Lower.view s).setReg none v) (.load none (RV64.Lower.acc op.width (RV64.Lower.ldSigned op)) a) =
-        (.ok ((RV64.Lower.view s).setReg none (Shared.loadVal s.mem (RV64.Lower.acc op.width (RV64.Lower.ldSigned op)) A)),
+        (.ok ((RV64.Lower.view s).setReg none (Machine.loadVal s.mem (RV64.Lower.acc op.width (RV64.Lower.ldSigned op)) A)),
           [.rd A op.width]) := by
     intro A hA hal
     simp only [MOp.step, RV64.Lower.sem_accessOk, Bool.true_and, decide_eq_true_eq]

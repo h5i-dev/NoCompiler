@@ -157,7 +157,7 @@ theorem constLE_sound {S : STy} {s : State} {ι : Val} {F : TokFp} (hI : Inv f T
 theorem constLoad_hasInt (ι : Val) (op : LdOp) (m : Word → Byte) (A : Word) (v : Nat)
     (hop1 : op ≠ .lbu) (hop2 : op ≠ .ld) (hr : readLE m A op.width = v) :
     HasInt ι (loadVal op m A) (.lit (Fn.constExt op v)) := by
-  have hlt := Shared.readLE_lt m A op.width
+  have hlt := Machine.readLE_lt m A op.width
   rw [hr] at hlt
   have signed : ∀ k, 0 < k → k ≤ 64 → v < 2 ^ k →
       (BitVec.ofNat k v).toInt = if 2 ^ (k - 1) ≤ v then (v : Int) - 2 ^ k else v := by
@@ -362,7 +362,7 @@ theorem Fn.loadE_sound (hprot : ∀ x ∈ f.protectedVars, x < f.fresh) {S S' : 
                     fd.ty.eval ι1 := IExpr.eval_congr_max (fun y hy => g1 y (by omega))
                 simp only [Constr.holds, Constr.eval, IExpr.eval_sub, IExpr.eval_var, hx, ee,
                   decide_eq_true_eq]
-                have hr := Shared.readLE_lt s.mem (A) 4
+                have hr := Machine.readLE_lt s.mem (A) 4
                 simp only [ldInt, loadVal, read32, BitVec.toNat_ofNat]
                 rw [Nat.mod_eq_of_lt (by omega)]
                 omega

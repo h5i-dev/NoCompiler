@@ -14,7 +14,7 @@ open NoCompiler.Rel
 
 def checkVH (cL : Code) (DL : Dom) (eL : Word) (cR : Code) (DR : Dom) (eR : Word) (X : Cert)
     (hs : HandRefs) : Bool :=
-  NoCompiler.ISA.RV64.Rel.Gen.checkWith isa (decH hs (refutesV X.table)) preservedRegs cL DL eL cR DR eR X
+  NoCompiler.Rel.Gen.checkWith isa (decH hs (refutesV X.table)) preservedRegs cL DL eL cR DR eR X
 
 theorem checkVH_sound {cL cR : Code} {DL DR : Dom} {eL eR : Word} {X : Cert} {hs : HandRefs}
     (h : checkVH cL DL eL cR DR eR X hs = true) (ht : TableOk X.table) (hh : HandOk hs) :

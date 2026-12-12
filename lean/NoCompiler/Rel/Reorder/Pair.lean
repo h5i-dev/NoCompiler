@@ -10,7 +10,7 @@ them outside out ∪ zone (`agreeR`). This discharges `reorder_check`'s per-cell
 (`pair_sound`), giving the rule from checker runs alone (`reorder_full`).
 -/
 namespace NoCompiler.Rel.Reorder
-open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen
 
 def relPath (L : Lab) (P : Path) : Path := P.map fun q => (Tm.relabel L q.1, q.2)
 
@@ -258,7 +258,7 @@ theorem pair_sound (hI : Sym M I) (hdec : DecSound dec) {cL cR : Img} {DL DR : D
             w0 I.sp - BitVec.ofNat 64 SL.zone := by
           rw [BitVec.ofNat_add]; bv_omega
         rw [e] at h2
-        unfold zoneR Shared.Region.mem; simp only; omega
+        unfold zoneR Machine.Region.mem; simp only; omega
       have hm := hag y (by omega) nz
       rw [start_mem hzL (visit_wz hvL) hrepa y (by rw [hspa]; exact nz),
         start_mem hzR hwzR hrepb y (by rw [hspb, hzone, hzh]; exact nz)] at hm

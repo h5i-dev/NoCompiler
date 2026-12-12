@@ -199,7 +199,7 @@ same bytes. Their two actual write frames lie inside the comparison zone. -/
 theorem heads_agree_in_candidate_data {entry patchState left right : State}
     (patch : Person.ConvGuard.EndFacts entry patchState)
     (frameL : ∀ x, ¬ (Spec.stackRegion entry 352).mem x → left.mem x = entry.mem x)
-    (frameR : MemoryFrame [Spec.stackRegion patchState 2288] patchState.mem right.mem) :
+    (frameR : NoCompiler.Machine.MemoryFrame [Spec.stackRegion patchState 2288] patchState.mem right.mem) :
     ∀ x, ¬ Person.Fast.PairCellReorder.originalCert.left.Z NoCompiler.ISA.RV64.Rel.Lowered.isa
       (Person.Fast.FirstCellInputs.blockWords entry) x → left.mem x = right.mem x := by
   have zone : ∀ x, Person.Fast.PairCellReorder.originalCert.left.Z NoCompiler.ISA.RV64.Rel.Lowered.isa
@@ -510,7 +510,7 @@ private theorem left_value_facts {s v : State} {T : Typed.TokEnv} {ι : Typed.Va
   have sameRead {a : Word} (outside : ∀ i < 4, ¬ (Spec.stackRegion s 352).mem (a + BitVec.ofNat 64 i)) :
       loadVal .lw v.mem a = loadVal .lw s.mem a := by
     apply NoCompiler.Rel.loadVal_congr .lw
-    exact Shared.readLE_congr (fun i hi => frame _ (outside i hi))
+    exact Machine.readLE_congr (fun i hi => frame _ (outside i hi))
   have inRead (off : Nat) (fits : off + 4 ≤ 24) :
       loadVal .lw v.mem (s.reg 13 + BitVec.ofNat 64 off) = loadVal .lw s.mem (s.reg 13 + BitVec.ofNat 64 off) :=
     sameRead (fun i hi => (Person.Fast.LeftTypedHead.shape_bytes_outside pre off i (by omega)).2.1)

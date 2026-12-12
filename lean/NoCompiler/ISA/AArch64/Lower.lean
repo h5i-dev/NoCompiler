@@ -6,7 +6,7 @@ import NoCompiler.ISA.AArch64.Lower.VectorStructure
 
 namespace NoCompiler.A64.Lower
 
-open Shared
+open Machine
 
 def body : Arm64.Instr → Option (List Op)
   | .adr page rd off => some (adr page rd off)

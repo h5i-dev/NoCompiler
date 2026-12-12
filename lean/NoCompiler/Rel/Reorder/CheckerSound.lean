@@ -2,7 +2,7 @@ import NoCompiler.Rel.Reorder.Checker
 
 /-! Soundness of one reorder side's check (`Spec.check`): `go_sound`, `spec_seg`. -/
 namespace NoCompiler.Rel.Reorder
-open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen
 
 section
 variable {Img DomT : Type} {M : Mach Img DomT} {I : Isa Img DomT} {dec : Path → Tm → Option Bool}
@@ -142,7 +142,7 @@ theorem Spec.writesOk_sound (hdec : DecSound dec) {o : Rel.Side × Path × List 
       simp only [Bool.not_eq_true', decide_eq_false_iff_not, Nat.not_lt] at h8
       have h8' := h8
       rw [h8N, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)] at h8'
-      unfold zoneR Shared.Region.mem
+      unfold zoneR Machine.Region.mem
       simp only
       have hz64 : (BitVec.ofNat 64 S.wz).toNat = S.wz := by simp; omega
       generalize J.base.W ρb = b at hk' hlt

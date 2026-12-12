@@ -101,10 +101,10 @@ theorem relabelR_M (ρa ρb : Env) (hu : ρb.u = ρa.u) (hw : ∀ i < 32, ρb.w 
 
 theorem readLE_congr {m m' : Word → Byte} :
     ∀ (n : Nat) (a : Word), (∀ i, i < n → m (a + BitVec.ofNat 64 i) = m' (a + BitVec.ofNat 64 i)) →
-      Shared.readLE m a n = Shared.readLE m' a n
+      Machine.readLE m a n = Machine.readLE m' a n
   | 0, _, _ => rfl
   | n + 1, a, h => by
-    simp only [Shared.readLE]
+    simp only [Machine.readLE]
     have h0 := h 0 (by omega)
     simp only [BitVec.ofNat_eq_ofNat, BitVec.add_zero] at h0
     have ih := readLE_congr (m := m) (m' := m') n (a + 1) fun i hi => by
@@ -120,7 +120,7 @@ theorem readLE_congr {m m' : Word → Byte} :
 theorem loadVal_congr (op : LdOp) {m m' : Word → Byte} (a : Word)
     (h : ∀ i, i < 8 → m (a + BitVec.ofNat 64 i) = m' (a + BitVec.ofNat 64 i)) :
     loadVal op m a = loadVal op m' a := by
-  have r : ∀ n, n ≤ 8 → Shared.readLE m a n = Shared.readLE m' a n :=
+  have r : ∀ n, n ≤ 8 → Machine.readLE m a n = Machine.readLE m' a n :=
     fun n hn => readLE_congr n a fun i hi => h i (by omega)
   cases op <;> simp only [loadVal, read64, read8, read16, read32, r 1 (by omega), r 2 (by omega),
     r 4 (by omega), r 8 (by omega)]

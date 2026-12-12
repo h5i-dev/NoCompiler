@@ -1,7 +1,7 @@
 import NoCompiler.ISA.Armv7EM.Lower.Control
 
 namespace NoCompiler.Armv7em.Lower
-open NoCompiler.Shared
+open NoCompiler.Machine
 
 def registerMove (rd rm : Reg4) (sf : Bool) (width : Nat) : List Op :=
   let x := readReg rm

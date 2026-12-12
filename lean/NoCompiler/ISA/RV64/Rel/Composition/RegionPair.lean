@@ -1,7 +1,7 @@
 import NoCompiler.ISA.RV64.Rel.Checker.SigPre
 import NoCompiler.ISA.RV64.Mem
 
-open NoCompiler.Logic
+open NoCompiler.Logic hiding Cert
 
 /-!
 A relational entry identifies regions by their typed byte capabilities.
@@ -92,7 +92,7 @@ theorem byteCapAt_disjoint {sig : Sig} {i j : Nat} {b c : BytesCap}
   · exact ⟨c.region ι, by simp [Cap.regions, Constr.eval], hy⟩
 
 namespace RegionPair
-open NoCompiler.Rel NoCompiler.ISA.RV64.Rel.RegionPair
+open NoCompiler.Rel
 
 def Holds (pair : RegionPair) (sigL sigR : Sig) (valL valR : Val) (memL memR : Mem) : Prop :=
   ∃ capL capR, byteCapAt sigL pair.left = some capL ∧ byteCapAt sigR pair.right = some capR ∧
@@ -199,7 +199,7 @@ theorem windowFits_sound {windows : ReadWindows} {mL mR : Mem} {rL rR : Nat → 
 addresses occur only in their own side's coverage judgment. -/
 theorem covers_at {r : Region} {offset width : Nat} (fits : offset + width ≤ r.size) :
     r.covers (r.base + BitVec.ofNat 64 offset) width := by
-  unfold Shared.Region.covers
+  unfold Machine.Region.covers
   rw [show r.base + BitVec.ofNat 64 offset - r.base = BitVec.ofNat 64 offset by bv_omega, BitVec.toNat_ofNat]
   exact Nat.le_trans (Nat.add_le_add_right (Nat.mod_le _ _) _) fits
 
@@ -222,7 +222,7 @@ theorem store_frame {dest : RegionPair} {sigL sigR : Sig} {valL valR : Val} {mL 
   refine ⟨cL, cR, hL, hR, sizes, ?_⟩
   intro i hi
   have inside {r : Region} (bound : i < r.size) : r.mem (r.base + BitVec.ofNat 64 i) := by
-    unfold Shared.Region.mem
+    unfold Machine.Region.mem
     rw [show r.base + BitVec.ofNat 64 i - r.base = BitVec.ofNat 64 i by bv_omega, BitVec.toNat_ofNat]
     exact Nat.lt_of_le_of_lt (Nat.mod_le _ _) bound
   have outsideL := fun bad => byteCapAt_disjoint sepL neL left hL modeL _ bad (inside hi)
@@ -233,9 +233,9 @@ theorem store_frame {dest : RegionPair} {sigL sigR : Sig} {valL valR : Val} {mL 
 theorem byteCapAt_canRead {sig : Sig} {index : Nat} {b : BytesCap} {ι : Val} {F : TokFp}
     {stack : List Region} (selected : byteCapAt sig index = some b) {offset width : Nat}
     (fits : offset + width ≤ (b.region ι).size) :
-    (Shared.Perm.mk (sig.readRegions ι F) (sig.writeRegions ι F ++ stack)).canRead
+    (Machine.Perm.mk (sig.readRegions ι F) (sig.writeRegions ι F ++ stack)).canRead
       ((b.region ι).base + BitVec.ofNat 64 offset) width := by
-  apply Shared.Perm.canRead_of_covers (r := b.region ι)
+  apply Machine.Perm.canRead_of_covers (r := b.region ι)
   · simp only [← List.append_assoc]
     exact List.mem_append_left _ (byteCapAt_read selected)
   · exact covers_at fits
@@ -243,9 +243,9 @@ theorem byteCapAt_canRead {sig : Sig} {index : Nat} {b : BytesCap} {ι : Val} {F
 theorem byteCapAt_canWrite {sig : Sig} {index : Nat} {b : BytesCap} {ι : Val} {F : TokFp}
     {stack : List Region} (selected : byteCapAt sig index = some b) (mode : b.mode = .rw)
     {offset width : Nat} (fits : offset + width ≤ (b.region ι).size) :
-    (Shared.Perm.mk (sig.readRegions ι F) (sig.writeRegions ι F ++ stack)).canWrite
+    (Machine.Perm.mk (sig.readRegions ι F) (sig.writeRegions ι F ++ stack)).canWrite
       ((b.region ι).base + BitVec.ofNat 64 offset) width :=
-  Shared.Perm.canWrite_of_covers (List.mem_append_left _ (byteCapAt_write selected mode)) (covers_at fits)
+  Machine.Perm.canWrite_of_covers (List.mem_append_left _ (byteCapAt_write selected mode)) (covers_at fits)
 
 /-- Same-offset loads supply an equality in the existing term language.
 The address terms can be different expressions in the two segments. -/
@@ -664,7 +664,7 @@ structure CopyWindows where
   srcDstSize : (srcL.region valL).size = (dstL.region valL).size
 
 namespace CopyWindows
-open NoCompiler.Rel NoCompiler.ISA.RV64.Rel.RegionPair NoCompiler.ISA.RV64.Rel.RegionPair.CopyWindows
+open NoCompiler.Rel
 
 variable (W : CopyWindows)
 
@@ -743,7 +743,7 @@ structure CopyLoop where
   activeR : Nat
 
 namespace CopyLoop
-open NoCompiler.Rel NoCompiler.ISA.RV64.Rel.RegionPair NoCompiler.ISA.RV64.Rel.RegionPair.CopyLoop
+open NoCompiler.Rel
 
 variable (K : CopyLoop)
 

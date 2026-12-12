@@ -77,11 +77,11 @@ theorem rep_wrV {ρ : Env} {σ : Side} {s : Arm64.State} (h : Rep ρ σ s) {j e 
   refine ⟨hp, hl, ?_, ?_, hm, vrep_wrV hv hj he hf⟩
   · intro r hr'
     have := hr r hr'
-    simp only [NoCompiler.ISA.RV64.Rel.Gen.get, wrV_lo σ j e f (show r < 64 by omega)]
+    simp only [NoCompiler.Rel.Gen.get, wrV_lo σ j e f (show r < 64 by omega)]
     exact this
   · intro k hk hb
     have hk' : 32 + k < 64 := by have : k < 7 := hk; omega
-    simp only [NoCompiler.ISA.RV64.Rel.Gen.get, wrV_lo σ j e f hk'] at hb ⊢
+    simp only [NoCompiler.Rel.Gen.get, wrV_lo σ j e f hk'] at hb ⊢
     exact hfl k hk hb
 
 /-! ## Reading a lane -/
@@ -152,7 +152,7 @@ theorem loadVal_zx {op : LdOp} (h : zxLd op = true) (f : Word → Byte) (a : Wor
 
 theorem readLE_toNat_ofNat (f : Word → Byte) (a : Word) {n : Nat} (hn : n ≤ 8) :
     (BitVec.ofNat 64 (readLE f a n)).toNat = readLE f a n := by
-  rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (Nat.lt_of_lt_of_le (Shared.readLE_lt f a n)
+  rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (Nat.lt_of_lt_of_le (Machine.readLE_lt f a n)
     (Nat.pow_le_pow_right (by omega) hn : 256 ^ n ≤ 256 ^ 8))]
 
 theorem width_le (op : LdOp) : op.width ≤ 8 := by cases op <;> decide

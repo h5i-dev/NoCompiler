@@ -1,9 +1,9 @@
 import NoCompiler.Core.CallProof
-import NoCompiler.Shared.Mem
+import NoCompiler.Machine.Memory.Basic
 
 namespace NoCompiler.Core
 
-open NoCompiler.Shared
+open NoCompiler.Machine
 
 /-- Integer register convention for call entry and return. Additional ISA state
     may have separate preservation obligations in a callee's postcondition. -/

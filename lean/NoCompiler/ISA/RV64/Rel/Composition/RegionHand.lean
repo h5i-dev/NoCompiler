@@ -156,7 +156,7 @@ theorem straight_exec {c : Code} {D : Dom} {P : Perm} :
 def noPerm : Perm := ⟨[], []⟩
 
 theorem noPerm_readable (x : Word) : ¬ noPerm.readable x := by
-  simp [noPerm, Shared.Perm.readable]
+  simp [noPerm, Machine.Perm.readable]
 
 /-- **Straight-line congruence modulo `Z`.** -/
 theorem straight_congr {c : Code} {D : Dom} {Z : Word → Prop} :
@@ -174,7 +174,7 @@ theorem straight_congr {c : Code} {D : Dom} {Z : Word → Prop} :
           NoCompiler.ISA.RV64.Rel.Replacement.Congr.step_congrZ (fun x hx => absurd hx (noPerm_readable x)) st hne ag
         obtain ⟨r', run', ag'⟩ := straight_congr h' ag₁
         exact ⟨r', .step ((NoCompiler.ISA.RV64.Rel.Replacement.Congr.agz_inDom ag).mp hin)
-          (st₁.mono (Shared.Perm.le_top noPerm)) run', ag'⟩
+          (st₁.mono (Machine.Perm.le_top noPerm)) run', ag'⟩
     · rw [straight_out hin h]
       exact ⟨r, .done fun hr => hin ((NoCompiler.ISA.RV64.Rel.Replacement.Congr.agz_inDom ag).mpr hr), ag⟩
 

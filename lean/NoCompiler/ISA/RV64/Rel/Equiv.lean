@@ -23,7 +23,6 @@ at the right one's, any two runs that end are observably equal. Together with th
 (`NoCompiler.ISA.RV64.Rel.equiv_of_meets`).
 -/
 namespace NoCompiler.ISA.RV64.Rel
-open NoCompiler.Rel
 
 /-- A finished execution inside `D`: from `s` to the first final state `s'`. -/
 inductive Run (c : Code) (D : Dom) : State → State → Prop
@@ -65,5 +64,46 @@ theorem PartialEquiv.commonEntry
     ∀ s l r, (s.pc = eL ∧ RelEntry DL DR s ∧ pre s) →
       Run cL DL s l → Run cR DR (s.setPc eR) r → o.Eq s l r :=
   fun s l r ⟨pc, entry, hp⟩ => h s l r pc entry hp
+
+/-! ## The RV64 forms are the shared ones (`Core.Equiv`)
+
+`Run` is `Core.Run` of the RV64 step with the region "inside `D` and not ended"; `PartialEquiv` is
+`Core.PartialEquiv` with the right side entered at `eR` and the entry conditions in `pre`. -/
+
+/-- The region of an RV64 run: inside `D`, process not ended. -/
+def inRun (D : Dom) (s : State) : Prop := D.mem s.pc ∧ s.exit = none
+
+theorem Run.toCore {c : Code} {D : Dom} {s s' : State} (h : Run c D s s') :
+    Core.Run (Step c Perm.top) (inRun D) s s' := by
+  induction h with
+  | done hf => exact .done fun ⟨hm, he⟩ => hf.elim (· hm) (· he)
+  | step hd hs _ ih =>
+    obtain ⟨_, _, _, he⟩ := hs.instrOk
+    exact .step ⟨hd, he⟩ hs ih
+
+theorem Run.ofCore {c : Code} {D : Dom} {s s' : State}
+    (h : Core.Run (Step c Perm.top) (inRun D) s s') : Run c D s s' := by
+  induction h with
+  | @done u hn =>
+    refine .done ?_
+    by_cases hm : D.mem u.pc
+    · exact .inr fun he => hn ⟨hm, he⟩
+    · exact .inl hm
+  | step hd hs _ ih => exact .step hd.1 hs ih
+
+theorem Run.iff_core {c : Code} {D : Dom} {s s' : State} :
+    Run c D s s' ↔ Core.Run (Step c Perm.top) (inRun D) s s' :=
+  ⟨Run.toCore, Run.ofCore⟩
+
+theorem PartialEquiv.iff_core {cL cR : Code} {DL DR : Dom} {eL eR : Word} {pre : State → Prop}
+    {o : Obs} :
+    PartialEquiv cL DL eL cR DR eR pre o ↔
+      Core.PartialEquiv (Step cL Perm.top) (inRun DL) (Step cR Perm.top) (inRun DR) id
+        (fun s => s.setPc eR) (fun s => s.pc = eL ∧ RelEntry DL DR s ∧ pre s) o.Eq := by
+  constructor
+  · intro h s sL sR ⟨hpc, hent, hp⟩ hL hR
+    exact h s sL sR hpc hent hp (Run.ofCore hL) (Run.ofCore hR)
+  · intro h s sL sR hpc hent hp hL hR
+    exact h s sL sR ⟨hpc, hent, hp⟩ hL.toCore hR.toCore
 
 end NoCompiler.ISA.RV64.Rel

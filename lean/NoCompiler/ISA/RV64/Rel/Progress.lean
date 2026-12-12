@@ -14,7 +14,7 @@ the existence of a loop-free run (a hot patch reaching its fallback).
 namespace NoCompiler.ISA.RV64.Rel.Lowered
 open NoCompiler.Rel
 
-open NoCompiler.Shared
+open NoCompiler.Machine
 
 /-- `a` is a multiple of `n` (a power of two up to 8), as a condition. -/
 def alignT (a : Tm) (n : Nat) : Tm := .br .beq (.rop .and a (.lit (BitVec.ofNat 64 (n - 1)))) (.lit 0)
@@ -72,10 +72,10 @@ theorem StOp.width_cases (op : StOp) : op.width = 1 ∨ op.width = 2 ∨ op.widt
   cases op <;> simp [StOp.width]
 
 theorem top_canRead (a : Word) (n : Nat) : Perm.top.canRead a n :=
-  fun _ _ => Shared.Perm.readable_of_writable (Shared.Perm.top_writable _)
+  fun _ _ => Machine.Perm.readable_of_writable (Machine.Perm.top_writable _)
 
 theorem top_canWrite (a : Word) (n : Nat) : Perm.top.canWrite a n :=
-  fun _ _ => Shared.Perm.top_writable _
+  fun _ _ => Machine.Perm.top_writable _
 
 theorem instrOk_top (i : Instr) (s : State) (hsys : i ≠ .ecall) : InstrOk Perm.top i s := by
   cases i <;> first | exact top_canRead _ _ | exact top_canWrite _ _ | exact absurd rfl hsys | trivial

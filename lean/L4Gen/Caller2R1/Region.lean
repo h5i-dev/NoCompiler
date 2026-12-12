@@ -1,8 +1,6 @@
 import NoCompiler.ISA.RV64.Rel.Certificate.InferTyped
 import NoCompiler.Typed.Checker.Soundness
 open NoCompiler.ISA.RV64.Rel
-
-open NoCompiler.Logic
 set_option maxRecDepth 200000
 set_option maxHeartbeats 0
 
@@ -13,7 +11,7 @@ The typed exports `Left` (the original's words)
 and `Right` (the candidate), and the region certificate `R.cert`, which observes every register.
 -/
 namespace L4Gen.Caller2R1.Left
-open NoCompiler NoCompiler.Typed
+open NoCompiler NoCompiler.Typed NoCompiler.Logic
 
 /-- `inc3` (Safe) -/
 def sig_inc3 : Sig :=
@@ -48,7 +46,7 @@ end L4Gen.Caller2R1.Left
 
 
 namespace L4Gen.Caller2R1.Right
-open NoCompiler NoCompiler.Typed
+open NoCompiler NoCompiler.Typed NoCompiler.Logic
 
 /-- `inc3` (Safe) -/
 def sig_inc3 : Sig :=

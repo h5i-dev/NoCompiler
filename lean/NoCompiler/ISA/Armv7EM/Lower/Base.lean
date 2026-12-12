@@ -1,9 +1,9 @@
 import NoCompiler.ISA.Armv7EM.Machine
-import NoCompiler.Shared.MOp
+import NoCompiler.Machine.Lowering
 
 namespace NoCompiler.Armv7em
 
-open Shared
+open Machine
 
 namespace Lower
 

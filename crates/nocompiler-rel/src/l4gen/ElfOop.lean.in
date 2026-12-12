@@ -121,11 +121,11 @@ theorem region_mem (pc : Word) :
 
 theorem mem_D (pc : Word) :
     D.mem pc ↔ (pc - @LO@).toNat < @LEN@ ∨ (pc - @PLACESTART@).toNat < @PLACELEN@ := by
-  simp [D, Shared.Dom.mem]
+  simp [D, Machine.Dom.mem]
 
 theorem disj_LR (pc : Word) : (regionDL fnL []).mem pc → ¬ (regionDR fnR []).mem pc := by
   rw [regionL_eq, regionR_eq]
-  simp only [Shared.Dom.mem, List.any_cons, List.any_nil, Bool.or_false, decide_eq_true_eq]
+  simp only [Machine.Dom.mem, List.any_cons, List.any_nil, Bool.or_false, decide_eq_true_eq]
   bv_omega
 
 theorem getL_getR {j : Nat}

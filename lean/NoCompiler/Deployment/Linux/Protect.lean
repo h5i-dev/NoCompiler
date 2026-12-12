@@ -7,7 +7,7 @@ outcome once supplied by a syscall model. It does not establish that the
 request succeeds or provide the Linux failure outcomes. -/
 namespace NoCompiler.Deployment.Linux
 open NoCompiler.Rel
-open NoCompiler NoCompiler.Shared NoCompiler.Deployment.RV64
+open NoCompiler NoCompiler.Machine NoCompiler.Deployment.RV64
 
 /-- Move selected complete writable regions into the readable view. -/
 def downgrade (P : NoCompiler.Perm) (selected : List NoCompiler.Region) : NoCompiler.Perm :=
@@ -15,7 +15,7 @@ def downgrade (P : NoCompiler.Perm) (selected : List NoCompiler.Region) : NoComp
 
 theorem downgrade_readable (P : NoCompiler.Perm) (selected : List NoCompiler.Region) (a : Word) :
     (downgrade P selected).readable a ↔ P.readable a := by
-  simp only [downgrade, Shared.Perm.readable, List.mem_append, List.mem_filter,
+  simp only [downgrade, Machine.Perm.readable, List.mem_append, List.mem_filter,
     Bool.not_eq_true', List.contains_eq_mem]
   constructor
   · rintro ⟨r, (hr | hr), mem⟩
@@ -26,7 +26,7 @@ theorem downgrade_readable (P : NoCompiler.Perm) (selected : List NoCompiler.Reg
 
 theorem downgrade_writable (P : NoCompiler.Perm) (selected : List NoCompiler.Region) (a : Word) :
     (downgrade P selected).writable a ↔ ∃ r ∈ P.wr, r ∉ selected ∧ r.mem a := by
-  simp [downgrade, Shared.Perm.writable, and_assoc]
+  simp [downgrade, Machine.Perm.writable, and_assoc]
 
 theorem downgrade_writable_outside {P : NoCompiler.Perm} {selected : List NoCompiler.Region}
     {a : Word} (outside : ∀ r ∈ selected, ¬ r.mem a) :

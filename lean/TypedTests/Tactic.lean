@@ -1,12 +1,10 @@
 import NoCompiler.Tactic
 import Examples.SumCorrect
 
-open NoCompiler.Logic
-
 /-! Tests of `nocompiler_safe` (NoCompiler/Tactic/Safe.lean): the whole check by parts in the
 kernel, the `MeetsTotal` alias form, and residual obligations named `residual_i`. -/
 namespace TypedTests.Tactic
-open NoCompiler NoCompiler.Typed Examples.SumCorrect
+open NoCompiler NoCompiler.Typed Examples.SumCorrect NoCompiler.Logic
 
 /-- Total, on the `Meets` form. -/
 theorem sum_meets (T : TokEnv) : Meets code D fn.entry T sig := by

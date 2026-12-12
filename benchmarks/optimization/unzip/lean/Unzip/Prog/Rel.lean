@@ -3,8 +3,6 @@ import Unzip.Equiv
 import Unzip.Prog.NoLoad
 import Unzip.Prog.KMiss
 
-open NoCompiler.Logic
-
 /-!
 # unzip's `.text`: the two programs and their relation
 
@@ -13,14 +11,14 @@ The two programs are the instructions of `.text` (from `main`) in the two linked
 permission-checked step the context checker uses). Memory may differ in crc32's bytes (`Zc`).
 -/
 namespace NoCompiler.Unzip.Prog
-open NoCompiler NoCompiler.Shared NoCompiler.Core NoCompiler.Rel.Replacement NoCompiler.Unzip
+open NoCompiler NoCompiler.Machine NoCompiler.Core NoCompiler.Rel.Replacement NoCompiler.Unzip NoCompiler.Logic
 
 attribute [local instance] IsaLowering.decR
 
 /-- crc32's bytes in the original (`0x21cb0c ..< 0x21cc30`): where the two memories differ. -/
 def Zc (a : Word) : Prop := 0x21cb0c ≤ a.toNat ∧ a.toNat < 0x21cc30
 
-abbrev P : Shared.Perm 64 := Shared.Perm.top 64
+abbrev P : Machine.Perm 64 := Machine.Perm.top 64
 abbrev live : Arm64.State → Bool := NoCompiler.ISA.AArch64.Rel.Replacement.Context.live
 /-- The original's and the patched program's steps. -/
 abbrev SW := NoCompiler.Rel.Replacement.Ctx.step L cWL P

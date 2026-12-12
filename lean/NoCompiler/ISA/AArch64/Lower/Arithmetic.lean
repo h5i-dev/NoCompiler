@@ -1,10 +1,10 @@
 import NoCompiler.ISA.AArch64.Lower.Control
 import NoCompiler.ISA.AArch64.Lower.Address
-import NoCompiler.Shared.Flags
+import NoCompiler.ISA.Arm.Flags
 
 namespace NoCompiler.A64.Lower
 
-open Shared
+open Machine NoCompiler.ISA.Arm
 
 def subtract : Arm64.AddSubOp → Bool
   | .ADD | .ADDS => false

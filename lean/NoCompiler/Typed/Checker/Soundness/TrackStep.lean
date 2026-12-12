@@ -10,7 +10,7 @@ The step checker of the byte-content tracker (overview in Typed/Track.lean): a f
 abstract step per instruction, and side conditions as entailments on the point's recorded type.
 -/
 namespace NoCompiler.Typed.Track
-open NoCompiler NoCompiler.Typed NoCompiler.Typed.Bytes
+open NoCompiler NoCompiler.Typed NoCompiler.Machine.Bytes
 
 /-- A point's frame: the copied count is `(cur − d) + δ`; `cells` for the tracked registers. -/
 structure Frame where
@@ -60,7 +60,7 @@ def Frame.leA (fr' : Frame) (A : AState) : Bool :=
 end NoCompiler.Typed.Track
 
 namespace NoCompiler.Typed.Track
-open NoCompiler NoCompiler.Typed NoCompiler.Typed.Bytes
+open NoCompiler NoCompiler.Typed NoCompiler.Machine.Bytes
 
 /-- The abstract state's meaning: the copied count `(cur − d) + δ` is at most `n`, memory is the
     copy so far, and every register holds its cells. -/
@@ -101,7 +101,7 @@ theorem AState.ok_set {m0 d G n} {A : AState} {s : State} (h : A.ok m0 d G n s) 
 end NoCompiler.Typed.Track
 
 namespace NoCompiler.Typed.Track
-open NoCompiler NoCompiler.Typed NoCompiler.Typed.Bytes
+open NoCompiler NoCompiler.Typed NoCompiler.Machine.Bytes
 
 /-- The cells of a register-only instruction's result (shifts by whole bytes, `or`, moves;
     anything else unknown). -/
@@ -187,7 +187,7 @@ theorem regStep_ok {m0 d G n} {A A' : AState} {s s' : State} (h : A.ok m0 d G n 
 end NoCompiler.Typed.Track
 
 namespace NoCompiler.Typed.Track
-open NoCompiler NoCompiler.Typed NoCompiler.Typed.Bytes
+open NoCompiler NoCompiler.Typed NoCompiler.Machine.Bytes
 
 /-- Advancing the cursor by `imm ≤ δ` into `rd` keeps the copied count. -/
 theorem AState.ok_advance {m0 d G n} {A : AState} {s : State} (h : A.ok m0 d G n s)
@@ -272,7 +272,7 @@ theorem AState.ok_store {m0 d G n} {A : AState} {s : State} (h : A.ok m0 d G n s
 end NoCompiler.Typed.Track
 
 namespace NoCompiler.Typed.Track
-open NoCompiler NoCompiler.Typed NoCompiler.Typed.Bytes
+open NoCompiler NoCompiler.Typed NoCompiler.Machine.Bytes
 
 /-- Two words holding expressions that are equal mod 2^64 are equal. -/
 theorem word_eq_of_eqMod {ι : Val} {w1 w2 : Word} {e1 e2 : IExpr} (h1 : HasInt ι w1 e1)
@@ -334,7 +334,7 @@ theorem AState.ok_store_periodic {m0 d G n} {A : AState} {s : State} (h : A.ok m
 end NoCompiler.Typed.Track
 
 namespace NoCompiler.Typed.Track
-open NoCompiler NoCompiler.Typed NoCompiler.Typed.Bytes
+open NoCompiler NoCompiler.Typed NoCompiler.Machine.Bytes
 
 theorem hasInt_ofNat (ι : Val) (k : Nat) : HasInt ι (BitVec.ofNat 64 k) (.lit k) := by
   unfold HasInt; simp [BitVec.toNat_ofNat]
@@ -441,7 +441,7 @@ def tstep (S : STy) (P : Params) (o : Nat) (A : AState) : Instr → Option AStat
 end NoCompiler.Typed.Track
 
 namespace NoCompiler.Typed.Track
-open NoCompiler NoCompiler.Typed NoCompiler.Typed.Bytes
+open NoCompiler NoCompiler.Typed NoCompiler.Machine.Bytes
 
 /-- An optional cursor switch before a point's instruction: to `r`, which the point's type says
     holds `cursor + j` with `j ≤ δ`. -/

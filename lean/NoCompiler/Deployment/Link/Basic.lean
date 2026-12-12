@@ -5,7 +5,6 @@ open NoCompiler.ISA.RV64.Rel
 /-! Equal decoding at a shared address gives the same permission-checked step in both images. -/
 
 namespace NoCompiler.Deployment.Link
-open NoCompiler.Rel
 
 theorem step_iff_of_same_decode {L R : Code} {P : Perm} {s t : State}
     (same : L.instr s.pc = R.instr s.pc) : Step L P s t ↔ Step R P s t := by

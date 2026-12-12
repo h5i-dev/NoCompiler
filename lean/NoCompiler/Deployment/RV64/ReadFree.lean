@@ -2,7 +2,7 @@ import NoCompiler.Deployment.RV64.Miss
 
 namespace NoCompiler.Deployment.RV64
 open NoCompiler.Rel
-open NoCompiler NoCompiler.Shared NoCompiler.Rel NoCompiler.Rel.Replacement NoCompiler.ISA.RV64.Rel.Replacement.Context
+open NoCompiler NoCompiler.Machine NoCompiler.Rel NoCompiler.Rel.Replacement NoCompiler.ISA.RV64.Rel.Replacement.Context
 open NoCompiler.Rel.RV64Mixed (Image Width decodeFetched)
 
 /-- The fetched instruction emits no modeled hardware data read. -/

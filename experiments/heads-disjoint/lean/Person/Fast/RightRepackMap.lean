@@ -55,13 +55,13 @@ private theorem pack_height {s t : State} (args : PackArguments s t)
       loadVal .ld s.mem (s.reg 2 + 64#64) := by
     rw [args.stack, args.memory]
     apply NoCompiler.Rel.loadVal_congr .ld
-    apply Shared.readLE_congr
+    apply Machine.readLE_congr
     intro i hi
     change i < 8 at hi
     have small : (BitVec.ofNat 64 i).toNat < 8 := by
       rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega : i < 2 ^ 64)]
       exact hi
-    rw [Shared.writeLE_other, Shared.writeLE_other]
+    rw [Machine.writeLE_other, Machine.writeLE_other]
     · change 8 ≤ (s.reg 2 + 64#64 + BitVec.ofNat 64 i - (s.reg 2 + 80#64)).toNat
       bv_omega
     · change 8 ≤ (s.reg 2 + 64#64 + BitVec.ofNat 64 i - (s.reg 2 + 88#64)).toNat

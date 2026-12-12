@@ -1,8 +1,6 @@
 import Arm64.Trusted.ISA.Eval
 import NoCompiler.ISA.RV64.Step
-import NoCompiler.Typed.Lang
-
-open NoCompiler.Logic
+import NoCompiler.Typed.Language.Basic
 
 /-
 The environment of `svc #0` on AArch64: what a system call does (docs/specification/memory-safety.md).
@@ -40,7 +38,7 @@ second `SysContract`; the checker's rule and its proof take any contract.
 Part of the trusted base of an AArch64 result that makes system calls (docs/trust.md).
 -/
 namespace NoCompiler.A64
-open NoCompiler.Typed
+open NoCompiler.Typed NoCompiler.Logic
 
 /-- General register `i` (x0 to x30). -/
 def xr (s : Arm64.State) (i : Nat) : Word := s.regs.read (BitVec.ofNat 5 i)

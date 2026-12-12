@@ -21,9 +21,9 @@ private theorem int_sound {p : Perm} {s : State} {i : Instr} (ok : intOK p s i =
     InstrOk p i s := by
   cases i <;> simp only [intOK, InstrOk] at ok ⊢
   · obtain ⟨_, member, spans⟩ := covers_sound ok
-    exact Shared.Perm.canRead_of_covers member spans
+    exact Machine.Perm.canRead_of_covers member spans
   · obtain ⟨_, member, spans⟩ := covers_sound ok
-    exact Shared.Perm.canWrite_of_covers member spans
+    exact Machine.Perm.canWrite_of_covers member spans
   · contradiction
   all_goals trivial
 
@@ -40,12 +40,12 @@ private theorem op_sound {p : Perm} {s : RV64Mixed.State} {op : RV64Mixed.Operat
   · exact int_sound ok
   all_goals try contradiction
   · obtain ⟨_, member, spans⟩ := covers_sound ok
-    exact Shared.Perm.canRead_of_covers member spans
+    exact Machine.Perm.canRead_of_covers member spans
   · obtain ⟨_, member, spans⟩ := covers_sound ok
-    exact fun _ _ => Shared.Perm.canWrite_of_covers member spans
+    exact fun _ _ => Machine.Perm.canWrite_of_covers member spans
   · obtain ⟨_, member, spans⟩ := covers_sound ok
-    exact ⟨Shared.Perm.canRead_of_covers (List.mem_append_right _ member) spans,
-      fun _ => Shared.Perm.canWrite_of_covers member spans⟩
+    exact ⟨Machine.Perm.canRead_of_covers (List.mem_append_right _ member) spans,
+      fun _ => Machine.Perm.canWrite_of_covers member spans⟩
 
 /-- Replay a VM-checked allocator interval, including RISC-V AMO and
 LR/SC instructions and the reservation maintained by the machine state. -/

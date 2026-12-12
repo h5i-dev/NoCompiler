@@ -2,7 +2,7 @@ import NoCompiler.ISA.Armv7EM.Lower.Base
 
 namespace NoCompiler.Armv7em
 
-open Shared
+open Machine
 
 namespace Lower
 
@@ -307,7 +307,7 @@ private theorem addWithCarry_bits (x y : Word32) (cin : Bool) :
   cases cin <;> apply BitVec.eq_of_toNat_eq <;> simp [addWithCarry, Nat.mod_add_mod]
 
 theorem addWithCarry_flags (x y : Word32) (cin : Bool) (f : Flags) :
-    Shared.awcFlags x y cin f =
+    Machine.awcFlags x y cin f =
       let (v, c, o) := addWithCarry x y cin
       { f with n := v.msb, z := v == 0#32, c := c, v := o } := rfl
 

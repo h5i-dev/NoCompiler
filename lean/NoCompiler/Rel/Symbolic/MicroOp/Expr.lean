@@ -1,5 +1,5 @@
 import NoCompiler.Logic.BitVec
-import NoCompiler.Shared.MOp
+import NoCompiler.Machine.Lowering
 import NoCompiler.Rel.Symbolic.Arithmetic.NormSound
 
 open NoCompiler.Logic
@@ -7,10 +7,10 @@ open NoCompiler.Logic
 /-! Translate width-polymorphic integer micro-expressions to Gen word terms. -/
 namespace NoCompiler.Rel.Symbolic.MicroOp
 
-open Shared
+open Machine
 open NoCompiler.Rel (Tm Env nf)
 
-private def ringOp : Shared.BinOp → Option ROp
+private def ringOp : Machine.BinOp → Option ROp
   | .add => some .add
   | .sub => some .sub
   | .mul => some .mul
@@ -19,13 +19,13 @@ private def ringOp : Shared.BinOp → Option ROp
   | .xor => some .xor
   | _ => none
 
-private theorem ringOp_sound {w : Nat} (hw : w ≤ 64) {op : Shared.BinOp} {rop : ROp}
+private theorem ringOp_sound {w : Nat} (hw : w ≤ 64) {op : Machine.BinOp} {rop : ROp}
     (h : ringOp op = some rop) (a b : Word) :
     (evalR rop a b).setWidth w = op.eval (a.setWidth w) (b.setWidth w) := by
   cases op <;> simp [ringOp] at h
   all_goals
     subst rop
-    simp [evalR, Shared.BinOp.eval, BitVec.setWidth_add _ _ hw,
+    simp [evalR, Machine.BinOp.eval, BitVec.setWidth_add _ _ hw,
       BitVec.setWidth_mul _ _ hw, Logic.setWidth_sub hw]
 
 /-- Zero-extend the low machine-width bits of a Gen word term. -/
@@ -101,7 +101,7 @@ private theorem ashr_large {w : Nat} (x : BitVec w) {a b : Nat} (ha : w ≤ a) (
 
 /-- Register shifts in Gen mask their count to six bits. Account for the full
     machine count before using the masked operation. -/
-private def registerShift (w : Nat) (op : Shared.BinOp) (a b : Tm) : Option Tm :=
+private def registerShift (w : Nat) (op : Machine.BinOp) (a b : Tm) : Option Tm :=
   let count := low w b
   let inRange := Tm.br .bltu count (.lit 64)
   match op with
@@ -120,7 +120,7 @@ private theorem word_ite (ρ : Env) (c yes no : Tm) :
   cases c.B ρ <;> rfl
 
 private theorem registerShift_sound {w : Nat} (hw : w ≤ 64) (ρ : Env)
-    {op : Shared.BinOp} {a b term : Tm} (h : registerShift w op a b = some term) :
+    {op : Machine.BinOp} {a b term : Tm} (h : registerShift w op a b = some term) :
     (term.W ρ).setWidth w = op.eval ((a.W ρ).setWidth w) ((b.W ρ).setWidth w) := by
   unfold registerShift at h
   split at h
@@ -134,22 +134,22 @@ private theorem registerShift_sound {w : Nat} (hw : w ≤ 64) (ρ : Env)
   · split
     · rename_i hcount
       change ((b.W ρ).setWidth w).toNat < 64 at hcount
-      rw [Tm.W_rop, evalR, hb, Nat.mod_eq_of_lt hcount, Shared.BinOp.eval,
+      rw [Tm.W_rop, evalR, hb, Nat.mod_eq_of_lt hcount, Machine.BinOp.eval,
         BitVec.setWidth_shiftLeft_of_le hw]
     · rename_i hcount
       change ¬ ((b.W ρ).setWidth w).toNat < 64 at hcount
       have hl : w ≤ ((b.W ρ).setWidth w).toNat := by omega
-      rw [Shared.BinOp.eval, BitVec.shiftLeft_eq_zero hl]
+      rw [Machine.BinOp.eval, BitVec.shiftLeft_eq_zero hl]
       simp
   · split
     · rename_i hcount
       change ((b.W ρ).setWidth w).toNat < 64 at hcount
-      rw [Tm.W_rop, evalR, hb, Nat.mod_eq_of_lt hcount, low_sound, Shared.BinOp.eval]
+      rw [Tm.W_rop, evalR, hb, Nat.mod_eq_of_lt hcount, low_sound, Machine.BinOp.eval]
       rw [← BitVec.setWidth_ushiftRight hw, BitVec.setWidth_setWidth_of_le _ hw, BitVec.setWidth_eq]
     · rename_i hcount
       change ¬ ((b.W ρ).setWidth w).toNat < 64 at hcount
       have hl : w ≤ ((b.W ρ).setWidth w).toNat := by omega
-      rw [Shared.BinOp.eval, BitVec.ushiftRight_eq_zero hl]
+      rw [Machine.BinOp.eval, BitVec.ushiftRight_eq_zero hl]
       simp
   · have hsign := signedLow_sound ρ a hw (Nat.le_refl 64)
     simp only [BitVec.setWidth_eq] at hsign
@@ -158,15 +158,15 @@ private theorem registerShift_sound {w : Nat} (hw : w ≤ 64) (ρ : Env)
     · rename_i hcount
       change ((b.W ρ).setWidth w).toNat < 64 at hcount
       simp only [Tm.W_rop, evalR, hb, Nat.mod_eq_of_lt hcount,
-        hsign, Shared.BinOp.eval]
+        hsign, Machine.BinOp.eval]
       exact ashr_narrow hw _ _
     · rename_i hcount
       change ¬ ((b.W ρ).setWidth w).toNat < 64 at hcount
-      simp only [Tm.W_sh, evalSh, hsign, Shared.BinOp.eval]
+      simp only [Tm.W_sh, evalSh, hsign, Machine.BinOp.eval]
       rw [ashr_narrow hw]
       exact ashr_large _ hw (by omega)
 
-private def literalShift (w : Nat) : Shared.BinOp → Tm → Tm → Option Tm
+private def literalShift (w : Nat) : Machine.BinOp → Tm → Tm → Option Tm
   | .shl, a, .lit n => some (nf (.sh .slli a (n.setWidth w).toNat))
   | .lshr, a, .lit n => some (nf (.sh .srli (low w a) (n.setWidth w).toNat))
   | .ashr, a, .lit n =>
@@ -176,22 +176,22 @@ private def literalShift (w : Nat) : Shared.BinOp → Tm → Tm → Option Tm
   | _, _, _ => none
 
 private theorem literalShift_sound {w : Nat} (hw : w ≤ 64) (ρ : Env)
-    {op : Shared.BinOp} {a b term : Tm} (h : literalShift w op a b = some term) :
+    {op : Machine.BinOp} {a b term : Tm} (h : literalShift w op a b = some term) :
     (term.W ρ).setWidth w = op.eval ((a.W ρ).setWidth w) ((b.W ρ).setWidth w) := by
   unfold literalShift at h
   split at h
   · cases h
-    simp [NoCompiler.Rel.nf_W, Tm.W_sh, evalSh, Shared.BinOp.eval,
+    simp [NoCompiler.Rel.nf_W, Tm.W_sh, evalSh, Machine.BinOp.eval,
       BitVec.setWidth_shiftLeft_of_le hw]
   · cases h
-    simp only [NoCompiler.Rel.nf_W, Tm.W_sh, Tm.W_lit, evalSh, Shared.BinOp.eval,
+    simp only [NoCompiler.Rel.nf_W, Tm.W_sh, Tm.W_lit, evalSh, Machine.BinOp.eval,
       low_sound]
     rw [← BitVec.setWidth_ushiftRight hw, BitVec.setWidth_setWidth_of_le _ hw, BitVec.setWidth_eq]
   · split at h
     · rename_i hwidth
       subst w
       cases h
-      simp only [NoCompiler.Rel.nf_W, Tm.W_shw, Tm.W_lit, evalShW, Shared.BinOp.eval]
+      simp only [NoCompiler.Rel.nf_W, Tm.W_shw, Tm.W_lit, evalShW, Machine.BinOp.eval]
       apply BitVec.eq_of_getLsbD_eq
       intro i hi
       simp only [BitVec.getLsbD_setWidth, BitVec.getLsbD_signExtend,
@@ -201,7 +201,7 @@ private theorem literalShift_sound {w : Nat} (hw : w ≤ 64) (ρ : Env)
       · rename_i hwidth
         subst w
         cases h
-        simp [NoCompiler.Rel.nf_W, Tm.W_sh, evalSh, Shared.BinOp.eval]
+        simp [NoCompiler.Rel.nf_W, Tm.W_sh, evalSh, Machine.BinOp.eval]
       · cases h
   · cases h
 
@@ -224,7 +224,7 @@ private theorem divisionResult_sound {w : Nat} (hw : w ≤ 64) (ρ : Env) (b res
   simp only [hz]
   split <;> simp
 
-private def divideWord (w : Nat) : Shared.BinOp → Tm → Tm → Option Tm
+private def divideWord (w : Nat) : Machine.BinOp → Tm → Tm → Option Tm
   | .udiv, a, b => some (divisionResult w b (.rop .divu (low w a) (low w b)))
   | .sdiv, a, b =>
     if w = 32 then some (divisionResult w b (.rwop .divw a b))
@@ -233,7 +233,7 @@ private def divideWord (w : Nat) : Shared.BinOp → Tm → Tm → Option Tm
   | _, _, _ => none
 
 private theorem divideWord_sound {w : Nat} (hw : w ≤ 64) (ρ : Env)
-    {op : Shared.BinOp} {a b term : Tm} (h : divideWord w op a b = some term) :
+    {op : Machine.BinOp} {a b term : Tm} (h : divideWord w op a b = some term) :
     (term.W ρ).setWidth w = op.eval ((a.W ρ).setWidth w) ((b.W ρ).setWidth w) := by
   unfold divideWord at h
   split at h
@@ -241,7 +241,7 @@ private theorem divideWord_sound {w : Nat} (hw : w ≤ 64) (ρ : Env)
     rw [divisionResult_sound hw]
     split
     · rename_i hz
-      simp [Shared.BinOp.eval, hz]
+      simp [Machine.BinOp.eval, hz]
     · rename_i hn
       have lowNat (u : Tm) : ((low w u).W ρ).toNat = ((u.W ρ).setWidth w).toNat := by
         rw [low_sound, BitVec.toNat_setWidth, Nat.mod_eq_of_lt
@@ -251,7 +251,7 @@ private theorem divideWord_sound {w : Nat} (hw : w ≤ 64) (ρ : Env)
         exact hn (BitVec.eq_of_toNat_eq (by simpa [hz] using (lowNat b).symm))
       apply BitVec.eq_of_toNat_eq
       simp only [Tm.W_rop, evalR, rvDivu, hnonzero, ↓reduceIte, BitVec.toNat_setWidth,
-        BitVec.toNat_udiv, Shared.BinOp.eval]
+        BitVec.toNat_udiv, Machine.BinOp.eval]
       rw [lowNat a, lowNat b, Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt (Nat.div_le_self ..) (BitVec.isLt _))]
       simp only [BitVec.toNat_setWidth]
   · split at h
@@ -261,9 +261,9 @@ private theorem divideWord_sound {w : Nat} (hw : w ≤ 64) (ρ : Env)
       rw [divisionResult_sound (by decide)]
       split
       · rename_i hz
-        simp [Shared.BinOp.eval, hz]
+        simp [Machine.BinOp.eval, hz]
       · rename_i hn
-        simp only [Tm.W_rwop, evalRW, w32, rvDiv, hn, ↓reduceIte, Shared.BinOp.eval]
+        simp only [Tm.W_rwop, evalRW, w32, rvDiv, hn, ↓reduceIte, Machine.BinOp.eval]
         apply BitVec.eq_of_getLsbD_eq
         intro i hi
         simp only [BitVec.getLsbD_setWidth, BitVec.getLsbD_signExtend,
@@ -273,19 +273,19 @@ private theorem divideWord_sound {w : Nat} (hw : w ≤ 64) (ρ : Env)
         subst w
         cases h
         rw [divisionResult_sound (by decide)]
-        simp only [BitVec.setWidth_eq, Tm.W_rop, evalR, rvDiv, Shared.BinOp.eval]
+        simp only [BitVec.setWidth_eq, Tm.W_rop, evalR, rvDiv, Machine.BinOp.eval]
         split <;> simp_all
       · cases h
   · cases h
 
-private def wordBin (w : Nat) (op : Shared.BinOp) (a b : Tm) : Option Tm :=
+private def wordBin (w : Nat) (op : Machine.BinOp) (a b : Tm) : Option Tm :=
   match ringOp op with
   | some bop => some (nf (.rop bop a b))
   | none => (divideWord w op a b).orElse fun () =>
       (literalShift w op a b).orElse fun () => registerShift w op a b
 
 private theorem wordBin_sound {w : Nat} (hw : w ≤ 64) (ρ : Env)
-    {op : Shared.BinOp} {a b term : Tm} (h : wordBin w op a b = some term) :
+    {op : Machine.BinOp} {a b term : Tm} (h : wordBin w op a b = some term) :
     (term.W ρ).setWidth w = op.eval ((a.W ρ).setWidth w) ((b.W ρ).setWidth w) := by
   unfold wordBin at h
   split at h

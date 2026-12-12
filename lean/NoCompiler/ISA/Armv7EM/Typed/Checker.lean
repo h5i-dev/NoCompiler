@@ -8,8 +8,6 @@ import NoCompiler.Generic.Affine
 import NoCompiler.Typed.Checker.Base
 import NoCompiler.Core.Rank
 
-open NoCompiler.Logic
-
 /-
 The Lean kernel-checkable typed assembly checker for ARMv7E-M / Thumb-2.
 
@@ -26,7 +24,7 @@ Reuses `NoCompiler.Typed` (`IExpr`, `Constr`, `Sig`, `Loop`, `Query.decide`) and
 Not trusted: `Sound.lean` proves `Fn.check_sound` and `Prog.check_sound`.
 -/
 namespace NoCompiler.Armv7em
-open NoCompiler.Typed
+open NoCompiler.Typed NoCompiler.Logic
 
 /-- 32-bit NZCV relation: the flags of `a - b` (`sub = true`, from `subs`/`cmp`) or `a + b`
     (`sub = false`, from `adds`/`cmn`) in 32-bit arithmetic. -/
@@ -112,7 +110,7 @@ def constantWord : IExpr → Option Word32
 def knownTypedReg (S : Ty) (scratch : Option IExpr) (r : Reg) : Option Word32 :=
   (typedOperand S scratch r).bind constantWord
 
-def affine (S : Ty) (pc : Addr32) (e : Shared.VExp 32 Reg) (scratch : Option IExpr := none) : Option IExpr :=
+def affine (S : Ty) (pc : Addr32) (e : Machine.VExp 32 Reg) (scratch : Option IExpr := none) : Option IExpr :=
   match Generic.Known.eval (knownTypedReg S scratch) pc (fun _ => none) e with
   | some x => some (.lit (Int.ofNat x.toNat))
   | none => Generic.Affine.eval (fun x => .lit x.toInt) (typedOperand S scratch) (.lit (Int.ofNat pc.toNat)) e
@@ -506,8 +504,8 @@ def storeAt (f : Fn) (S : Ty) (ea : IExpr) (width align : Nat) (value : Option I
   else some (f.storeUpdate S ea width align value)
 
 /-- The typed store primitive consumes one access, then updates slot facts for that access. -/
-def storeTransfer (f : Fn) (S : Ty) (pc : Addr32) (acc : Shared.Access)
-    (addr value : Shared.VExp 32 Lower.Reg) (scratch : Option IExpr := none) : Option Ty := do
+def storeTransfer (f : Fn) (S : Ty) (pc : Addr32) (acc : Machine.Access)
+    (addr value : Machine.VExp 32 Lower.Reg) (scratch : Option IExpr := none) : Option Ty := do
   let ea ← Lower.affine S pc addr scratch
   f.storeAt S ea acc.bytes acc.align (Lower.affine S pc value scratch)
 
@@ -667,7 +665,7 @@ def transferFresh (f : Fn) (S : Ty) (reserve : Nat) : Var :=
 
 /-- Transfer a register write using an affine value when available and a fresh word otherwise. -/
 def assignTransfer (f : Fn) (S : Ty) (pc : Addr32) (dest : Reg4)
-    (value : Shared.VExp 32 Lower.Reg) (scratch : Option IExpr := none) (reserve : Nat := 0) : Option Ty :=
+    (value : Machine.VExp 32 Lower.Reg) (scratch : Option IExpr := none) (reserve : Nat := 0) : Option Ty :=
   if dest = Reg4.pc then none
   else some (match Lower.affine S pc value scratch with
     | some x => S.setReg dest x
@@ -687,14 +685,14 @@ def loadSlot (f : Fn) (S : Ty) (ea : IExpr) (bytes : Nat) : Option IExpr :=
   if bytes = 4 then (f.stackOffset? S ea 4 4).bind S.getSlot4 else none
 
 /-- A load of a known field: `ldr` of a word field or `ldrb` of a byte field. -/
-def loadField (f : Fn) (S : Ty) (ea : IExpr) (acc : Shared.Access) : Option IExpr :=
+def loadField (f : Fn) (S : Ty) (ea : IExpr) (acc : Machine.Access) : Option IExpr :=
   if acc.bytes = 4 ∨ (acc.bytes = 1 ∧ acc.signed = false) then
     (f.fieldAddr? ea).bind fun (i, c) =>
       (S.fld.find? fun g => g.cap == i && g.off == c && g.byte == (acc.bytes == 1)).map (·.val)
   else none
 
 /-- Check a typed read and recover a stack slot or a field when one is tracked. -/
-def loadAt (f : Fn) (S : Ty) (dest : Reg4) (acc : Shared.Access) (ea : IExpr) (reserve : Nat := 0) : Option Ty :=
+def loadAt (f : Fn) (S : Ty) (dest : Reg4) (acc : Machine.Access) (ea : IExpr) (reserve : Nat := 0) : Option Ty :=
   if dest = Reg4.pc ∨ dest = Reg4.sp then none
   else if !f.memAccessOk S ea acc.bytes acc.align false then none
   else match f.loadSlot S ea acc.bytes with
@@ -707,8 +705,8 @@ def loadAt (f : Fn) (S : Ty) (dest : Reg4) (acc : Shared.Access) (ea : IExpr) (r
         some (Fn.writeFresh S dest (f.transferFresh S reserve) bound)
 
 /-- Consume one lowered load micro-op. -/
-def loadTransfer (f : Fn) (S : Ty) (pc : Addr32) (dest : Reg4) (acc : Shared.Access)
-    (addr : Shared.VExp 32 Lower.Reg) (scratch : Option IExpr := none) (reserve : Nat := 0) : Option Ty := do
+def loadTransfer (f : Fn) (S : Ty) (pc : Addr32) (dest : Reg4) (acc : Machine.Access)
+    (addr : Machine.VExp 32 Lower.Reg) (scratch : Option IExpr := none) (reserve : Nat := 0) : Option Ty := do
   let ea ← Lower.affine S pc addr scratch
   f.loadAt S dest acc ea reserve
 
@@ -725,9 +723,9 @@ def reg (q : ValueFlow) : Lower.Reg → Option Word32
   | none => Lower.constantWord q.scratch
   | some _ => none
 
-def flag : Shared.FlagBit → Option Bool := fun _ => none
+def flag : Machine.FlagBit → Option Bool := fun _ => none
 
-def test (q : ValueFlow) (c : Shared.CExp 32 Lower.Reg) : Option Bool :=
+def test (q : ValueFlow) (c : Machine.CExp 32 Lower.Reg) : Option Bool :=
   Generic.Known.cond q.reg q.pc flag c
 
 def writeUnknowns (f : Fn) (reserve : Nat) (S : Ty) : List Lower.Reg → Option Ty
@@ -737,7 +735,7 @@ def writeUnknowns (f : Fn) (reserve : Nat) (S : Ty) : List Lower.Reg → Option 
     else writeUnknowns f reserve (Fn.writeFresh S rd (f.transferFresh S reserve) (2 ^ 32)) ds
   | none :: _ => none
 
-def guardGoal (q : ValueFlow) : Shared.CExp 32 Lower.Reg → Option Constr
+def guardGoal (q : ValueFlow) : Machine.CExp 32 Lower.Reg → Option Constr
   | .eq (.bin .and e (.lit mask)) (.lit zero) =>
     if mask = 3#32 ∧ zero = 0#32 then (Lower.affine q.ty q.pc e (some q.scratch)).map (.dvd 4) else none
   | .not (.eq e (.lit zero)) =>
@@ -745,12 +743,12 @@ def guardGoal (q : ValueFlow) : Shared.CExp 32 Lower.Reg → Option Constr
     else none
   | _ => none
 
-def checkGuard (f : Fn) (q : ValueFlow) (c : Shared.CExp 32 Lower.Reg) : Bool :=
+def checkGuard (f : Fn) (q : ValueFlow) (c : Machine.CExp 32 Lower.Reg) : Bool :=
   if q.test c = some true then true
   else (q.guardGoal c).any (fun p => ent (f.hypsOf q.ty) p)
 
 
-def flagsTransfer (q : ValueFlow) : Shared.FlagExp 32 Lower.Reg → Option Flags32
+def flagsTransfer (q : ValueFlow) : Machine.FlagExp 32 Lower.Reg → Option Flags32
   | .awc a (.not b) .tt => do
     let x ← Lower.affine q.ty q.pc a (some q.scratch)
     let y ← Lower.affine q.ty q.pc b (some q.scratch)
@@ -768,22 +766,22 @@ def flagsTransfer (q : ValueFlow) : Shared.FlagExp 32 Lower.Reg → Option Flags
     some ⟨false, x, y⟩
   | _ => none
 
-def returnsToLink (f : Fn) (q : ValueFlow) (target : Shared.VExp 32 Lower.Reg) : Bool :=
+def returnsToLink (f : Fn) (q : ValueFlow) (target : Machine.VExp 32 Lower.Reg) : Bool :=
   (f.lrExpr.bind fun lr =>
     (Lower.affine q.ty q.pc target (some q.scratch)).map (fun a => eqMod32 a lr)).any fun eq =>
     ent (f.hypsOf q.ty) eq
 
-def returnGuard (f : Fn) (q : ValueFlow) : Shared.CExp 32 Lower.Reg → Bool
+def returnGuard (f : Fn) (q : ValueFlow) : Machine.CExp 32 Lower.Reg → Bool
   | .and (.ult a (.lit limit)) (.eq (.bin .and b (.lit mask)) (.lit bit)) =>
     limit == 0xf0000000#32 && mask == 1#32 && bit == 1#32 &&
       returnsToLink f q a && returnsToLink f q b
   | _ => false
 
-def returnTarget (f : Fn) (q : ValueFlow) : Shared.VExp 32 Lower.Reg → Bool
+def returnTarget (f : Fn) (q : ValueFlow) : Machine.VExp 32 Lower.Reg → Bool
   | .bin .and target (.lit mask) => mask == 0xfffffffe#32 && returnsToLink f q target
   | _ => false
 
-def loadScratch (f : Fn) (q : ValueFlow) (acc : Shared.Access) (addr : Shared.VExp 32 Lower.Reg) :
+def loadScratch (f : Fn) (q : ValueFlow) (acc : Machine.Access) (addr : Machine.VExp 32 Lower.Reg) :
     Option ValueFlow := do
   let ea ← Lower.affine q.ty q.pc addr (some q.scratch)
   if 0 < acc.bytes && 0 < acc.align && f.memAccessOk q.ty ea acc.bytes acc.align false then
@@ -792,22 +790,22 @@ def loadScratch (f : Fn) (q : ValueFlow) (acc : Shared.Access) (addr : Shared.VE
   else none
 
 /-- Resolve an odd Thumb call pointer against declared callees. -/
-def calleePointer (f : Fn) (q : ValueFlow) (e : Shared.VExp 32 Lower.Reg) : Option Addr32 := do
+def calleePointer (f : Fn) (q : ValueFlow) (e : Machine.VExp 32 Lower.Reg) : Option Addr32 := do
   let target ← Lower.affine q.ty q.pc e (some q.scratch)
   (f.callees.find? fun p =>
     ent (f.hypsOf q.ty) (eqMod32 target (.lit (Int.ofNat (p.1.toNat + 1))))).map Prod.fst
 
-def calleeGuard (f : Fn) (q : ValueFlow) : Shared.CExp 32 Lower.Reg → Bool
+def calleeGuard (f : Fn) (q : ValueFlow) : Machine.CExp 32 Lower.Reg → Bool
   | .eq (.bin .and target (.lit mask)) (.lit bit) =>
     mask == 1#32 && bit == 1#32 && (calleePointer f q target).isSome
   | _ => false
 
-def calleeTarget (f : Fn) (q : ValueFlow) : Shared.VExp 32 Lower.Reg → Option Addr32
+def calleeTarget (f : Fn) (q : ValueFlow) : Machine.VExp 32 Lower.Reg → Option Addr32
   | .bin .and target (.lit mask) =>
     if mask == 0xfffffffe#32 then calleePointer f q target else none
   | _ => none
 
-def knownTarget (f : Fn) (q : ValueFlow) (e : Shared.VExp 32 Lower.Reg) : Option Addr32 :=
+def knownTarget (f : Fn) (q : ValueFlow) (e : Machine.VExp 32 Lower.Reg) : Option Addr32 :=
   match Generic.Known.eval q.reg q.pc flag e with
   | some pc => some pc
   | none => calleeTarget f q e

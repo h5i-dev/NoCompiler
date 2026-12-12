@@ -8,7 +8,7 @@ their register and memory effects. -/
 namespace NoCompiler.ISA.RV64.Rel.MixedBlock
 open NoCompiler.Rel
 
-open NoCompiler.Shared NoCompiler.Deployment.RV64
+open NoCompiler.Machine NoCompiler.Deployment.RV64
 open NoCompiler.RV64.Lower (view sem evs)
 open NoCompiler.RV64.Lower.Mixed (lowerInt outM lowerInt_run)
 

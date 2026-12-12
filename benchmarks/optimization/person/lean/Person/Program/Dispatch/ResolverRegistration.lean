@@ -8,7 +8,7 @@ resolution of each `Add` (`add_resolution`) and the conv entry from the caller's
 (`add_conv_from_temp`). -/
 
 namespace Person.Program.Dispatch.ResolverRegistration
-open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf
 open Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse
 open Person.Program.Caller.Provenance Person.Program.Tensor.EvalFrame
 set_option maxRecDepth 12000
@@ -162,7 +162,7 @@ theorem conv_insert_guard {OS : Type} {img : RV64Mixed.Image}
   have aCount : loadVal .lw a.cpu.integer.mem (a.cpu.integer.reg 2 + 528) = BitVec.ofNat 64 n := by
     rw [aEq, State.setPc_reg, State.setPc_mem]
     have c : readLE s.cpu.integer.mem (s.cpu.integer.reg 2 + 528) 4 < 2^32 :=
-      Shared.readLE_lt _ _ 4
+      Machine.readLE_lt _ _ 4
     have low : (BitVec.ofNat 64 n).toNat = n := by
       rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega : n < 2^64)]
     have raw : readLE s.cpu.integer.mem (s.cpu.integer.reg 2 + 528) 4 = n := by

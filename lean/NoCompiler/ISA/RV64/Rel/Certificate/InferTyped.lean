@@ -1,7 +1,7 @@
 import NoCompiler.ISA.RV64.Rel.Composition.Point
 import NoCompiler.ISA.RV64.Rel.Certificate.Refine
 
-open NoCompiler.Logic
+open NoCompiler.Logic hiding Cert
 
 /-
 Inference with the type checker's types (untrusted): the unary facts of each cut, read off the

@@ -1,8 +1,8 @@
 import NoCompiler.ISA.RV64.Step
-import NoCompiler.Shared.MOp
+import NoCompiler.Machine.Lowering
 
 /-!
-RV64 lowering to the shared micro-operations (`Shared/MOp`, layer 1 of
+RV64 lowering to the shared micro-operations (`Machine/MOp`, layer 1 of
 `docs/implementation/soundness.md`): the micro-operation state of an RV64 state and the RV64
 opaque operations.
 
@@ -15,7 +15,7 @@ opaque operations.
 -/
 namespace NoCompiler.RV64.Lower
 
-open NoCompiler.Shared
+open NoCompiler.Machine
 
 abbrev Reg := Option NoCompiler.Reg
 abbrev Aux := Word × List Event × Option Word

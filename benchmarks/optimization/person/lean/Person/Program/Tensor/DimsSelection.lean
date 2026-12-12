@@ -8,14 +8,14 @@ the stored dims pointer, `SelectDims`), the identity type conversion and the sto
 call from the model (`shape_call_from_model`); live `GetEvalTensor` lookups keep the rank. -/
 
 namespace Person.Program.Tensor.Shape
-open NoCompiler NoCompiler.Shared NoCompiler.Rel NoCompiler.Deployment.RV64.Elf
+open NoCompiler NoCompiler.Machine NoCompiler.Rel NoCompiler.Deployment.RV64.Elf
 open NoCompiler.Deployment
 open NoCompiler.Deployment.RV64 NoCompiler.ISA.RV64.Rel.MixedBlock
 set_option maxRecDepth 12000
 set_option maxHeartbeats 400000
 
 section DescriptorSelection
-open Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse NoCompiler.ISA.RV64.Rel.Gen
+open Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen
 
 private def descriptorCode : Code :=
   ⟨0x874fc, #[0x017cf5b3#32, 0x00b50533#32, 0x00456583#32, 0x00450513#32, 0x00b50d33#32]⟩
@@ -209,7 +209,7 @@ theorem descriptor_survives_conversion {OS : Type} {img : RV64Mixed.Image}
 #print axioms descriptor_survives_conversion
 
 namespace SelectDims
-open Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse NoCompiler.ISA.RV64.Rel.Gen
+open Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen
 
 def code : Code := ⟨0x875e0, #[0x000d2503#32, 0x40ad05b3#32, 0x0005d603#32, 0x00048513#32, 0xe9866ee3#32, 0x0045d583#32, 0x00048513#32, 0xe80588e3#32, 0x00bd0533#32, 0x00056583#32, 0x00b50533#32, 0x00001097#32, 0xbe0080e7#32]⟩
 def domain : Dom := [(0x875e0, 48)]
@@ -352,7 +352,7 @@ private theorem coverage (u : State) (active : inDom domain u) (alignedPc : alig
       ∀ p ∈ successors, aligned p 4 := by
   let dist := (u.pc - entry).toNat
   have size : dist < 48 := by
-    simpa [domain, entry, dist, Shared.Dom.mem, Shared.Region.mem] using active.1
+    simpa [domain, entry, dist, Machine.Dom.mem, Machine.Region.mem] using active.1
   have multiple : dist % 4 = 0 := by
     change u.pc.toNat % 4 = 0 at alignedPc
     unfold dist entry

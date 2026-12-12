@@ -26,7 +26,7 @@ Factors the ISA-independent scan logic and soundness proofs out of RV64-only
 -/
 namespace NoCompiler.Deployment.Scan
 open NoCompiler.Rel
-open NoCompiler NoCompiler.Shared NoCompiler.Core NoCompiler.Rel.Replacement
+open NoCompiler NoCompiler.Machine NoCompiler.Core NoCompiler.Rel.Replacement
 open NoCompiler.Rel.Replacement.MultiRegion
 open NoCompiler.Deployment.RV64 (allFrom allFrom_sound walkT walkT_sound leafAt leafPair treeGet
   treePatchGet pairGet pairGet_some pairGet_eq steps_inv)
@@ -38,7 +38,7 @@ open NoCompiler.Deployment.RV64.Elf (PTree getP toByte)
     equals `e`. -/
 def cfiOkG {w : Nat} (M : MixedMach w)
     (staticSuccs : BitVec w → M.L.Instr → Option (List (BitVec w)))
-    (img : M.Image) (D : Shared.Dom w) (e pc : BitVec w) : Bool :=
+    (img : M.Image) (D : Machine.Dom w) (e pc : BitVec w) : Bool :=
   decide (D.mem pc) ||
     match M.fetch img pc with
     | none => true
@@ -51,8 +51,8 @@ def cfiOkG {w : Nat} (M : MixedMach w)
     static successors (dynamic jump or handoff) lands at `AtEntry D e`. -/
 def DynHypG {w : Nat} (M : MixedMach w)
     (staticSuccs : BitVec w → M.L.Instr → Option (List (BitVec w)))
-    (E : M.Env) (img : M.Image) (P : Shared.Dom w) (s0 : M.L.State)
-    (D : Shared.Dom w) (e : BitVec w) : Prop :=
+    (E : M.Env) (img : M.Image) (P : Machine.Dom w) (s0 : M.L.State)
+    (D : Machine.Dom w) (e : BitVec w) : Prop :=
   ∀ l l', Reached M E img P s0 l → inP M P l → ¬ D.mem (NoCompiler.Rel.Replacement.Ctx.pcOf M.L l) →
     M.step E img l l' →
     (∀ i, M.fetch img (NoCompiler.Rel.Replacement.Ctx.pcOf M.L l) = some i → staticSuccs (NoCompiler.Rel.Replacement.Ctx.pcOf M.L l) i = none) →
@@ -61,8 +61,8 @@ def DynHypG {w : Nat} (M : MixedMach w)
 /-- **Generic H-cfi from static successor scan and `DynHypG`.** -/
 theorem cfiHyp_of_scanG {w : Nat} (M : MixedMach w)
     {staticSuccs : BitVec w → M.L.Instr → Option (List (BitVec w))}
-    {E : M.Env} {img : M.Image} {P : Shared.Dom w} {s0 : M.L.State}
-    {D : Shared.Dom w} {e : BitVec w}
+    {E : M.Env} {img : M.Image} {P : Machine.Dom w} {s0 : M.L.State}
+    {D : Machine.Dom w} {e : BitVec w}
     (hsucc : ∀ l l' i succs, M.step E img l l' → M.fetch img (NoCompiler.Rel.Replacement.Ctx.pcOf M.L l) = some i →
       staticSuccs (NoCompiler.Rel.Replacement.Ctx.pcOf M.L l) i = some succs → NoCompiler.Rel.Replacement.Ctx.pcOf M.L l' ∈ succs)
     (hscan : ∀ pc, cfiOkG M staticSuccs img D e pc = true)
@@ -95,7 +95,7 @@ theorem cfiHyp_of_scanG {w : Nat} (M : MixedMach w)
 /-- Generic entry ABI invariant inside region `D` (entry `e`):
     `pc` is 4-aligned from `e`, `sp` is 16-aligned, `ra` is 4-aligned and outside `D`. -/
 def EntInvG {w : Nat} (M : MixedMach w) (raOf spOf : M.L.State → BitVec w)
-    (D : Shared.Dom w) (e : BitVec w) (s : M.L.State) : Prop :=
+    (D : Machine.Dom w) (e : BitVec w) (s : M.L.State) : Prop :=
   M.live s → D.mem (NoCompiler.Rel.Replacement.Ctx.pcOf M.L s) →
     (NoCompiler.Rel.Replacement.Ctx.pcOf M.L s - e).toNat % 4 = 0 ∧
     (spOf s).toNat % 16 = 0 ∧
@@ -103,7 +103,7 @@ def EntInvG {w : Nat} (M : MixedMach w) (raOf spOf : M.L.State → BitVec w)
     ¬ D.mem (raOf s)
 
 theorem entInvG_of_out {w : Nat} (M : MixedMach w) {raOf spOf : M.L.State → BitVec w}
-    {D : Shared.Dom w} {e : BitVec w} {s : M.L.State}
+    {D : Machine.Dom w} {e : BitVec w} {s : M.L.State}
     (h : ¬ D.mem (NoCompiler.Rel.Replacement.Ctx.pcOf M.L s)) : EntInvG M raOf spOf D e s :=
   fun _ hD => absurd hD h
 
@@ -111,8 +111,8 @@ theorem entInvG_of_out {w : Nat} (M : MixedMach w) {raOf spOf : M.L.State → Bi
     `D` that lands at `e` comes from one of the listed call sites `S`. -/
 def CallHypG {w : Nat} (M : MixedMach w)
     (staticSuccs : BitVec w → M.L.Instr → Option (List (BitVec w)))
-    (E : M.Env) (img : M.Image) (P : Shared.Dom w) (s0 : M.L.State)
-    (D : Shared.Dom w) (e : BitVec w) (S : List (BitVec w)) : Prop :=
+    (E : M.Env) (img : M.Image) (P : Machine.Dom w) (s0 : M.L.State)
+    (D : Machine.Dom w) (e : BitVec w) (S : List (BitVec w)) : Prop :=
   ∀ l l', Reached M E img P s0 l → inP M P l → ¬ D.mem (NoCompiler.Rel.Replacement.Ctx.pcOf M.L l) →
     M.step E img l l' → M.live l' → NoCompiler.Rel.Replacement.Ctx.pcOf M.L l' = e →
     (∀ i, M.fetch img (NoCompiler.Rel.Replacement.Ctx.pcOf M.L l) = some i → staticSuccs (NoCompiler.Rel.Replacement.Ctx.pcOf M.L l) i = none) →
@@ -120,7 +120,7 @@ def CallHypG {w : Nat} (M : MixedMach w)
 
 /-- **Generic H-callsp** (input contract): at every reached call site in `S`, `sp` is 16-aligned. -/
 def CallSpHypG {w : Nat} (M : MixedMach w) (spOf : M.L.State → BitVec w)
-    (E : M.Env) (img : M.Image) (P : Shared.Dom w) (s0 : M.L.State)
+    (E : M.Env) (img : M.Image) (P : Machine.Dom w) (s0 : M.L.State)
     (S : List (BitVec w)) : Prop :=
   ∀ l, Reached M E img P s0 l → inP M P l → NoCompiler.Rel.Replacement.Ctx.pcOf M.L l ∈ S →
     (spOf l).toNat % 16 = 0
@@ -134,8 +134,8 @@ def CallSpHypG {w : Nat} (M : MixedMach w) (spOf : M.L.State → BitVec w)
 theorem entInv_reachedG {w : Nat} (M : MixedMach w)
     {staticSuccs : BitVec w → M.L.Instr → Option (List (BitVec w))}
     {raOf spOf : M.L.State → BitVec w}
-    {E : M.Env} {img : M.Image} {P : Shared.Dom w} {s0 : M.L.State}
-    {D : Shared.Dom w} {e : BitVec w} {S : List (BitVec w)}
+    {E : M.Env} {img : M.Image} {P : Machine.Dom w} {s0 : M.L.State}
+    {D : Machine.Dom w} {e : BitVec w} {S : List (BitVec w)}
     (hcfi : CfiHyp M E img P s0 D e)
     (hregStep : ∀ l l', inP M P l → D.mem (NoCompiler.Rel.Replacement.Ctx.pcOf M.L l) → M.step E img l l' →
       EntInvG M raOf spOf D e l → EntInvG M raOf spOf D e l')
@@ -201,7 +201,7 @@ def EnvLocalG {w : Nat} (M : MixedMach w) (envStep : M.Env → M.L.State → M.L
 
 /-- **Generic H-sysmiss**: at every reached live handoff state, the call's footprint misses `Z`. -/
 def SysMissHypG {w : Nat} (M : MixedMach w) (E : M.Env) (img : M.Image)
-    (P : Shared.Dom w) (s0 : M.L.State) (foot : M.L.State → BitVec w → Prop)
+    (P : Machine.Dom w) (s0 : M.L.State) (foot : M.L.State → BitVec w → Prop)
     (Z : BitVec w → Prop) : Prop :=
   ∀ l, Reached M E img P s0 l → M.isHandoff img (NoCompiler.Rel.Replacement.Ctx.pcOf M.L l) → M.live l →
     ∀ x, foot l x → ¬ Z x
@@ -210,8 +210,8 @@ def SysMissHypG {w : Nat} (M : MixedMach w) (E : M.Env) (img : M.Image)
     outside `D`** (for any `MixedMach.ofLowering` machine). -/
 theorem sysHyp_of_localG {w : Nat} (M : MixedMach w)
     {envStep : M.Env → M.L.State → M.L.State}
-    {E : M.Env} {imgL imgR : M.Image} {P : Shared.Dom w} {s0 : M.L.State}
-    {foot : M.L.State → BitVec w → Prop} {Z : BitVec w → Prop} {D : Shared.Dom w}
+    {E : M.Env} {imgL imgR : M.Image} {P : Machine.Dom w} {s0 : M.L.State}
+    {foot : M.L.State → BitVec w → Prop} {Z : BitVec w → Prop} {D : Machine.Dom w}
     (hstepH : ∀ l l', M.isHandoff imgL (NoCompiler.Rel.Replacement.Ctx.pcOf M.L l) → M.step E imgL l l' →
       M.live l ∧ l' = envStep E l)
     (hmkH : ∀ r, M.isHandoff imgR (NoCompiler.Rel.Replacement.Ctx.pcOf M.L r) → M.live r →
@@ -248,7 +248,7 @@ theorem fetchW4_congr {g h : Nat → Option Byte} {base pc : Word}
     fetchW4 g base pc = fetchW4 h base pc := by
   unfold fetchW4; dsimp only; rw [e0, e1, e2, e3]
 
-theorem fetchW4_eq_outside_list {g h : Nat → Option Byte} {base : Word} {D : Shared.Dom 64}
+theorem fetchW4_eq_outside_list {g h : Nat → Option Byte} {base : Word} {D : Machine.Dom 64}
     (hbase : base.toNat % 4 = 0)
     (hwin : ∀ lo len, (lo, len) ∈ D → lo.toNat % 4 = 0 ∧ len % 4 = 0 ∧
       base.toNat ≤ lo.toNat ∧ lo.toNat + len < 2 ^ 64)
@@ -268,7 +268,7 @@ theorem fetchW4_eq_outside_list {g h : Nat → Option Byte} {base : Word} {D : S
       intro lo len hmem hrange
       obtain ⟨hlo4, hlen4, hge, hlt⟩ := hwin lo len hmem
       apply hout
-      simp only [Shared.Dom.mem, List.any_eq_true]
+      simp only [Machine.Dom.mem, List.any_eq_true]
       refine ⟨(lo, len), hmem, ?_⟩
       simp only [decide_eq_true_eq]
       have hpc_sub : (pc - base).toNat < 2 ^ 64 := (pc - base).isLt

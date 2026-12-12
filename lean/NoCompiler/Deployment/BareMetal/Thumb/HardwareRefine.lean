@@ -67,7 +67,7 @@ theorem partialRefine_hardware {prof : Profile} {cL cR : Code} {PL PR : Perm32} 
   obtain ⟨hardwareL, outside⟩ := proofRun_toHw proofL typedL loadedL protectedL
   exact ⟨l, hardwareL, outside, observed⟩
 
-open NoCompiler.Rel NoCompiler.Rel.Symbolic.MicroOp NoCompiler.ISA.RV64.Rel.Gen in
+open NoCompiler.Rel NoCompiler.Rel.Symbolic.MicroOp NoCompiler.Rel.Gen in
 /-- A shared related-entry certificate compares the exits of the real Thumb
 programs without requiring equal Flash bytes at the two entries. -/
 theorem checked_related_hardware {prof : Profile} {cL cR : Code} {PL PR : Perm32}
@@ -89,7 +89,7 @@ theorem checked_related_hardware {prof : Profile} {cL cR : Code} {PL PR : Perm32
     (protectedL : Protected cL PL) (protectedR : Protected cR PR)
     (right : HwRun prof DR t r) (final : ¬ InD DR r) :
     ∃ l, HwRun prof DL s l ∧ ¬ InD DL l ∧
-      NoCompiler.ISA.RV64.Rel.Gen.FinalFrom (M := Rel.mach prof) Rel.keepRegs (Rel.isa prof) X.outs X.zone s l r
+      NoCompiler.Rel.Gen.FinalFrom (M := Rel.mach prof) Rel.keepRegs (Rel.isa prof) X.outs X.zone s l r
         ((Rel.mach prof).mem t) := by
   apply partialRefine_hardware _ typedL typedR loadedL loadedR protectedL protectedR right final
   intro r proofR

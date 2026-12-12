@@ -51,7 +51,7 @@ theorem protectedCode (replacement : Halfword) : Armv7em.Protected (codeOf repla
   obtain ⟨r, hr, hmem⟩ := hwrite
   have eq : r = (⟨0x20000000, 8⟩ : Region32) := by simpa [perm] using hr
   subst r
-  simp only [Shared.Region.mem] at hmem
+  simp only [Machine.Region.mem] at hmem
   change (a - 0x08000008#32).toNat < 22 at hcode
   bv_omega
 
