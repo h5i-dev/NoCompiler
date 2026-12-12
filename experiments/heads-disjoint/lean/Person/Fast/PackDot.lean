@@ -1,13 +1,14 @@
 import Person.Conv.FastPath.Prelude.InitialMap
 import Person.Fast.DotReplay
-import NoCompiler.Rel.Composition.RegionSlice
+import NoCompiler.Deployment.Link.RegionSlice
+open NoCompiler.ISA.RV64.Rel
 
 /-! The first packing loop, the argument setup, and the Rust-generated dot
 replay consume successive prefixes of the same linked candidate run. -/
 
 namespace Person.Fast.PackDot
 
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.Rel.Reorder
+open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
 open Person.Conv.FastPath.Compare
 open Person.ConvHot (Drc)
 open Person.Conv.FinalImage (cRcF)
@@ -144,7 +145,7 @@ theorem dot_at_return {s : State} {chunks : Nat}
     (by decide) (by decide) (by decide)).trans args.link, mem.trans args.mem,
     (kept 23 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).trans args.output,
     (kept 20 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).trans args.pixels,
-    ?_, ?_⟩, took.trans (ReplaceUntypedRV64.steps_of_run sub dot), by omega, afterDot⟩
+    ?_, ?_⟩, took.trans (NoCompiler.ISA.RV64.Rel.Replacement.Untyped.steps_of_run sub dot), by omega, afterDot⟩
   · rw [accum, args.mem, args.input, args.weights]
   · intro r member
     have separate : r ≠ 10 ∧ r ≠ 11 ∧ r ≠ 12 ∧ r ≠ 13 ∧ r ≠ 14 ∧ r ≠ 15 := by
@@ -226,7 +227,7 @@ theorem firstPackToDot {ρ : Env} {t : State} {n : Nat}
       change 0 ≤ byte + 128 ∧ byte + 128 ≤ 255
       omega)
   refine ⟨f, l, ⟨result.1.trans call.link, result.2.1, ?_, ?_, ?_⟩,
-    packSteps.trans (callSteps.trans (ReplaceUntypedRV64.steps_of_run sub dot)), by omega, afterDot⟩
+    packSteps.trans (callSteps.trans (NoCompiler.ISA.RV64.Rel.Replacement.Untyped.steps_of_run sub dot)), by omega, afterDot⟩
   · rw [sum]
     exact lanes.1
   · rw [sum]

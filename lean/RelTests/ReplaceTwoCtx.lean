@@ -1,6 +1,7 @@
 import RelTests.ReplaceTwo
 import RelTests.ReplaceRV64Facts
-import NoCompiler.Rel.Replacement.Context.RV64
+import NoCompiler.ISA.RV64.Rel.Replacement.Context
+open NoCompiler.ISA.RV64.Rel
 
 /-!
 Whole-program replacement of a function **called from several sites** (M4 (c), the shape of
@@ -10,7 +11,7 @@ twice. At `f`'s entry `ra` is one of the two return addresses: the table's `ras`
 return address is a valid point with no known `ra`. Every piece is a `decide +kernel` Bool check.
 -/
 namespace RelTests.ReplaceTwoCtx
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64
+open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context
 open RelTests.ReplaceTwo
 
 abbrev cL : Code := F.codeL
@@ -46,7 +47,7 @@ theorem det_R : Core.Det (stepOf cR) (inDom C.domR) :=
   RelTests.ReplaceRV64Facts.det_of (RelTests.ReplaceRV64Facts.noEcallB_sound (by decide +kernel))
 
 /-- **Whole-program total refinement, the region called from two sites.** -/
-theorem replace_two {T : Typed.TokEnv} {a : Typed.Val × Typed.TokFp} {s0 : State}
+theorem replace_two {T : Typed.TokEnv} {a : Logic.Val × Typed.TokFp} {s0 : State}
     (he : Entry C.domL Left.fn_main.entry s0) (hR0 : ¬ C.domR.mem (s0.reg 1))
     (hpre : (Left.fn_main.sig.spec T).pre a s0) :
     Core.TotalRefine (stepOf cL) (stepOf cR) (inDom C.domL) (inDom C.domR)

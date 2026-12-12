@@ -3,7 +3,7 @@ import NoCompiler.Rel.Summary.JumpValues
 
 /-! The small facts `hvalL_of` reads about L's spec. -/
 namespace Person.ConvNest
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.Rel.Reorder Person.ConvReorder
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder Person.ConvReorder
 
 /-- `D / 8`: the number of eight-byte groups of a pixel. -/
 def D8L (w0 : Nat → Word) : Nat := (w0 31).toNat / 8

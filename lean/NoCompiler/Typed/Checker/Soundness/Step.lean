@@ -1,5 +1,7 @@
 import NoCompiler.Typed.Checker.Soundness.Congr
 
+open NoCompiler.Logic
+
 /-
 One instruction at a time (the proof's Lemmas 2, 3, 5, 6): the type after an
 instruction, as the checker computes it, holds of the state after it.

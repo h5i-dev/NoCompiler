@@ -1,4 +1,4 @@
-import NoCompiler.Rel.Checker.Soundness
+import NoCompiler.ISA.RV64.Rel.Checker.Soundness
 import Std.Tactic.BVDecide
 
 /-! # The 32-bit arithmetic of the ConvPerChannel code on small dimensions

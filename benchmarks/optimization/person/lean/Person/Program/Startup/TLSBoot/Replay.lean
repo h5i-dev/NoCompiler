@@ -1,10 +1,11 @@
 import Person.Program.Linux.LoadedGrowth
 import Person.Program.Linux.TerminalBytes
+open NoCompiler.ISA.RV64.Rel
 
 namespace Person.Program.Linux.TLSBoot
 
-open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.Rel.ReplaceMixed
-open NoCompiler.Rel.ReplaceMixedElf LinuxProcess
+open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.Deployment.RV64
+open NoCompiler.Deployment.RV64.Elf NoCompiler.Deployment.Linux
 
 set_option Elab.async false
 set_option maxRecDepth 100000
@@ -24,7 +25,7 @@ theorem exact_fetch (candidate : Bool) : (image candidate).fetch = fetchG (fetch
 
 noncomputable def boot := loadedWitness 0x1000000
 
-noncomputable def initial : Bool → Config LPSStartup.OS
+noncomputable def initial : Bool → Config NoCompiler.Deployment.Linux.LPSStartup.OS
   | false => initialLeft boot.inp boot.chL boot.fp boot.osL
   | true => initialRight boot.inr boot.chR boot.fp boot.osR
 
@@ -132,14 +133,14 @@ private theorem intAccess_sound (P : Perm) (s : State) (i : Instr) (safe : intAc
   · contradiction
   all_goals trivial
 
-private def canRun (os : LPSStartup.OS) (s : RV64Mixed.State) (raw : RV64Mixed.Width × BitVec 32)
+private def canRun (os : NoCompiler.Deployment.Linux.LPSStartup.OS) (s : RV64Mixed.State) (raw : RV64Mixed.Width × BitVec 32)
     (i : Instr) : Bool :=
   os.vm.execRegions.any (fun r => decide (r.covers s.integer.pc raw.1.bytes.toNat)) &&
   intAccess os.vm.perm s.integer i
 
 /-- Follow each actual ELF decode with the active VM permission checks,
 stopping at the requested syscall or FENCE boundary. -/
-noncomputable def walk (candidate : Bool) (os : LPSStartup.OS)
+noncomputable def walk (candidate : Bool) (os : NoCompiler.Deployment.Linux.LPSStartup.OS)
     (stop : RV64Mixed.Width × BitVec 32) : Nat → RV64Mixed.State → Option RV64Mixed.State
   | 0, _ => none
   | n + 1, s =>
@@ -157,7 +158,7 @@ noncomputable def walk (candidate : Bool) (os : LPSStartup.OS)
             else none
           | _ => none
 
-theorem walk_sound {candidate : Bool} {os : LPSStartup.OS} {choose : Selector LPSStartup.OS}
+theorem walk_sound {candidate : Bool} {os : NoCompiler.Deployment.Linux.LPSStartup.OS} {choose : Selector NoCompiler.Deployment.Linux.LPSStartup.OS}
     {stop : RV64Mixed.Width × BitVec 32} (n : Nat) {s t : RV64Mixed.State}
     (h : walk candidate os stop n s = some t) :
     Core.Steps (Execution.step (machine startupModel (image candidate) choose))

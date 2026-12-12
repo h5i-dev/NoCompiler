@@ -13,11 +13,11 @@ H-miss-rest over the union of the regions, H-sysmiss, and the environment assump
 -/
 namespace L4Gen.Caller2A64.Main
 open NoCompiler NoCompiler.Deployment NoCompiler.Rel
-open NoCompiler.Rel.ReplaceMixedElf (PTree getP toByte treeBytes treeBytes_get treeBytes_size patchElf patchBytes patch_size patch_get patchElf_entry patchElf_segmentAt patchOkB byte_patch codeLeBytes)
-open NoCompiler.Rel.ReplaceMixedA64Elf NoCompiler.Rel.ReplaceMixedA64Scan
-open NoCompiler.Rel.ReplaceMixed (inRegion_lt freePre treeGet)
+open NoCompiler.Deployment.RV64.Elf (PTree getP toByte treeBytes treeBytes_get treeBytes_size patchElf patchBytes patch_size patch_get patchElf_entry patchElf_segmentAt patchOkB byte_patch codeLeBytes)
+open NoCompiler.Deployment.AArch64.Elf NoCompiler.Deployment.AArch64.Scan
+open NoCompiler.Deployment.RV64 (inRegion_lt freePre treeGet)
 open L4Gen.Caller2A64.Elf
-open NoCompiler.Rel.Replace.Safe (FaultFreeS TermS)
+open NoCompiler.Rel.Replacement.Safe (FaultFreeS TermS)
 
 /-- **Multi-region L4 under tool-checked image scans, the original program's obligations and environment locality.** -/
 theorem l4_contracts (E : SysEnv) {inL inR : Linux.Input} {chL chR : LinuxA64.Choice}
@@ -52,7 +52,7 @@ theorem l4_contracts (E : SysEnv) {inL inR : Linux.Input} {chL chR : LinuxA64.Ch
     ImageLoaded imgL (initM elfL inL chL) ∧
     ImageLoaded imgR (initM elfR inR chR) ∧
     Core.TotalRefine (stepM E imgL) (stepM E imgR) (inP fullDom) (inP fullDom)
-      (fun l r => ReachedM E imgL fullDom (initM elfL inL chL) l ∧ ReplaceMixedGeneric.AgM A64.Lower.isa Z l r)
+      (fun l r => ReachedM E imgL fullDom (initM elfL inL chL) l ∧ NoCompiler.Rel.Replacement.MultiRegion.AgM A64.Lower.isa Z l r)
       (initM elfL inL chL) (initM elfR inR chR) := by
   have noSys_ok : ∀ pc, D.mem pc → noSvc imgL.fetch pc = true := by
     intro pc h
@@ -82,7 +82,7 @@ theorem l4_contracts (E : SysEnv) {inL inR : Linux.Input} {chL chR : LinuxA64.Ch
 #print axioms l4_contracts
 
 /-- **Whole-program refinement** of the two ELF files (= `l4_contracts`; the library theorem is
-    `NoCompiler.Rel.ReplaceMixed.wholeProgramRefinement`). -/
+    `NoCompiler.Deployment.RV64.wholeProgramRefinement`). -/
 theorem wholeProgramRefinement : type_of% @l4_contracts := @l4_contracts
 
 #print axioms wholeProgramRefinement

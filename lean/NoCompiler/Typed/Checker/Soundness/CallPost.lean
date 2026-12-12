@@ -3,6 +3,8 @@ import NoCompiler.Typed.Checker.Soundness.CallTok
 import NoCompiler.Typed.Checker.Soundness.CallCaps
 import NoCompiler.Typed.Checker.Soundness.CallUnits
 
+open NoCompiler.Logic
+
 /-
 Lemma 8.3: when the callee returns, the type after the call holds.
 -/

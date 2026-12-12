@@ -3,7 +3,7 @@ import Person.Conv.Arithmetic.LeftVisit
 
 /-! The L table's entries, by hand. -/
 namespace Person.ConvNest
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.Rel.Reorder
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
 
 theorem fact_of {fs : List Tm} {ρ : Env} (h : (factsPath fs).Holds ρ) {f : Tm} (hf : f ∈ fs) :
     f.B ρ = true := by
@@ -33,7 +33,7 @@ theorem headL {ρ : Env} (hP : P0L.Holds ρ) :
   exact ⟨a0, of_decide_eq_true a1, of_decide_eq_true a2, of_decide_eq_true a3, a4, a5, a6, a7, a8⟩
 
 theorem zL' : ConvReorder.BCI.R.left.zone = 0 ∧ ConvReorder.BCI.R.left.zoneHi = 2384 ∧
-    ConvReorder.BCI.R.left.cells.length = 1 ∧ Lowered.isa.sp = 2 := by native_decide
+    ConvReorder.BCI.R.left.cells.length = 1 ∧ NoCompiler.ISA.RV64.Rel.Lowered.isa.sp = 2 := by native_decide
 
 theorem tabL_ok : TabOk tabL := by
   intro e he ρ hP

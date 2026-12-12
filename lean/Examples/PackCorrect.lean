@@ -1,8 +1,11 @@
 import NoCompiler.Typed.Checker.Soundness
 import NoCompiler.Tactic.SegmentVC
 import NoCompiler.ISA.RV64.Mem
-import NoCompiler.Rel.Composition.Replay.Workflow
-import NoCompiler.Rel.Composition.RegionSlice
+import NoCompiler.ISA.RV64.Rel.Composition.Replay.Workflow
+import NoCompiler.Deployment.Link.RegionSlice
+open NoCompiler.ISA.RV64.Rel
+
+open NoCompiler.Logic
 
 /-! Pack two words into the first 16 bytes of a stack frame. The subsequent scratch
     write at offset 16 shares the frame but is disjoint from the packed words. -/
@@ -249,11 +252,11 @@ def replayPackSuffixTree : Gen.Replay :=
 private def plainLoads (_ : Path) (op : LdOp) (m a : Tm) : Tm := nf (.ld op m a)
 private theorem plainLoads_sound : LdSound plainLoads := fun ρ _ op m a _ => nf_eval ρ (.ld op m a)
 
-def replayCallPlan : ReplayWorkflow.Plan :=
+def replayCallPlan : NoCompiler.ISA.RV64.Rel.Composition.ReplayWorkflow.Plan :=
   ⟨⟨0x201c, #[0xfe5ff0ef]⟩, [(0x201c, 4)], [(0x2000, 1)], 1, 0x201c, [], replayCallTree,
     Path.lookup, plainLoads⟩
 
-def replayPackSuffixPlan : ReplayWorkflow.Plan :=
+def replayPackSuffixPlan : NoCompiler.ISA.RV64.Rel.Composition.ReplayWorkflow.Plan :=
   ⟨⟨0x2020, #[0xfe013283, 0x00029463]⟩, [(0x2020, 8)], [(0x2028, 1)], 2, 0x2020, replayPackedSeed,
     replayPackSuffixTree, Path.lookup, plainLoads⟩
 
@@ -277,7 +280,7 @@ def replay_pack_pipeline (viaCall : Bool) (T : TokEnv) (a : Val × TokFp) (s : S
     (setup : ∀ t, t.pc = fn.entry → t.exit = none → t.reg 1 = 0x2020 →
       t.reg 2 = s.reg 2 → (sig.spec T).pre a t)
     (sp : aligned (s.reg 2) 16) (zero : s.reg 10 = 0) :
-    ReplayWorkflow.Pipeline replayCallPlan replayPackSuffixPlan replayCaller replayCallerDom s
+    NoCompiler.ISA.RV64.Rel.Composition.ReplayWorkflow.Pipeline replayCallPlan replayPackSuffixPlan replayCaller replayCallerDom s
     (fun u => (u.pc = 0x2028 ∧ ∃ t, Packed t u ∧ WriteFrame (packWrites t) t u) ∨ u.exit ≠ none) := by
   have sub : D.sub replayCallerDom := Shared.Dom.sub_of_ranges (by decide)
   refine {

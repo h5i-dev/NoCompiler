@@ -1,5 +1,7 @@
 import NoCompiler.Typed.Sem
-import NoCompiler.Typed.Checker.Search
+import NoCompiler.Logic.Integer.Search
+
+open NoCompiler.Logic
 
 namespace NoCompiler.Typed
 

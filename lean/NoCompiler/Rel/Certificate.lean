@@ -1,6 +1,6 @@
 import NoCompiler.Rel.Symbolic.Exec
 import NoCompiler.Rel.Symbolic.Lemma
-import NoCompiler.Typed.Checker.Lin
+import NoCompiler.Logic.Certificate
 
 /-
 The relational checker.
@@ -81,7 +81,7 @@ structure Cert where
   fuel : Nat := 4096
   /-- Refutation certificates found beforehand (Rel/Arith.lean `RefTable`): the kernel checks
       them instead of searching. -/
-  table : List (List (Tm × Bool) × List Typed.Cert) := []
+  table : List (List (Tm × Bool) × List Logic.Cert) := []
   /-- Search for refutations the table does not have (off: they fail, the kernel searches
       nothing). -/
   search : Bool := true

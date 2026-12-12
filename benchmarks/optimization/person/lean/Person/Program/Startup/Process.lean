@@ -2,7 +2,7 @@ import Person.Program.Startup.Evidence
 import NoCompiler.Deployment.Linux.Brk
 
 namespace Person.Program.Startup.Process
-open NoCompiler NoCompiler.Rel ReplaceMixed LinuxProcess
+open NoCompiler NoCompiler.Rel NoCompiler.Deployment.RV64 NoCompiler.Deployment.Linux
 
 /-- The checked exact ELF prefix gives the number and argument of the
 first request. In the stateful `brk` fragment that request has one response
@@ -10,33 +10,33 @@ for each VM state, and its observable trace and byte backing are framed.
 This statement uses the previously checked hardware-only prefix. A lift
 to a permission-aware process run still needs checked permissions on its
 instruction fetches and data accesses. -/
-theorem first_request (vm : LPSBrk.VM) :
+theorem first_request (vm : NoCompiler.Deployment.Linux.Brk.VM) :
     ∃ s : RV64Mixed.State, Core.Steps (RV64Mixed.Step Person.Program.Original.imgL Perm.top)
         (inP fullDom) Person.Program.Startup.Evidence.init s ∧
       Person.Program.Original.imgL.fetch s.integer.pc = some (.ordinary, 0x00000073) ∧
       s.integer.exit = none ∧
-      ∃ e, LPSBrk.Call vm s.integer (.returned vm e []) ∧
-        (∀ out, LPSBrk.Call vm s.integer out → out = .returned vm e []) ∧
+      ∃ e, NoCompiler.Deployment.Linux.Brk.Call vm s.integer (.returned vm e []) ∧
+        (∀ out, NoCompiler.Deployment.Linux.Brk.Call vm s.integer out → out = .returned vm e []) ∧
         (returnState s.integer e []).pc = 0xd0a70#64 ∧
         (returnState s.integer e []).mem = s.integer.mem ∧
         (returnState s.integer e []).trace = s.integer.trace := by
   obtain ⟨s, path, fetch, live, pc, number, arg, _⟩ := Person.Program.Startup.Evidence.reaches_brk_query
-  obtain ⟨e, call, effect⟩ := LPSBrk.query_return (vm := vm) number arg
+  obtain ⟨e, call, effect⟩ := NoCompiler.Deployment.Linux.Brk.query_return (vm := vm) number arg
   refine ⟨s, path, fetch, live, e, call, ?_, ?_, ?_, ?_⟩
   · intro out other
-    exact (LPSBrk.query_unique number arg other).trans (LPSBrk.query_unique number arg call).symm
+    exact (NoCompiler.Deployment.Linux.Brk.query_unique number arg other).trans (NoCompiler.Deployment.Linux.Brk.query_unique number arg call).symm
   · rw [effect, sysRet_pc, pc]
     rfl
   · rw [effect, sysRet_mem]
   · rw [effect, sysRet_trace]
 
 abbrev startupStep :=
-  LinuxProcess.Step Person.Program.Original.imgL (fun os : LPSStartup.OS => os.vm.perm)
-    (fun os : LPSStartup.OS => os.vm.canFetch) LPSStartup.Request
+  NoCompiler.Deployment.Linux.Step Person.Program.Original.imgL (fun os : NoCompiler.Deployment.Linux.LPSStartup.OS => os.vm.perm)
+    (fun os : NoCompiler.Deployment.Linux.LPSStartup.OS => os.vm.canFetch) NoCompiler.Deployment.Linux.LPSStartup.Request
 
 /-- The exact startup query is an actual transition of the stateful adapter
 when the ecall instruction lies in its executable mapping. -/
-theorem first_query_step {c : Config LPSStartup.OS}
+theorem first_query_step {c : Config NoCompiler.Deployment.Linux.LPSStartup.OS}
     (pc : c.cpu.integer.pc = 0xd0a6c#64)
     (number : c.cpu.integer.reg Reg.a7 = 214#64) (arg : c.cpu.integer.reg Reg.a0 = 0)
     (live : c.cpu.integer.exit = none)
@@ -45,16 +45,16 @@ theorem first_query_step {c : Config LPSStartup.OS}
   have fetch : Person.Program.Original.imgL.fetch c.cpu.integer.pc = some (.ordinary, 0x73) := by
     rw [Person.Program.Original.fetchL, pc]
     decide +kernel
-  obtain ⟨e, call, effect⟩ := LPSBrk.query_return (vm := c.os.vm) number arg
-  have supported : LPSStartup.Request c.os c.cpu.integer (.returned c.os e []) := by
+  obtain ⟨e, call, effect⟩ := NoCompiler.Deployment.Linux.Brk.query_return (vm := c.os.vm) number arg
+  have supported : NoCompiler.Deployment.Linux.LPSStartup.Request c.os c.cpu.integer (.returned c.os e []) := by
     cases osEq : c.os
     exact .brk (by simpa only [osEq] using call)
-  have step := LinuxProcess.Step.syscall
-    (perm := fun os : LPSStartup.OS => os.vm.perm)
-    (canFetch := fun os : LPSStartup.OS => os.vm.canFetch) fetch executable live supported
+  have step := NoCompiler.Deployment.Linux.Step.syscall
+    (perm := fun os : NoCompiler.Deployment.Linux.LPSStartup.OS => os.vm.perm)
+    (canFetch := fun os : NoCompiler.Deployment.Linux.LPSStartup.OS => os.vm.canFetch) fetch executable live supported
   simpa only [applyOutcome, effect] using step
 
-private theorem lift_startup {P : Perm} {os : LPSStartup.OS} {u v : RV64Mixed.State}
+private theorem lift_startup {P : Perm} {os : NoCompiler.Deployment.Linux.LPSStartup.OS} {u v : RV64Mixed.State}
     (data : P.le os.vm.perm) (text : os.vm.execRegions = Person.Program.Startup.Evidence.execRanges)
     (walk : Core.Steps (Person.Program.Startup.Evidence.StartupStepOn P) (inP fullDom) u v) :
     Core.Steps (Next startupStep) (fun x => x.cpu.integer.exit = none) ⟨u, os⟩ ⟨v, os⟩ := by
@@ -63,7 +63,7 @@ private theorem lift_startup {P : Perm} {os : LPSStartup.OS} {u v : RV64Mixed.St
   | @step before after finalState inside head _ ih =>
     obtain ⟨raw, i, fetched, exe, decoded, hw⟩ := head
     have executable : os.vm.canFetch before.integer.pc raw.1 := by
-      unfold LPSBrk.VM.canFetch
+      unfold NoCompiler.Deployment.Linux.Brk.VM.canFetch
       rw [text]
       exact exe
     have supported : ∀ encoding, RV64Mixed.Operation.integer i ≠ .unmodeled encoding := by
@@ -75,18 +75,18 @@ private theorem lift_startup {P : Perm} {os : LPSStartup.OS} {u v : RV64Mixed.St
 first kernel response. The OS initially grants the checked LOAD and stack
 permissions. This theorem is for the concrete startup layout, not all
 Linux loader choices. -/
-theorem checked_prefix_and_query (os : LPSStartup.OS)
+theorem checked_prefix_and_query (os : NoCompiler.Deployment.Linux.LPSStartup.OS)
     (data : Person.Program.Startup.Evidence.startupPerm.le os.vm.perm)
     (text : os.vm.execRegions = Person.Program.Startup.Evidence.execRanges) :
-    ∃ c t : Config LPSStartup.OS,
+    ∃ c t : Config NoCompiler.Deployment.Linux.LPSStartup.OS,
       Core.Steps (Next startupStep) (fun x => x.cpu.integer.exit = none)
         ⟨Person.Program.Startup.Evidence.init, os⟩ c ∧
       startupStep c (.next t) ∧ c.os = os ∧ t.os = os ∧ t.cpu.integer.pc = 0xd0a70#64 := by
   obtain ⟨s, path, _, live, pc, number, arg⟩ := Person.Program.Startup.Evidence.reaches_brk_checked
-  let c : Config LPSStartup.OS := ⟨s, os⟩
-  let t : Config LPSStartup.OS := ⟨{s with integer := s.integer.sysRet os.vm.currentBrk}, os⟩
+  let c : Config NoCompiler.Deployment.Linux.LPSStartup.OS := ⟨s, os⟩
+  let t : Config NoCompiler.Deployment.Linux.LPSStartup.OS := ⟨{s with integer := s.integer.sysRet os.vm.currentBrk}, os⟩
   have executable : os.vm.canFetch s.integer.pc .ordinary := by
-    unfold LPSBrk.VM.canFetch
+    unfold NoCompiler.Deployment.Linux.Brk.VM.canFetch
     rw [text, pc]
     refine ⟨⟨0x83000, 0x5a000⟩, by decide +kernel, ?_⟩
     change (0xd0a6c#64 - 0x83000#64).toNat + 4 ≤ 0x5a000
@@ -98,7 +98,7 @@ theorem checked_prefix_and_query (os : LPSStartup.OS)
 
 /-- VM projection for the chosen startup image and stack. The initial break
 and resource limit are inputs to the model, independent of integer registers. -/
-def startupOS (initialBreak : Word) (limit : Nat) : LPSStartup.OS :=
+def startupOS (initialBreak : Word) (limit : Nat) : NoCompiler.Deployment.Linux.LPSStartup.OS :=
   ⟨{ startBrk := initialBreak
      currentBrk := initialBreak
      initialSp := Person.Program.Startup.Evidence.layout.sp
@@ -110,7 +110,7 @@ def startupOS (initialBreak : Word) (limit : Nat) : LPSStartup.OS :=
      heapPages := [] }, none, none⟩
 
 theorem concrete_prefix_and_query (initialBreak : Word) (limit : Nat) :
-    ∃ c t : Config LPSStartup.OS,
+    ∃ c t : Config NoCompiler.Deployment.Linux.LPSStartup.OS,
       Core.Steps (Next startupStep) (fun x => x.cpu.integer.exit = none)
         ⟨Person.Program.Startup.Evidence.init, startupOS initialBreak limit⟩ c ∧
       startupStep c (.next t) ∧
@@ -181,7 +181,7 @@ theorem next_request (P : Perm) {s : RV64Mixed.State}
 
 /-- Concrete high-stack VM witness. Both images' LOAD pages are below the
 chosen initial break, and the startup's first growth fits the budget. -/
-def highOS : LPSStartup.OS :=
+def highOS : NoCompiler.Deployment.Linux.LPSStartup.OS :=
   let P := Person.Program.Startup.Evidence.layoutPerm Person.Program.Startup.Evidence.highLayout
   ⟨{ startBrk := 0x110000
      currentBrk := 0x110000
@@ -193,7 +193,7 @@ def highOS : LPSStartup.OS :=
      execRegions := Person.Program.Startup.Evidence.execRanges
      heapPages := [] }, none, none⟩
 
-private theorem second_request_fits : LPSBrk.CanGrow highOS.vm 0x110b10 := by
+private theorem second_request_fits : NoCompiler.Deployment.Linux.Brk.CanGrow highOS.vm 0x110b10 := by
   constructor
   · decide +kernel
   · intro _
@@ -209,20 +209,20 @@ private theorem second_request_fits : LPSBrk.CanGrow highOS.vm 0x110b10 := by
 stateful model. Both admissible outcomes are exhibited: refusal preserves
 the break, and successful growth advances it by the exact requested size. -/
 theorem high_reaches_second_request :
-    ∃ c : Config LPSStartup.OS,
+    ∃ c : Config NoCompiler.Deployment.Linux.LPSStartup.OS,
       Core.Steps (Next startupStep) (fun x => x.cpu.integer.exit = none)
         ⟨Person.Program.Startup.Evidence.highInit, highOS⟩ c ∧
       c.cpu.integer.pc = 0xd0a74#64 ∧ c.cpu.integer.reg Reg.a0 = 0x110b10#64 ∧
-      (∀ n, ¬ LPSStartup.Request c.os c.cpu.integer (.unsupported n)) ∧
+      (∀ n, ¬ NoCompiler.Deployment.Linux.LPSStartup.Request c.os c.cpu.integer (.unsupported n)) ∧
       (∃ d, startupStep c (.next d) ∧ d.os.vm.currentBrk = 0x110000#64) ∧
       (∃ d, startupStep c (.next d) ∧ d.os.vm.currentBrk = 0x110b10#64 ∧
         d.cpu = Person.Program.Startup.Evidence.highAfterGrowth ∧
-        d.os = {highOS with vm := LPSBrk.grant highOS.vm 0x110b10}) := by
+        d.os = {highOS with vm := NoCompiler.Deployment.Linux.Brk.grant highOS.vm 0x110b10}) := by
   obtain ⟨s, path, _, live, pc, number, arg, amount, firstExact⟩ :=
     Person.Program.Startup.Evidence.high_reaches_brk_checked
   let afterQuery := {s with integer := s.integer.sysRet highOS.vm.currentBrk}
   have executable : highOS.vm.canFetch s.integer.pc .ordinary := by
-    unfold LPSBrk.VM.canFetch
+    unfold NoCompiler.Deployment.Linux.Brk.VM.canFetch
     rw [pc]
     refine ⟨⟨0x83000, 0x5a000⟩, by decide +kernel, ?_⟩
     change (0xd0a6c#64 - 0x83000#64).toNat + 4 ≤ 0x5a000
@@ -252,7 +252,7 @@ theorem high_reaches_second_request :
   have all := (lift_startup (os := highOS) (Shared.Perm.le_refl _) rfl path).trans
     (.step live query (lift_startup (os := highOS) (Shared.Perm.le_refl _) rfl suffix))
   have executable2 : highOS.vm.canFetch t.integer.pc .ordinary := by
-    unfold LPSBrk.VM.canFetch
+    unfold NoCompiler.Deployment.Linux.Brk.VM.canFetch
     rw [callPc]
     refine ⟨⟨0x83000, 0x5a000⟩, by decide +kernel, ?_⟩
     change (0xd0a74#64 - 0x83000#64).toNat + 4 ≤ 0x5a000
@@ -261,24 +261,24 @@ theorem high_reaches_second_request :
   have lower : highOS.vm.startBrk ≤ t.integer.reg Reg.a0 := by rw [facts.2]; decide
   have old : highOS.vm.currentBrk ≠ 0 := by decide
   have ordered : highOS.vm.currentBrk < t.integer.reg Reg.a0 := by rw [facts.2]; decide
-  have allowed : LPSBrk.CanGrow highOS.vm (t.integer.reg Reg.a0) := facts.2.symm ▸ second_request_fits
-  have keep {os' e events} (request : LPSStartup.Request highOS t.integer (.returned os' e events)) :
+  have allowed : NoCompiler.Deployment.Linux.Brk.CanGrow highOS.vm (t.integer.reg Reg.a0) := facts.2.symm ▸ second_request_fits
+  have keep {os' e events} (request : NoCompiler.Deployment.Linux.LPSStartup.Request highOS t.integer (.returned os' e events)) :
       ∃ d, startupStep ⟨t, highOS⟩ (.next d) ∧ d.os = os' ∧
         d.cpu = {t with integer := returnState t.integer e events} := by
-    let d : Config LPSStartup.OS := ⟨{t with integer := returnState t.integer e events}, os'⟩
-    have transition := LinuxProcess.Step.syscall
-      (perm := fun os : LPSStartup.OS => os.vm.perm)
-      (canFetch := fun os : LPSStartup.OS => os.vm.canFetch)
-      (c := (⟨t, highOS⟩ : Config LPSStartup.OS))
+    let d : Config NoCompiler.Deployment.Linux.LPSStartup.OS := ⟨{t with integer := returnState t.integer e events}, os'⟩
+    have transition := NoCompiler.Deployment.Linux.Step.syscall
+      (perm := fun os : NoCompiler.Deployment.Linux.LPSStartup.OS => os.vm.perm)
+      (canFetch := fun os : NoCompiler.Deployment.Linux.LPSStartup.OS => os.vm.canFetch)
+      (c := (⟨t, highOS⟩ : Config NoCompiler.Deployment.Linux.LPSStartup.OS))
       (out := .returned os' e events) fetch executable2 tLive request
     exact ⟨d, transition, rfl, rfl⟩
-  have refuse := keep (LPSStartup.Request.brk (os := highOS)
+  have refuse := keep (NoCompiler.Deployment.Linux.LPSStartup.Request.brk (os := highOS)
     (.unchanged facts.1 nonzero lower old (by bv_omega)))
-  have advance := keep (LPSStartup.Request.brk (os := highOS)
+  have advance := keep (NoCompiler.Deployment.Linux.LPSStartup.Request.brk (os := highOS)
     (.grow facts.1 nonzero lower old ordered allowed))
   obtain ⟨d, refusal, oldOS, _⟩ := refuse
   obtain ⟨e, growth, newOS, newCpu⟩ := advance
-  have covered := LPSStartup.brk_dispatch_supported (os := highOS) facts.1
+  have covered := NoCompiler.Deployment.Linux.LPSStartup.brk_dispatch_supported (os := highOS) facts.1
     (.inr ⟨old, by bv_omega⟩)
   refine ⟨⟨t, highOS⟩, all, callPc, facts.2, covered, ⟨d, refusal, ?_⟩, ⟨e, growth, ?_, ?_, ?_⟩⟩
   · rw [oldOS]
@@ -304,9 +304,9 @@ LPS port of theories/Riscv/Sem.v at f1006fe8. The full I/O and
 memory fence orders observations by other harts and devices. This profile
 has neither, so the exact FENCE instruction changes only the PC. Other
 unsupported instructions still have no hardware rule. -/
-inductive SequentialStep : Config LPSStartup.OS → Result LPSStartup.OS → Prop where
+inductive SequentialStep : Config NoCompiler.Deployment.Linux.LPSStartup.OS → Result NoCompiler.Deployment.Linux.LPSStartup.OS → Prop where
   | ordinary {s out} : startupStep s out → SequentialStep s out
-  | fence {s : Config LPSStartup.OS}
+  | fence {s : Config NoCompiler.Deployment.Linux.LPSStartup.OS}
       (word : Person.Program.Original.imgL.fetch s.cpu.integer.pc = some (.ordinary, 0x0ff0000f))
       (executable : s.os.vm.canFetch s.cpu.integer.pc .ordinary)
       (live : s.cpu.integer.exit = none) :
@@ -314,7 +314,7 @@ inductive SequentialStep : Config LPSStartup.OS → Result LPSStartup.OS → Pro
 
 /-- Without the sequential extension the base adapter has no successor at
 this exact executable word. Its ordinary decoder classifies it as unmodeled. -/
-theorem fence_needs_extension {c : Config LPSStartup.OS} {out : Result LPSStartup.OS}
+theorem fence_needs_extension {c : Config NoCompiler.Deployment.Linux.LPSStartup.OS} {out : Result NoCompiler.Deployment.Linux.LPSStartup.OS}
     (word : Person.Program.Original.imgL.fetch c.cpu.integer.pc = some (.ordinary, 0x0ff0000f)) :
     ¬ startupStep c out := by
   intro step
@@ -329,7 +329,7 @@ theorem fence_needs_extension {c : Config LPSStartup.OS} {out : Result LPSStartu
     have different := Option.some.inj (fetch.symm.trans word)
     exact (by decide : (0x73 : BitVec 32) ≠ 0x0ff0000f) (congrArg Prod.snd different)
 
-private theorem lift_sequential {u v : Config LPSStartup.OS}
+private theorem lift_sequential {u v : Config NoCompiler.Deployment.Linux.LPSStartup.OS}
     (path : Core.Steps (Next startupStep) (fun x => x.cpu.integer.exit = none) u v) :
     Core.Steps (Next SequentialStep) (fun x => x.cpu.integer.exit = none) u v := by
   induction path with
@@ -340,21 +340,21 @@ private theorem lift_sequential {u v : Config LPSStartup.OS}
 stateful response in the single-hart startup profile. This is one branch;
 the second brk refusal remains an admitted execution. -/
 theorem high_reaches_tid :
-    ∃ c d : Config LPSStartup.OS,
+    ∃ c d : Config NoCompiler.Deployment.Linux.LPSStartup.OS,
       Core.Steps (Next SequentialStep) (fun x => x.cpu.integer.exit = none)
         ⟨Person.Program.Startup.Evidence.highInit, highOS⟩ c ∧
       c.cpu.integer.pc = 0xcffea#64 ∧ c.cpu.integer.reg Reg.a7 = 96#64 ∧
       SequentialStep c (.next d) ∧ d.os.tid = some (d.cpu.integer.reg Reg.a0) := by
   obtain ⟨atBrk, startPath, _, _, _, _, growth, growStep, _, growCpu, growOS⟩ :=
     high_reaches_second_request
-  let grownOS := {highOS with vm := LPSBrk.grant highOS.vm 0x110b10}
+  let grownOS := {highOS with vm := NoCompiler.Deployment.Linux.Brk.grant highOS.vm 0x110b10}
   obtain ⟨f, through, fenceFetch, fenceLive, fencePc, fenceCpu⟩ :=
     Person.Program.Startup.Evidence.high_growth_reaches_fence
   obtain ⟨t, after, tidFetch, tidLive, tidPc, tidNumber⟩ :=
     Person.Program.Startup.Evidence.high_fence_to_tid
   have data : Person.Program.Startup.Evidence.highGrowthPerm.le grownOS.vm.perm := by
     simp only [Person.Program.Startup.Evidence.highGrowthPerm, grownOS, highOS,
-      LPSBrk.grant, LPSBrk.VM.perm, List.append_nil]
+      NoCompiler.Deployment.Linux.Brk.grant, NoCompiler.Deployment.Linux.Brk.VM.perm, List.append_nil]
     exact Shared.Perm.le_refl _
   have text : grownOS.vm.execRegions = Person.Program.Startup.Evidence.execRanges := rfl
   have toFence := lift_startup data text through
@@ -370,7 +370,7 @@ theorem high_reaches_tid :
     have step : Next SequentialStep ⟨f, grownOS⟩ ⟨Person.Program.Startup.Evidence.afterFence f, grownOS⟩ :=
       .fence fenceFetch fenceExe fenceLive
     simpa only [fenceCpu] using step
-  have sourceLive {out : Result LPSStartup.OS} (step : startupStep atBrk out) :
+  have sourceLive {out : Result NoCompiler.Deployment.Linux.LPSStartup.OS} (step : startupStep atBrk out) :
       atBrk.cpu.integer.exit = none := by
     cases step with
     | hardware _ _ _ _ hw =>
@@ -392,15 +392,15 @@ theorem high_reaches_tid :
   have reached := liftGrowth.trans ((lift_sequential toFence).trans
     (.step fenceLive nextFence (lift_sequential afterFence)))
   obtain ⟨os', e, request, effect, tid⟩ :=
-    LPSStartup.set_tid_address_supported (os := grownOS) tidNumber
-  let d : Config LPSStartup.OS := ⟨{t with integer := returnState t.integer e []}, os'⟩
+    NoCompiler.Deployment.Linux.LPSStartup.set_tid_address_supported (os := grownOS) tidNumber
+  let d : Config NoCompiler.Deployment.Linux.LPSStartup.OS := ⟨{t with integer := returnState t.integer e []}, os'⟩
   have exe : grownOS.vm.canFetch t.integer.pc .ordinary := by
     rw [tidPc]
     exact fetchable (by decide)
-  have syscall := LinuxProcess.Step.syscall
-    (perm := fun os : LPSStartup.OS => os.vm.perm)
-    (canFetch := fun os : LPSStartup.OS => os.vm.canFetch)
-    (c := (⟨t, grownOS⟩ : Config LPSStartup.OS)) (out := .returned os' e [])
+  have syscall := NoCompiler.Deployment.Linux.Step.syscall
+    (perm := fun os : NoCompiler.Deployment.Linux.LPSStartup.OS => os.vm.perm)
+    (canFetch := fun os : NoCompiler.Deployment.Linux.LPSStartup.OS => os.vm.canFetch)
+    (c := (⟨t, grownOS⟩ : Config NoCompiler.Deployment.Linux.LPSStartup.OS)) (out := .returned os' e [])
     tidFetch exe tidLive request
   refine ⟨⟨t, grownOS⟩, d, reached, tidPc, tidNumber, .ordinary syscall, ?_⟩
   change os'.tid = some ((returnState t.integer e []).reg Reg.a0)

@@ -1,4 +1,5 @@
 import Person.Program.Tensor.EvalMemcpyFrame
+open NoCompiler.ISA.RV64.Rel
 
 /-! # ConvEval's prefix keeps its caller's save window
 
@@ -7,14 +8,14 @@ quantized parameters, the shape copies through `memcpy` (`shape_memcpy_window`),
 stub's jump and the word-copy dispatch target, over the read-only tables. -/
 
 namespace Person.Program.Tensor.EvalFrame
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.ReplaceMixed NoCompiler.Rel.ReplaceMixedElf
+open NoCompiler NoCompiler.Rel NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf
 set_option maxRecDepth 16000
 set_option maxHeartbeats 4500000
 
 open Person.Program.Caller.Provenance Person.Program.Caller.Plans
 
 theorem prefixAtExit {c : Code} {D : Dom} {s t : State} {Post : State → Prop}
-    (run : Core.Run (ReplaceCtxRV64.stepOf c) (inDom D) s t)
+    (run : Core.Run (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf c) (inDom D) s t)
     (consume : Prefix c D s Post)
     (exit : ∀ u, Post u → ¬ inDom D u) : Post t := by
   obtain ⟨n, counted⟩ := Core.Run.toN run
@@ -55,7 +56,7 @@ private theorem processTake {σ : Type} {step : σ → σ → Prop} {D : σ → 
 
 theorem ordinary_process_effect {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
-    {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s t : LinuxProcess.Config OS}
+    {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {s t : NoCompiler.Deployment.Linux.Config OS}
     {pc : Word} {raw : BitVec 32} {i : Instr} {endState : State}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (here : s.cpu.integer.pc = pc)
@@ -64,7 +65,7 @@ theorem ordinary_process_effect {OS : Type} {img : RV64Mixed.Image}
     (dec : RV64Mixed.decodeFetched (.ordinary, raw) = some (.integer i))
     (safe : raw ≠ 0x00000073)
     (effect : RV64Mixed.execInteger .ordinary i s.cpu.integer = some endState)
-    (edge : LinuxProcess.Next (LinuxProcess.Step img perm exec syscall) s t) :
+    (edge : NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall) s t) :
     t.cpu.integer = endState := by
   have bound : img.fetch s.cpu.integer.pc = some (.ordinary, raw) := by
     rw [here]
@@ -74,25 +75,25 @@ theorem ordinary_process_effect {OS : Type} {img : RV64Mixed.Image}
   have regular : img.fetch s.cpu.integer.pc ≠ some (.ordinary, 0x00000073) := by
     rw [bound]
     exact fun bad => safe (Prod.mk.inj (Option.some.inj bad)).2
-  have hw := (LinuxProcess.hardware_projection regular edge).1
-  exact Option.some.inj ((RV64MixedBlock.execInteger_of_bound bound dec hw).symm.trans effect)
+  have hw := (NoCompiler.Deployment.Linux.hardware_projection regular edge).1
+  exact Option.some.inj ((NoCompiler.ISA.RV64.Rel.MixedBlock.execInteger_of_bound bound dec hw).symm.trans effect)
 
 /-- Preserve ConvEval's caller frames using the actual Linux execution
 of the quantized-parameter helper and its linked padding call. -/
 theorem quantized_process_frame {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
-    {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s t : LinuxProcess.Config OS}
+    {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {s t : NoCompiler.Deployment.Linux.Config OS}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (entry : s.cpu.integer.pc = 0x8dd8c) (live : s.cpu.integer.exit = none)
     (link : aligned (s.cpu.integer.reg 1) 4)
-    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+    (run : Core.Run (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
       (fun c => QuantizedPC c.cpu.integer) s t) : QuantizedFrame s.cpu.integer t.cpu.integer := by
   have binding (c : Code) (bound : Person.Program.Caller.Provenance.bound c) : bindB img c = true := by
     rcases image with rfl | rfl
     · exact bound.1
     · exact bound.2
   obtain ⟨a, setup, tail⟩ := splitProcessRun
-    (D := fun c : LinuxProcess.Config OS => inDom QuantizedSetup.domain c.cpu.integer)
+    (D := fun c : NoCompiler.Deployment.Linux.Config OS => inDom QuantizedSetup.domain c.cpu.integer)
     (fun _ h => Or.inl h) run
   have start := contiguous_aligned_process_run (n := 23)
     (binding _ quantizedSetup_bound) (by decide) (by decide +kernel) setup (by rw [entry]; decide)
@@ -112,7 +113,7 @@ theorem quantized_process_frame {OS : Type} {img : RV64Mixed.Image}
   have bLive : b.cpu.integer.exit = none := by
     rw [atPadding, State.setPc_exit, State.setReg_exit, setupFacts.live]
   obtain ⟨c, padding, tail⟩ := splitProcessRun
-    (D := fun c : LinuxProcess.Config OS => inDom RuntimePadding.domain c.cpu.integer)
+    (D := fun c : NoCompiler.Deployment.Linux.Config OS => inDom RuntimePadding.domain c.cpu.integer)
     (fun _ h => Or.inr (Or.inr (Or.inl h))) tail
   have paddingRun := contiguous_aligned_process_run (n := 6)
     (binding _ runtimePadding_bound) (by decide) (by decide +kernel) padding (by rw [bPc]; decide)
@@ -135,7 +136,7 @@ theorem quantized_process_frame {OS : Type} {img : RV64Mixed.Image}
     rw [atRestore, State.setPc_reg, cRa]
     decide
   obtain ⟨f, restore, tail⟩ := splitProcessRun
-    (D := fun c : LinuxProcess.Config OS => inDom QuantizedRestore.domain c.cpu.integer)
+    (D := fun c : NoCompiler.Deployment.Linux.Config OS => inDom QuantizedRestore.domain c.cpu.integer)
     (fun _ h => Or.inr (Or.inr (Or.inr (Or.inr h)))) tail
   have restoreRun := contiguous_aligned_process_run (n := 22)
     (binding _ quantizedRestore_bound) (by decide) (by decide +kernel) restore (by rw [dPc]; decide)
@@ -190,13 +191,13 @@ def memcpyWriteFootprint (s : State) (x : Word) : Prop :=
 payload fits in the caller's record below that window. -/
 theorem shape_memcpy_window {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
-    {syscall : OS → State → LinuxProcess.Outcome OS → Prop}
-    {s : State} {entry done : LinuxProcess.Config OS} {offset : Nat}
+    {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop}
+    {s : State} {entry done : NoCompiler.Deployment.Linux.Config OS} {offset : Nat}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (prepared : ShapeMemcpyEntry s entry.cpu.integer)
     (output : s.reg 10 = s.reg 2 + BitVec.ofNat 64 offset)
     (length : offset + 4 + (entry.cpu.integer.reg 12).toNat ≤ 304)
-    (path : Core.Steps (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+    (path : Core.Steps (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
       (fun c => MemcpyPC c.cpu.integer.pc ∧
         MemcpyWriteWithin (memcpyWriteFootprint entry.cpu.integer) c.cpu.integer) entry done) :
     ∀ i < 16, done.cpu.integer.mem (s.reg 2 + 304 + BitVec.ofNat 64 i) =
@@ -276,9 +277,9 @@ ordinary ConvEval prefix when the handle and object are outside the local
 write footprint. -/
 theorem process_prefix_context {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
-    {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s t : LinuxProcess.Config OS}
+    {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {s t : NoCompiler.Deployment.Linux.Config OS}
     {ctx obj : Word} (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
-    (path : Core.Steps (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+    (path : Core.Steps (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
       (fun c => PrefixPC c.cpu.integer.pc ∨ HelperPC c.cpu.integer.pc) s t)
     (linked : MicroContextLinked s.cpu.integer ctx obj)
     (handleOutside : ∀ i < 8, 304 ≤ (ctx + BitVec.ofNat 64 i - s.cpu.integer.reg 2).toNat)

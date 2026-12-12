@@ -1,8 +1,8 @@
 import Person.Program.Replacement.Hot
 import Person.Program.Original
 import Person.Program.Replacement.HotFalseGenerated
-import NoCompiler.Rel.Replacement.Mixed.ControlFlow.NoReenter
-import NoCompiler.Rel.Replacement.Mixed.Patch.OutOfPlace
+import NoCompiler.Deployment.RV64.ControlFlow.NoReenter
+import NoCompiler.Deployment.RV64.OutOfPlace.Basic
 
 /-!
 # conv's fallback never re-enters the patch: the static part
@@ -13,8 +13,8 @@ With H-cfi and H-call for `Dc` (conv entered at its entry only, by a dynamic jum
 call sites, none in `Drc`), `noReenter` gives `hnore`.
 -/
 namespace Person.Program.Replacement.NoReenter
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.ReplaceMixed NoCompiler.Rel.ReplaceCtxRV64
-open NoCompiler.Rel.ReplaceMixedElf
+open NoCompiler NoCompiler.Rel NoCompiler.Deployment.RV64 NoCompiler.ISA.RV64.Rel.Replacement.Context
+open NoCompiler.Deployment.RV64.Elf
 open Person.ConvHot (Dc Drc ec)
 open Person.Program.Original (imgL)
 
@@ -42,7 +42,7 @@ theorem hnore_of {E : SysEnv} {s0 : RV64Mixed.State} (hcfic : CfiHyp E imgL full
   refine noReenter hcfic hcallc (fun _ _ => fullDom_mem _) ?_ ?_ hr ?_ ru hu
   · intro pc hD hnD
     rw [Person.Program.Original.fetchL]
-    simp only [Drc, NoCompiler.Rel.ReplaceMixedOutOfPlace.dom_mem_append] at hD
+    simp only [Drc, NoCompiler.Deployment.RV64.OutOfPlace.dom_mem_append] at hD
     rcases hD with (hD | hD) | hD
     · exact absurd hD hnD
     · exact scan2_region body_scan (by decide) (by decide) (fun _ ha => succOut_odd ha) pc hD

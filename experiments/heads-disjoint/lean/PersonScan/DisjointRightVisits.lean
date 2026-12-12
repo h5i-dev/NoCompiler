@@ -21,7 +21,7 @@ private abbrev R := rightNestSpec
 
 /-- A cut state's rank is below the total. -/
 theorem right_rank_lt {w : Nat → Word} {N j : Nat} {u : State}
-    (inv : R.Inv M Lowered.isa w N j u) : j < N := by
+    (inv : R.Inv M NoCompiler.ISA.RV64.Rel.Lowered.isa w N j u) : j < N := by
   obtain ⟨ρ, cut, _, _, _, rank, total, _⟩ := inv
   have facts := cut.2.2.2.2.2.2.2.2.2.2
   have regs := cut.2.2.2.2.2.2.1
@@ -81,7 +81,7 @@ theorem right_rank_lt {w : Nat → Word} {N j : Nat} {u : State}
 
 /-- The pair replay from a cut state, with the branch fact. -/
 theorem right_pair_branch {w : Nat → Word} {N k : Nat} {s : State}
-    (inv : R.Inv M Lowered.isa w N k s)
+    (inv : R.Inv M NoCompiler.ISA.RV64.Rel.Lowered.isa w N k s)
     (ra : aligned (s.reg 1) 4) (sp : aligned (s.reg 2) 16) :
     RightCellReplay.Prefix s (fun u => (RightCellReplay.PairFinished s u ∧
       RightCellReplay.Advance.Registers s u) ∧ RightPair.Branch u) := by
@@ -115,7 +115,7 @@ theorem right_pair_branch {w : Nat → Word} {N k : Nat} {s : State}
 /-- `right_visit_preserves_buffer` with the branch fact. -/
 theorem right_visit_branch {entry s : State} {N k : Nat}
     {T : Typed.TokEnv} {ι : Typed.Val} {F : Typed.TokFp}
-    (inv : R.Inv M Lowered.isa (FirstCellInputs.blockWords entry) N k s)
+    (inv : R.Inv M NoCompiler.ISA.RV64.Rel.Lowered.isa (FirstCellInputs.blockWords entry) N k s)
     (pre : Person.Conv.FastPath.CandidatePre.σL.Pre T ι F entry) (guard : Person.ConvGuard.Guard entry)
     (layout : ∀ c ∈ Person.Conv.FastPath.CandidatePre.σL.entryCaps, ∀ x, c.fp ι F x →
       ¬ (Spec.stackRegion entry 2384).mem x)
@@ -158,7 +158,7 @@ theorem right_visit_branch {entry s : State} {N k : Nat}
 
 /-- The value-free right model: the pair visit, then a stack-only frame. -/
 def rightFrameModel (w : Nat → Word) (s v : State) : Prop :=
-  ∃ u, RightCellReplay.PairFinished s u ∧ ∀ x, ¬ R.WZ Lowered.isa w x → v.mem x = u.mem x
+  ∃ u, RightCellReplay.PairFinished s u ∧ ∀ x, ¬ R.WZ NoCompiler.ISA.RV64.Rel.Lowered.isa w x → v.mem x = u.mem x
 
 /-- The repack step to the next channel pair, for `k + 1 < N`. -/
 def RightNextPairStep (w : Nat → Word) (N : Nat) : Prop :=
@@ -169,8 +169,8 @@ def RightNextPairStep (w : Nat → Word) (N : Nat) : Prop :=
     u.pc = 0x10e3b4 → u.reg 20 = 0#64 → k + 1 < N →
     (2384 ≤ (c0R.W ρ - ρ.w 2).toNat ∧ 2384 ≤ (c1R.W ρ - ρ.w 2).toNat) →
     ∃ v m, m < n ∧ Core.Run.N (M.step cRcF) (M.inD Drc) m v finish ∧
-      (R.toSideAt M Lowered.isa cRcF Drc w N (rightFrameModel w)).Seg k s v ∧
-      R.Inv M Lowered.isa w N (k + 1) v ∧ aligned (v.reg 1) 4
+      (R.toSideAt M NoCompiler.ISA.RV64.Rel.Lowered.isa cRcF Drc w N (rightFrameModel w)).Seg k s v ∧
+      R.Inv M NoCompiler.ISA.RV64.Rel.Lowered.isa w N (k + 1) v ∧ aligned (v.reg 1) 4
 
 /-- **visitsR** (all but the repack step, which is the hypothesis `next`). -/
 theorem right_visitsP {entry : State} {N : Nat}

@@ -1,5 +1,6 @@
 import NoCompiler.ISA.Armv7EM.Rel.Main
-import NoCompiler.Rel.Certificate.Infer
+import NoCompiler.ISA.RV64.Rel.Certificate.Infer
+open NoCompiler.ISA.RV64.Rel
 
 /-!
 Certificate inference for ARMv7E-M / Thumb-2 pairs (untrusted: it only proposes;
@@ -16,7 +17,7 @@ open NoCompiler NoCompiler.Rel
 /-- The check inference runs on its candidates (arithmetic by the SMT oracle). -/
 def checkI (prof : Profile) (cL : Code) (DL : Dom32) (eL : Addr32)
     (cR : Code) (DR : Dom32) (eR : Addr32) (X : Cert) : Bool :=
-  Rel.Gen.checkWith (isa prof) decInfer keepRegs cL DL (eL.zeroExtend 64)
+  NoCompiler.ISA.RV64.Rel.Gen.checkWith (isa prof) decInfer keepRegs cL DL (eL.zeroExtend 64)
     cR DR (eR.zeroExtend 64) X
 
 /-- Scan mixed-width 16-bit/32-bit Thumb-2 instruction boundaries inside a 32-bit code domain. -/
@@ -61,9 +62,9 @@ def loopCands (c : Code) (D : Dom32) : List (List Word) :=
 /-- The pairs of path ends of one segment (as the checker explores them). -/
 def segEnds (prof : Profile) (X : Cert) (cL : Code) (DL : Dom32) (cR : Code) (DR : Dom32)
     (σL σR : Side) (P : Path) (stL stR : Bool := true) : Option (List (Side × Side × Path)) := do
-  let outsL ← Rel.Gen.sideRun (isa prof) (Rel.Gen.cfgL (isa prof) decInfer X cL DL) X.fuel stL σL P
+  let outsL ← NoCompiler.ISA.RV64.Rel.Gen.sideRun (isa prof) (NoCompiler.ISA.RV64.Rel.Gen.cfgL (isa prof) decInfer X cL DL) X.fuel stL σL P
   let ps ← outsL.mapM fun oL => do
-    let outsR ← Rel.Gen.sideRun (isa prof) (Rel.Gen.cfgR (isa prof) decInfer X cR DR) X.fuel stR σR oL.2
+    let outsR ← NoCompiler.ISA.RV64.Rel.Gen.sideRun (isa prof) (NoCompiler.ISA.RV64.Rel.Gen.cfgR (isa prof) decInfer X cR DR) X.fuel stR σR oL.2
     pure (outsR.map fun oR => (oL.1, oR.1, oR.2))
   pure ps.flatten
 
@@ -84,7 +85,7 @@ def samples (prof : Profile) (X : Cert) (cL : Code) (DL : Dom32) (eL : Addr32)
 
 /-- An observable's value in a sample (`r0..r14` or a stack slot). -/
 def obsValue (P : Path) (σ : Side) : Obsv → Tm
-  | .reg r => norm (simpP decInfer P (Rel.Gen.get σ r.val))
+  | .reg r => norm (simpP decInfer P (NoCompiler.ISA.RV64.Rel.Gen.get σ r.val))
   | .slot a w => norm (simpP decInfer P (nf (.ld (ldOfWidth w) σ.mem a)))
 
 /-- Strip an outer 32-bit zero-extension mask (`& 0xFFFFFFFF`) when matching stack-slot offsets. -/
@@ -98,7 +99,7 @@ def stripMask32 : Tm → Tm
 def slotsOf (prof : Profile) (zone : Nat) (ms : List Tm) : List (Tm × Nat) :=
   (ms.flatMap fun m => (stores m).filterMap fun (a, w) =>
     let a := norm a
-    if zone > 0 && Rel.Gen.inZone (isa prof) zone (stripMask32 a) w then some (a, w) else none).eraseDups
+    if zone > 0 && NoCompiler.ISA.RV64.Rel.Gen.inZone (isa prof) zone (stripMask32 a) w then some (a, w) else none).eraseDups
 
 /-- All 15 Thumb-2 core registers (`r0..r14`) embedded in `NoCompiler.Reg`. -/
 def thumbRegs : List NoCompiler.Reg :=
@@ -208,7 +209,7 @@ def houdini1 (prof : Profile) (X : Cert) (cL : Code) (DL : Dom32) (eL : Addr32)
   { X with cuts := X.cuts.zipIdx.map fun (C, i) =>
       let here := arr.filter (·.1 == i)
       { C with facts := C.facts.filter fun f => here.all fun (_, σL, σR, P, cr) =>
-          decInfer P (norm (substUsing (Rel.Gen.pin C cr σL σR) (C.memories σL σR) f)) == some true } }
+          decInfer P (norm (substUsing (NoCompiler.ISA.RV64.Rel.Gen.pin C cr σL σR) (C.memories σL σR) f)) == some true } }
 
 def houdini (prof : Profile) (X : Cert) (cL : Code) (DL : Dom32) (eL : Addr32)
     (cR : Code) (DR : Dom32) (eR : Addr32) : Nat → Cert
@@ -253,7 +254,7 @@ unsafe def refutationsImpl (prof : Profile) (cL : Code) (DL : Dom32) (eL : Addr3
     (cR : Code) (DR : Dom32) (eR : Addr32) (X : Cert) :
     Bool × List (List (Tm × Bool)) := unsafeBaseIO do
   let r ← IO.mkRef ([] : List (List (Tm × Bool)))
-  let ok := Rel.Gen.checkWith (isa prof) (decArithWith (recordRefutation r)) keepRegs
+  let ok := NoCompiler.ISA.RV64.Rel.Gen.checkWith (isa prof) (decArithWith (recordRefutation r)) keepRegs
     cL DL (eL.zeroExtend 64) cR DR (eR.zeroExtend 64) X
   if ok then
     let ls ← r.get
@@ -271,7 +272,7 @@ def withTable (prof : Profile) (cL : Code) (DL : Dom32) (eL : Addr32)
   let ls := subsumeRefs ((refutations prof cL DL eL cR DR eR X).2.map shrinkRef)
   let tbl := ls.filterMap proveRef
   { X with table := orderByUse tbl
-             (fun ref => Rel.Gen.checkWith (isa prof) (decArithWith ref) keepRegs
+             (fun ref => NoCompiler.ISA.RV64.Rel.Gen.checkWith (isa prof) (decArithWith ref) keepRegs
                cL DL (eL.zeroExtend 64) cR DR (eR.zeroExtend 64) X),
            search := false }
 
@@ -327,30 +328,30 @@ def explain (prof : Profile) (cL : Code) (DL : Dom32) (eL : Addr32)
       factsPath C.facts, C.stepL, C.stepR, C.carry)
   let dec := decArith
   for (nm, σL, σR, P, sl, sr, cr) in starts do
-    match Rel.Gen.sideRun (isa prof) (Rel.Gen.cfgL (isa prof) dec X cL DL) X.fuel sl σL P with
+    match NoCompiler.ISA.RV64.Rel.Gen.sideRun (isa prof) (NoCompiler.ISA.RV64.Rel.Gen.cfgL (isa prof) dec X cL DL) X.fuel sl σL P with
     | none => out := out ++ [s!"{nm}: left exploration failed (unsupported instruction, unknown flags, jump out of the function, or fuel)"]
     | some outsL =>
       for oL in outsL do
-        match Rel.Gen.sideRun (isa prof) (Rel.Gen.cfgR (isa prof) dec X cR DR) X.fuel sr σR oL.2 with
+        match NoCompiler.ISA.RV64.Rel.Gen.sideRun (isa prof) (NoCompiler.ISA.RV64.Rel.Gen.cfgR (isa prof) dec X cR DR) X.fuel sr σR oL.2 with
         | none => out := out ++ [s!"{nm}: right exploration failed after left end {showPc oL.1.pc}"]
         | some outsR =>
           for oR in outsR do
-            if !Rel.Gen.checkPair (isa prof) dec keepRegs X cr oL.1 oR.1 oR.2 then
+            if !NoCompiler.ISA.RV64.Rel.Gen.checkPair (isa prof) dec keepRegs X cr oL.1 oR.1 oR.2 then
               let what := match oL.1.pc, oR.1.pc with
                 | none, none =>
                   let bad := (X.outs ++ keepRegs).filter fun (r : NoCompiler.Reg) =>
-                    !eqUnder dec 4 oR.2 (Rel.Gen.get oL.1 r) (Rel.Gen.get oR.1 r)
-                  let mem := Rel.Gen.memEq (isa prof) (eqUnder dec 4 oR.2) (some X.zone) oL.1.mem oR.1.mem
+                    !eqUnder dec 4 oR.2 (NoCompiler.ISA.RV64.Rel.Gen.get oL.1 r) (NoCompiler.ISA.RV64.Rel.Gen.get oR.1 r)
+                  let mem := NoCompiler.ISA.RV64.Rel.Gen.memEq (isa prof) (eqUnder dec 4 oR.2) (some X.zone) oL.1.mem oR.1.mem
                   let terms := bad.map fun (r : NoCompiler.Reg) =>
-                    s!"r{r.val}: left {tmLean (norm (simpP dec oR.2 (Rel.Gen.get oL.1 r)))} right {tmLean (norm (simpP dec oR.2 (Rel.Gen.get oR.1 r)))}"
+                    s!"r{r.val}: left {tmLean (norm (simpP dec oR.2 (NoCompiler.ISA.RV64.Rel.Gen.get oL.1 r)))} right {tmLean (norm (simpP dec oR.2 (NoCompiler.ISA.RV64.Rel.Gen.get oR.1 r)))}"
                   s!"both return; differing result registers {bad.map (fun (r : NoCompiler.Reg) => r.val)}; memory equal: {mem}; {"; ".intercalate terms}; path {listLean (fun (q : Tm × Bool) => s!"{tmLean q.1}={q.2}") oR.2}"
                 | some _, some _ =>
                   match X.cuts.find? (fun (C : Cut) => some C.pcL == oL.1.pc && some C.pcR == oR.1.pc) with
                   | none => "the two sides stop at points that are not a cut pair"
                   | some C =>
-                    let θ := Rel.Gen.pin C cr oL.1 oR.1
-                    let bl := C.regsL.filter fun (q : NoCompiler.Reg × Tm) => !eqUnder dec 4 oR.2 (substUsing θ (C.memories oL.1 oR.1) q.2) (Rel.Gen.get oL.1 q.1)
-                    let br := C.regsR.filter fun (q : NoCompiler.Reg × Tm) => !eqUnder dec 4 oR.2 (substUsing θ (C.memories oL.1 oR.1) q.2) (Rel.Gen.get oR.1 q.1)
+                    let θ := NoCompiler.ISA.RV64.Rel.Gen.pin C cr oL.1 oR.1
+                    let bl := C.regsL.filter fun (q : NoCompiler.Reg × Tm) => !eqUnder dec 4 oR.2 (substUsing θ (C.memories oL.1 oR.1) q.2) (NoCompiler.ISA.RV64.Rel.Gen.get oL.1 q.1)
+                    let br := C.regsR.filter fun (q : NoCompiler.Reg × Tm) => !eqUnder dec 4 oR.2 (substUsing θ (C.memories oL.1 oR.1) q.2) (NoCompiler.ISA.RV64.Rel.Gen.get oR.1 q.1)
                     let bf := C.facts.filter fun (f : Tm) => dec oR.2 (norm (substUsing θ (C.memories oL.1 oR.1) f)) != some true
                     s!"invariant fails: left regs {bl.map (fun (q : NoCompiler.Reg × Tm) => q.1.val)}, right regs {br.map (fun (q : NoCompiler.Reg × Tm) => q.1.val)}, facts {bf.length}"
                 | _, _ => "one side returns while the other reaches a cut"

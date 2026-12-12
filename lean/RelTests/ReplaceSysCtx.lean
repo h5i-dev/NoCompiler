@@ -1,5 +1,6 @@
 import RelTests.ReplaceSys
-import NoCompiler.Rel.Replacement.Context.RV64
+import NoCompiler.ISA.RV64.Rel.Replacement.Context
+open NoCompiler.ISA.RV64.Rel
 
 /-!
 Whole-program replacement with a **syscall in the shared code** (P1-A, M4 (a)):
@@ -14,7 +15,7 @@ candidate) is stated on the fixed-environment machine `stepE E` (`SysEnv`: one k
 state; docs/specification/replacement.md). Every piece is a `decide +kernel` Bool check.
 -/
 namespace RelTests.ReplaceSysCtx
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64
+open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context
 open RelTests.ReplaceSys
 
 abbrev cL : Code := F.codeL
@@ -49,7 +50,7 @@ theorem tables : ∀ x ∈ rs, TableOk x.2.2.table := by
 
 /-- **Whole-program total refinement with a shared syscall**, for every fixed kernel environment
     `E`: the candidate refines the original and terminates since the original does. -/
-theorem replace_sys (E : SysEnv) {T : Typed.TokEnv} {a : Typed.Val × Typed.TokFp} {s0 : State}
+theorem replace_sys (E : SysEnv) {T : Typed.TokEnv} {a : Logic.Val × Typed.TokFp} {s0 : State}
     (he : Entry C.domL Left.fn_main.entry s0) (hR0 : ¬ C.domR.mem (s0.reg 1))
     (hpre : (Left.fn_main.sig.spec T).pre a s0) :
     Core.TotalRefine (stepE E cL) (stepE E cR) (inDom C.domL) (inDom C.domR)

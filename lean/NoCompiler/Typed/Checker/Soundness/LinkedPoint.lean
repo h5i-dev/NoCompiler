@@ -2,6 +2,8 @@ import NoCompiler.Typed.Checker.Soundness.PointStep
 import NoCompiler.Typed.Checker.Soundness.Prog
 import NoCompiler.Generic.Point
 
+open NoCompiler.Logic
+
 namespace NoCompiler.Typed
 
 /-- A resolved call retains the body, signature and exact checker domain. -/

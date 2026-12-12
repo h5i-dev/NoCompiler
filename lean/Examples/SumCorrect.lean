@@ -1,7 +1,10 @@
 import NoCompiler.Tactic.SegmentVC
 import NoCompiler.Typed.Checker.Soundness
 import NoCompiler.Tactic.Safe
-import NoCompiler.Rel.Composition.Point
+import NoCompiler.ISA.RV64.Rel.Composition.Point
+open NoCompiler.ISA.RV64.Rel
+
+open NoCompiler.Logic
 
 /-!
 # Functional correctness of a checked function

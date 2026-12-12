@@ -2,6 +2,8 @@
 -- re-checks everything against the decoded image. Do not edit.
 import NoCompiler.Typed.Checker.Prog
 
+open NoCompiler.Logic
+
 namespace NoCompiler.Typed.Export.wmemcpy
 open NoCompiler NoCompiler.Typed
 

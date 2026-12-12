@@ -1,13 +1,13 @@
 import Person.Program.Startup.Evidence
-import NoCompiler.Rel.Replacement.Mixed.Sys
-import NoCompiler.Deployment.Linux.ReturningSyscall
+import NoCompiler.Deployment.RV64.Sys
+import NoCompiler.Deployment.RV64.Linux.ReturningSyscall
 
 /-! A returning zero-address Linux brk query preserves the user state except
 for its result and continuation. Heap growth and mapping state are outside
 this query model. -/
 namespace Person.Program.Runtime.Allocator.BrkQuery
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.ReplaceMixed
-open ReplaceCtxRV64 (SysEnv)
+open NoCompiler NoCompiler.Rel NoCompiler.Deployment.RV64
+open NoCompiler.ISA.RV64.Rel.Replacement.Context (SysEnv)
 
 def IsQuery (s : State) : Prop := s.reg Reg.a7 = 214#64 ∧ s.reg Reg.a0 = 0#64
 

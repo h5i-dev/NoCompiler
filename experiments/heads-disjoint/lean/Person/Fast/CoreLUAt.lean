@@ -4,7 +4,7 @@ import Person.Conv.FastPath.Left.CellValue
 reads — the input pixel's and the filter row's `D` bytes, and channel `oc`'s words of the three
 requant arrays — as modular spans from their bases, instead of "below the output, below `sp`". -/
 namespace Person.Fast
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.Rel.Reorder Person.Conv.FastPath.Compare
+open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder Person.Conv.FastPath.Compare
 open Person.ConvNest
 
 /-- `x` is among the `len` bytes from `base` (modular). -/

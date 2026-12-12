@@ -2,6 +2,9 @@ import Person.Conv.FastPath.CandidateBody
 import Person.Conv.FastPath.PatchEnd
 import Person.Conv.Guard.Read
 import Person.Conv.Code
+open NoCompiler.ISA.RV64.Rel
+
+open NoCompiler.Logic
 
 /-! # The candidate terminates (`hexR`)
 
@@ -10,9 +13,9 @@ guard run loop-free to the body's call (`ConvGuard.patch_end`), the body returns
 and the patch's epilogue returns to conv's caller (`Person.Conv.FastPath.CandidateBody.body_reach`). -/
 
 namespace Person.Conv.FastPath.CandidateExit
-open NoCompiler NoCompiler.Shared NoCompiler.Typed NoCompiler.Rel NoCompiler.Rel.Replace
-open NoCompiler.Rel.ReplaceMixed
-open NoCompiler.Rel.ReplaceCtxRV64 (stepOf)
+open NoCompiler NoCompiler.Shared NoCompiler.Typed NoCompiler.Rel NoCompiler.Rel.Replacement
+open NoCompiler.Deployment.RV64
+open NoCompiler.ISA.RV64.Rel.Replacement.Context (stepOf)
 open Person.ConvHot (Drc ec)
 open Person.Conv.FinalImage (cRcF)
 open Person.Conv.FastPath.CandidatePre (σL σB shift)
@@ -75,7 +78,7 @@ theorem keep_saved (T : TokEnv) {ι : Val} {F : TokFp} {s u : State}
     outside the 2384 bytes below `sp` (the candidate's frame). -/
 theorem exitR (T : TokEnv) {ι : Val} {F : TokFp} {Z : Word → Prop} {l s : State}
     (he : Entry Drc ec l) (hh : Hyp l) (hg : Guard l) (hZ : ∀ y, Z y → y.toNat < 0x10f000)
-    (ag : Rel.ReplaceCongrRV64.AgZ Z l s) (hra : l.reg Reg.ra = 0x8be18#64)
+    (ag : NoCompiler.ISA.RV64.Rel.Replacement.Congr.AgZ Z l s) (hra : l.reg Reg.ra = 0x8be18#64)
     (hhigh : Person.ConvGuard.SpHigh l) (hpre : σL.Pre T ι F l)
     (hrd : ∀ c ∈ σL.entryCaps, ∀ x, c.fp ι F x → ¬ Z x)
     (hlay : ∀ c ∈ σL.entryCaps, ∀ x, c.fp ι F x → ¬ (Spec.stackRegion l 2384).mem x)
@@ -102,7 +105,7 @@ theorem exitR (T : TokEnv) {ι : Val} {F : TokFp} {Z : Word → Prop} {l s : Sta
     Core.Reach.mono (fun _ h => ⟨h, trivial⟩) (reach_iff_core_live.mp hR)
   -- `j 0x10e000`
   refine Person.Conv.Run.stepAt (k := 0) ec_jump ec_sub (by decide) (by decide) (by simp [hpc])
-    hlive (Lowered.instrOk_top _ _ (by decide)) ?_
+    hlive (NoCompiler.ISA.RV64.Rel.Lowered.instrOk_top _ _ (by decide)) ?_
   simp only [List.getElem_cons_zero, exec, Person.Conv.Run.setReg_zero, jumpTo, hpc]
   simp only [show ec + (0x80c18#21).signExtend 64 = eI by decide, show aligned eI 4 by decide,
     ite_true, Reach.opt_some]

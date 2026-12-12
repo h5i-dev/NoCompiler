@@ -3,6 +3,7 @@ import Person.Conv.Original.Lemmas
 import Person.Requant.Defs
 import Person.Conv.FinalImage
 import Person.Conv.Compose
+open NoCompiler.ISA.RV64.Rel
 
 /-! # The original conv's typing at its address (with requant under conv's contract for it)
 
@@ -12,8 +13,8 @@ The typed checker's program `[requant, conv]` over `cLc`: requant's original typ
 turns the check into `Meets` for both. -/
 
 namespace Person.Conv.Original.Meets
-open NoCompiler NoCompiler.Shared NoCompiler.Typed NoCompiler.Rel NoCompiler.Rel.Replace NoCompiler.Rel.ReplaceMixed
-open NoCompiler.Rel.ReplaceCtxRV64 (stepOf)
+open NoCompiler NoCompiler.Shared NoCompiler.Typed NoCompiler.Rel NoCompiler.Rel.Replacement NoCompiler.Deployment.RV64
+open NoCompiler.ISA.RV64.Rel.Replacement.Context (stepOf)
 
 /-- conv's own words (the linked `.text`). -/
 def codeC : Code := ⟨0x8d3e8#64, Person.Conv.FinalImage.cLc.words.extract 0 487⟩

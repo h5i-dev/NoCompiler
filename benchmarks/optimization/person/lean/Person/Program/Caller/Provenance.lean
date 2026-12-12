@@ -8,8 +8,8 @@ installs ConvEval. The interpreter's graph invariant connects these checked edge
 protects the two saved words. -/
 
 namespace Person.Program.Caller.Provenance
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen
-open NoCompiler.Rel.ReplaceMixed NoCompiler.Rel.ReplaceMixedElf
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen
+open NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf
 open Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse
 open Person.Program.Caller.Plans
 set_option maxRecDepth 12000

@@ -1,10 +1,11 @@
 import RelTests.ReplaceMainCtx
-import NoCompiler.Rel.Replacement.Composition.SafeRV64
+import NoCompiler.ISA.RV64.Rel.Replacement.Safe
+open NoCompiler.ISA.RV64.Rel
 
 /-!
 Safety beside equivalence for `RelTests/ReplaceMainCtx` (`tests/regression/equivalence/replace_main_{l,r}.s`,
 `f` and `g` replaced): the candidate is memory safe under `main`'s permission, fault free and
-total, and totally refines the original (`ReplaceSafeRV64.safe_equiv`), on the same machine
+total, and totally refines the original (`NoCompiler.ISA.RV64.Rel.Replacement.Safe.safe_equiv`), on the same machine
 (`Step c Perm.top`), domain and contract as `replace_main`.
 
 The candidate's typed program is the replaced functions' records (checked on the candidate image,
@@ -18,8 +19,8 @@ Negatives: a typed program with `g`'s record but `f`'s code changed at a point o
 `C.domR`.
 -/
 namespace RelTests.ReplaceMainSafe
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64 NoCompiler.Rel.ReplaceSafeRV64
-open NoCompiler.Rel.Replace.Safe
+open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context NoCompiler.ISA.RV64.Rel.Replacement.Safe
+open NoCompiler.Rel.Replacement.Safe
 open RelTests.ReplaceMain RelTests.ReplaceMainCtx
 
 /-- The candidate's typed program: the new `f` and `g`, the original `main`. -/
@@ -43,7 +44,7 @@ theorem main_env : (Left.fn_main.entry, Left.fn_main.sig, C.domR) ∈ Typed.Prog
   decide +kernel
 
 /-- **Safety and total equivalence of the candidate.** -/
-theorem replace_main_safe {T : Typed.TokEnv} {a : Typed.Val × Typed.TokFp} {s0 : State}
+theorem replace_main_safe {T : Typed.TokEnv} {a : Logic.Val × Typed.TokFp} {s0 : State}
     (he : Entry C.domL Left.fn_main.entry s0) (hR0 : ¬ C.domR.mem (s0.reg 1))
     (hpre : (Left.fn_main.sig.spec T).pre a s0) :
     Core.TotalRefine (stepOf cL) (stepOf cR) (inDom C.domL) (inDom C.domR)

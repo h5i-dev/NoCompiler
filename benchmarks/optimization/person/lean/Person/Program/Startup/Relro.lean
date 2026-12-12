@@ -3,7 +3,7 @@ import NoCompiler.Deployment.Linux.Protect
 
 namespace Person.Program.Startup.Relro
 set_option maxRecDepth 6000
-open NoCompiler NoCompiler.Rel NoCompiler.Deployment LinuxProcess
+open NoCompiler NoCompiler.Rel NoCompiler.Deployment NoCompiler.Deployment.Linux
 
 private def pages (s : Segment) : Region :=
   let start := s.pageStart linux4K
@@ -38,7 +38,7 @@ private theorem intStep {s t : RV64Mixed.State} {width : RV64Mixed.Width}
     (live : s.integer.exit = none) (ordinary : i ≠ .ecall)
     (effect : RV64Mixed.exec width (.integer i) s = some t) :
     RV64Mixed.Step Person.Program.Original.imgL Perm.top s t :=
-  .exec fetch decode live (Lowered.instrOk_top i s.integer ordinary) effect
+  .exec fetch decode live (NoCompiler.ISA.RV64.Rel.Lowered.instrOk_top i s.integer ordinary) effect
 
 /-- Starting on the taken RELRO branch with the page-aligned range already
 computed, the ELF executes the actual four instructions that request protection.
@@ -47,7 +47,7 @@ theorem relro_setup {s : RV64Mixed.State}
     (pc : s.integer.pc = 0xd7db4#64) (live : s.integer.exit = none)
     (lo : s.integer.reg 10 = 0xdd000#64) (hi : s.integer.reg 11 = 0xe3000#64) :
     ∃ t, Core.Steps (RV64Mixed.Step Person.Program.Original.imgL Perm.top)
-      (ReplaceMixed.inP ReplaceMixed.fullDom) s t ∧
+      (NoCompiler.Deployment.RV64.inP NoCompiler.Deployment.RV64.fullDom) s t ∧
       t.integer.pc = 0xcd1f4#64 ∧ t.integer.exit = none ∧
       t.integer.reg Reg.a7 = 226#64 ∧ t.integer.reg Reg.a0 = 0xdd000#64 ∧
       t.integer.reg Reg.a1 = 0x6000#64 ∧ t.integer.reg Reg.a2 = 1#64 := by
@@ -84,10 +84,10 @@ theorem relro_setup {s : RV64Mixed.State}
   have step1 := intStep (s := u) (t := v) f1 d1 hu (by decide) e1
   have step2 := intStep (s := v) (t := w) f2 d2 hv (by decide) e2
   have step3 := intStep (s := w) (t := t) f3 d3 hw (by decide) e3
-  refine ⟨t, .step ⟨ReplaceMixed.fullDom_mem _, live⟩ step0
-    (.step ⟨ReplaceMixed.fullDom_mem _, hu⟩ step1
-      (.step ⟨ReplaceMixed.fullDom_mem _, hv⟩ step2
-        (.step ⟨ReplaceMixed.fullDom_mem _, hw⟩ step3 (.refl _)))), rfl, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨t, .step ⟨NoCompiler.Deployment.RV64.fullDom_mem _, live⟩ step0
+    (.step ⟨NoCompiler.Deployment.RV64.fullDom_mem _, hu⟩ step1
+      (.step ⟨NoCompiler.Deployment.RV64.fullDom_mem _, hv⟩ step2
+        (.step ⟨NoCompiler.Deployment.RV64.fullDom_mem _, hw⟩ step3 (.refl _)))), rfl, ?_, ?_, ?_, ?_, ?_⟩
   · simpa [t] using hw
   · simp [t, Reg.a7, State.reg_setReg_same]
   · simpa [t, w, v, Reg.a0, show (10 : Reg) ≠ 17 by decide,
@@ -97,14 +97,14 @@ theorem relro_setup {s : RV64Mixed.State}
   · simp [t, w, v, u, Reg.a2, State.reg_setReg_same, show (12 : Reg) ≠ 17 by decide,
       show (12 : Reg) ≠ 1 by decide, show (12 : Reg) ≠ 11 by decide]
 
-abbrev processStep (provider : LPSStartup.OS → State → Region → ProtectReply → Prop) :=
-  Step Person.Program.Original.imgL (fun os : LPSStartup.OS => os.vm.perm)
-    (fun os : LPSStartup.OS => os.vm.canFetch) (WithReadOnly provider)
+abbrev processStep (provider : NoCompiler.Deployment.Linux.LPSStartup.OS → State → Region → ProtectReply → Prop) :=
+  Step Person.Program.Original.imgL (fun os : NoCompiler.Deployment.Linux.LPSStartup.OS => os.vm.perm)
+    (fun os : NoCompiler.Deployment.Linux.LPSStartup.OS => os.vm.canFetch) (WithReadOnly provider)
 
 /-- At the real ecall, the checked runtime mapping and a kernel response
 select an explicit stateful transition. No register/memory rewrite from the
 old unrestricted model is involved. -/
-theorem relro_process_step {provider} {c : Config LPSStartup.OS} {response : ProtectReply}
+theorem relro_process_step {provider} {c : Config NoCompiler.Deployment.Linux.LPSStartup.OS} {response : ProtectReply}
     (pc : c.cpu.integer.pc = 0xcd1f4#64) (live : c.cpu.integer.exit = none)
     (executable : c.os.vm.canFetch c.cpu.integer.pc .ordinary)
     (request : ReadOnlyRequest c.os.vm c.cpu.integer relro)

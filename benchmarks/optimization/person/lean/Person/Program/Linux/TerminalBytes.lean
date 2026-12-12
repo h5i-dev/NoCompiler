@@ -5,7 +5,7 @@ import Person.Program.Runtime.TLS.Store
 A memory difference at a running state is insufficient by itself:
 the following results use finished runs or the checked exit projection. -/
 namespace Person.Program.Linux
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.LinuxProcess
+open NoCompiler NoCompiler.Rel NoCompiler.Deployment.Linux
 
 theorem terminal_byte_refutes_pair {OS : Type} {model : Model OS}
     {chooseL chooseR : Selector OS} {l r : Config OS} {u v : Execution OS} {a : Word}
@@ -73,12 +73,12 @@ theorem terminal_tls_word_refutes_pair {OS : Type} {model : Model OS}
   exact congrArg (BitVec.ofNat 64) (Shared.readLE_congr fun i hi =>
     obs.2.2 _ (tls_link_visible i hi))
 
-def exitReply (c : Config LPSStartup.OS) : Outcome LPSStartup.OS :=
+def exitReply (c : Config NoCompiler.Deployment.Linux.LPSStartup.OS) : Outcome NoCompiler.Deployment.Linux.LPSStartup.OS :=
   let status := c.cpu.integer.reg Reg.a0 &&& 255#64
   .exited {c.os with halted := some status} status []
 
-theorem terminal_exit_with_memory {img : RV64Mixed.Image} {choose : Selector LPSStartup.OS}
-    {initial c : Config LPSStartup.OS}
+theorem terminal_exit_with_memory {img : RV64Mixed.Image} {choose : Selector NoCompiler.Deployment.Linux.LPSStartup.OS}
+    {initial c : Config NoCompiler.Deployment.Linux.LPSStartup.OS}
     (prefixRun : Core.Steps (Execution.step (machine startupModel img choose))
       Execution.running (.current initial) (.current c))
     (live : c.cpu.integer.exit = none)
@@ -91,7 +91,7 @@ theorem terminal_exit_with_memory {img : RV64Mixed.Image} {choose : Selector LPS
       terminal.stop = some (.exit (c.cpu.integer.reg Reg.a0 &&& 255#64)) ∧
       terminal.config.cpu.integer.mem = c.cpu.integer.mem := by
   have allowed : Resolved startupModel.admissible choose c.os c.cpu.integer (exitReply c) :=
-    ⟨selected, LPSStartup.Request.exit number⟩
+    ⟨selected, NoCompiler.Deployment.Linux.LPSStartup.Request.exit number⟩
   have edge : Execution.step (machine startupModel img choose) (.current c)
       (Execution.follow c (applyOutcome c (exitReply c))) :=
     .take live (.syscall fetch mapped live allowed)
@@ -190,7 +190,7 @@ theorem tls_move_to_fence {OS : Type} {model : Model OS} {img : RV64Mixed.Image}
   obtain ⟨hw, _⟩ := hardware_projection (by rw [fetch]; decide) edge
   have decode : RV64Mixed.decodeFetched (.compressed, 0x8412#32) =
       some (.integer (.rop .add 8 0 4)) := by decide +kernel
-  have actual := NoCompiler.Rel.RV64MixedBlock.execInteger_of_bound fetch decode hw
+  have actual := NoCompiler.ISA.RV64.Rel.MixedBlock.execInteger_of_bound fetch decode hw
   have result : RV64Mixed.execInteger .compressed (.rop .add 8 0 4) s.cpu.integer =
       some ((s.cpu.integer.setReg 8 (s.cpu.integer.reg 4)).setPc 0xcffdc) := by
     simp only [RV64Mixed.execInteger, NoCompiler.exec, pc, State.reg_zero,

@@ -1,4 +1,5 @@
 import Person.Program.Tensor.Model
+open NoCompiler.ISA.RV64.Rel
 
 /-! # The allocator's dimension selection
 
@@ -7,14 +8,14 @@ the stored dims pointer, `SelectDims`), the identity type conversion and the sto
 call from the model (`shape_call_from_model`); live `GetEvalTensor` lookups keep the rank. -/
 
 namespace Person.Program.Tensor.Shape
-open NoCompiler NoCompiler.Shared NoCompiler.Rel NoCompiler.Rel.ReplaceMixedElf
+open NoCompiler NoCompiler.Shared NoCompiler.Rel NoCompiler.Deployment.RV64.Elf
 open NoCompiler.Deployment
-open NoCompiler.Rel.ReplaceMixed NoCompiler.Rel.RV64MixedBlock
+open NoCompiler.Deployment.RV64 NoCompiler.ISA.RV64.Rel.MixedBlock
 set_option maxRecDepth 12000
 set_option maxHeartbeats 400000
 
 section DescriptorSelection
-open Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse NoCompiler.Rel.Gen
+open Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen
 
 private def descriptorCode : Code :=
   ⟨0x874fc, #[0x017cf5b3#32, 0x00b50533#32, 0x00456583#32, 0x00450513#32, 0x00b50d33#32]⟩
@@ -54,14 +55,14 @@ private theorem descriptorBinding {img : RV64Mixed.Image}
 vector and bounded byte offset. The only data access is the vector entry. -/
 theorem select_tensor_descriptor {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → NoCompiler.Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
-    {syscall : OS → State → LinuxProcess.Outcome OS → Prop}
-    {s t : LinuxProcess.Config OS} {k : Nat}
+    {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop}
+    {s t : NoCompiler.Deployment.Linux.Config OS} {k : Nat}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (pc : s.cpu.integer.pc = 0x874fc) (live : s.cpu.integer.exit = none)
     (link : aligned (s.cpu.integer.reg 1) 4)
     (vector : s.cpu.integer.reg 10 = tensors s.cpu.integer.mem)
     (index : s.cpu.integer.reg 25 &&& s.cpu.integer.reg 23 = BitVec.ofNat 64 (4*k))
-    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+    (run : Core.Run (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
       (fun c => inDom descriptorDomain c.cpu.integer) s t) :
     t.cpu.integer.pc = 0x87510 ∧ t.cpu.integer.exit = none ∧
       t.cpu.integer.reg 26 = tensorAt s.cpu.integer.mem k ∧
@@ -179,9 +180,9 @@ private theorem conversionRowsBound {img : RV64Mixed.Image}
 allocator type-conversion and buffer-selection interval for model types 2 and 9. -/
 theorem descriptor_survives_conversion {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → NoCompiler.Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
-    {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s t : LinuxProcess.Config OS}
+    {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {s t : NoCompiler.Deployment.Linux.Config OS}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
-    (run : Core.Steps (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+    (run : Core.Steps (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
       (fun c => AllocatorTypePC c.cpu.integer) s t) :
     t.cpu.integer.reg 21 = s.cpu.integer.reg 21 ∧ t.cpu.integer.reg 26 = s.cpu.integer.reg 26 := by
   induction run with
@@ -200,7 +201,7 @@ theorem descriptor_survives_conversion {OS : Type} {img : RV64Mixed.Image}
         rw [read]
         intro e
         exact facts.2.1 (congrArg Prod.snd (Option.some.inj e))
-      have integer := execInteger_of_bound read dec (LinuxProcess.hardware_projection ordinary one).1
+      have integer := execInteger_of_bound read dec (NoCompiler.Deployment.Linux.hardware_projection ordinary one).1
       exact ⟨ih.1.trans (execInteger_reg_other integer facts.2.2.1),
         ih.2.trans (execInteger_reg_other integer facts.2.2.2)⟩
     · contradiction
@@ -208,7 +209,7 @@ theorem descriptor_survives_conversion {OS : Type} {img : RV64Mixed.Image}
 #print axioms descriptor_survives_conversion
 
 namespace SelectDims
-open Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse NoCompiler.Rel.Gen
+open Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen
 
 def code : Code := ⟨0x875e0, #[0x000d2503#32, 0x40ad05b3#32, 0x0005d603#32, 0x00048513#32, 0xe9866ee3#32, 0x0045d583#32, 0x00048513#32, 0xe80588e3#32, 0x00bd0533#32, 0x00056583#32, 0x00b50533#32, 0x00001097#32, 0xbe0080e7#32]⟩
 def domain : Dom := [(0x875e0, 48)]
@@ -261,7 +262,7 @@ the identity conversion's call instruction. -/
 theorem select {s t : State}
     (pc : s.pc = entry) (live : s.exit = none) (link : aligned (s.reg 1) 4)
     (empty : s.reg 9 = 0x60b60) (threshold : s.reg 24 = 5)
-    (run : Core.Run (ReplaceCtxRV64.stepOf code) (inDom domain) s t) :
+    (run : Core.Run (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf code) (inDom domain) s t) :
     Result s t := by
   let ρ := Gen.entryEnv (M := mach code) s
   have rep : Rep (mach code) 1 ρ (entrySide entry) s :=
@@ -377,11 +378,11 @@ private theorem coverage (u : State) (active : inDom domain u) (alignedPc : alig
 private theorem binding {img : RV64Mixed.Image}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR) : bindB img code = true := by
   have hb : bindB Person.Program.Original.imgL code = true := by
-    rw [ReplaceMixedElf.bindB_eq, Person.Program.Original.fetchL]
+    rw [NoCompiler.Deployment.RV64.Elf.bindB_eq, Person.Program.Original.fetchL]
     decide +kernel
   rcases image with rfl | rfl
   · exact hb
-  · rw [ReplaceMixedElf.bindB_eq] at hb ⊢
+  · rw [NoCompiler.Deployment.RV64.Elf.bindB_eq] at hb ⊢
     rw [bindF_congr (g := Person.Program.Original.imgL.fetch), hb]
     intro k hk
     let addr := code.base + BitVec.ofNat 64 (4*k)
@@ -393,12 +394,12 @@ private theorem binding {img : RV64Mixed.Image}
 
 theorem process {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → NoCompiler.Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
-    {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s t : LinuxProcess.Config OS}
+    {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {s t : NoCompiler.Deployment.Linux.Config OS}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (pc : s.cpu.integer.pc = entry) (live : s.cpu.integer.exit = none)
     (link : aligned (s.cpu.integer.reg 1) 4)
     (empty : s.cpu.integer.reg 9 = 0x60b60) (threshold : s.cpu.integer.reg 24 = 5)
-    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+    (run : Core.Run (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
       (fun c => inDom domain c.cpu.integer) s t) :
     Result s.cpu.integer t.cpu.integer :=
   select pc live link empty threshold
@@ -410,26 +411,26 @@ end SelectDims
 
 private theorem control_effect {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → NoCompiler.Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
-    {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s t : LinuxProcess.Config OS}
+    {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {s t : NoCompiler.Deployment.Linux.Config OS}
     {raw : BitVec 32} {i : Instr} {result : State}
     (fetch : img.fetch s.cpu.integer.pc = some (.ordinary, raw))
     (noSys : raw ≠ 0x00000073)
     (decode : RV64Mixed.decodeFetched (.ordinary, raw) = some (.integer i))
     (effect : RV64Mixed.execInteger .ordinary i s.cpu.integer = some result)
-    (step : LinuxProcess.Next (LinuxProcess.Step img perm exec syscall) s t) :
+    (step : NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall) s t) :
     t.cpu.integer = result := by
   have safe : img.fetch s.cpu.integer.pc ≠ some (.ordinary, 0x00000073) := by
     rw [fetch]
     exact fun same => noSys (Prod.mk.inj (Option.some.inj same)).2
-  have hardware := (LinuxProcess.hardware_projection safe step).1
+  have hardware := (NoCompiler.Deployment.Linux.hardware_projection safe step).1
   exact Option.some.inj ((execInteger_of_bound fetch decode hardware).symm.trans effect)
 
 private theorem enter_identity {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → NoCompiler.Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
-    {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s t : LinuxProcess.Config OS}
+    {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {s t : NoCompiler.Deployment.Linux.Config OS}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (pc : s.cpu.integer.pc = 0x87610) (base : s.cpu.integer.reg 1 = 0x8860c)
-    (one : LinuxProcess.Next (LinuxProcess.Step img perm exec syscall) s t) :
+    (one : NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall) s t) :
     t.cpu.integer = (s.cpu.integer.setReg 1 0x87614).setPc 0x881ec := by
   have fetch : img.fetch s.cpu.integer.pc = some (.ordinary, 0xbe0080e7) := by
     rw [pc]
@@ -442,10 +443,10 @@ private theorem enter_identity {OS : Type} {img : RV64Mixed.Image}
 
 private theorem return_identity {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → NoCompiler.Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
-    {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s t : LinuxProcess.Config OS}
+    {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {s t : NoCompiler.Deployment.Linux.Config OS}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (pc : s.cpu.integer.pc = 0x881ec) (link : s.cpu.integer.reg 1 = 0x87614)
-    (one : LinuxProcess.Next (LinuxProcess.Step img perm exec syscall) s t) :
+    (one : NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall) s t) :
     t.cpu.integer = s.cpu.integer.setPc 0x87614 := by
   have fetch : img.fetch s.cpu.integer.pc = some (.ordinary, 0x00008067) := by
     rw [pc]
@@ -458,10 +459,10 @@ private theorem return_identity {OS : Type} {img : RV64Mixed.Image}
 
 private theorem jump_to_dims_store {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → NoCompiler.Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
-    {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s t : LinuxProcess.Config OS}
+    {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {s t : NoCompiler.Deployment.Linux.Config OS}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (pc : s.cpu.integer.pc = 0x87614)
-    (one : LinuxProcess.Next (LinuxProcess.Step img perm exec syscall) s t) :
+    (one : NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall) s t) :
     t.cpu.integer = s.cpu.integer.setPc 0x8748c := by
   have fetch : img.fetch s.cpu.integer.pc = some (.ordinary, 0xe79ff06f) := by
     rw [pc]
@@ -491,12 +492,12 @@ private theorem withoutCount {σ : Type} {step : σ → σ → Prop} {D : σ →
 
 theorem install_dims {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → NoCompiler.Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
-    {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s t : LinuxProcess.Config OS}
+    {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {s t : NoCompiler.Deployment.Linux.Config OS}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (pc : s.cpu.integer.pc = SelectDims.entry) (live : s.cpu.integer.exit = none)
     (link : aligned (s.cpu.integer.reg 1) 4)
     (empty : s.cpu.integer.reg 9 = 0x60b60) (threshold : s.cpu.integer.reg 24 = 5)
-    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+    (run : Core.Run (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
       (fun c => InstallDimsPC c.cpu.integer) s t) :
     t.cpu.integer.pc = 0x87490 ∧
       loadVal .ld t.cpu.integer.mem (s.cpu.integer.reg 21 - 8) =
@@ -505,15 +506,15 @@ theorem install_dims {OS : Type} {img : RV64Mixed.Image}
         t.cpu.integer.mem x = s.cpu.integer.mem x) := by
   obtain ⟨_, counted⟩ := Core.Run.toN run
   obtain ⟨a, _, select, suffix, _, _⟩ :=
-    counted.split (inner := fun c : LinuxProcess.Config OS => inDom SelectDims.domain c.cpu.integer)
+    counted.split (inner := fun c : NoCompiler.Deployment.Linux.Config OS => inDom SelectDims.domain c.cpu.integer)
       (fun _ inside => Or.inl inside)
   have computed := SelectDims.process image pc live link empty threshold select
-  have finish (u : LinuxProcess.Config OS)
+  have finish (u : NoCompiler.Deployment.Linux.Config OS)
       (storePC : u.cpu.integer.pc = 0x8748c)
       (slot : u.cpu.integer.reg 21 = s.cpu.integer.reg 21)
       (dims : u.cpu.integer.reg 10 = shapeAt s.cpu.integer.mem (s.cpu.integer.reg 26))
       (mem : u.cpu.integer.mem = s.cpu.integer.mem)
-      (before : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+      (before : Core.Run (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
         (fun c => InstallDimsPC c.cpu.integer) u t) :
       t.cpu.integer.pc = 0x87490 ∧
         loadVal .ld t.cpu.integer.mem (s.cpu.integer.reg 21 - 8) =
@@ -554,7 +555,7 @@ theorem install_dims {OS : Type} {img : RV64Mixed.Image}
 the live tensor. The index and tensor address come from its enclosing loop. -/
 theorem install_model_dims {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → NoCompiler.Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
-    {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s t : LinuxProcess.Config OS}
+    {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {s t : NoCompiler.Deployment.Linux.Config OS}
     {elfMem : Mem} {k : Nat}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (boundImage : elfMem = (fun a => (Person.Program.Original.elfL.byte a).getD 0) ∨
@@ -564,7 +565,7 @@ theorem install_model_dims {OS : Type} {img : RV64Mixed.Image}
     (empty : s.cpu.integer.reg 9 = 0x60b60) (threshold : s.cpu.integer.reg 24 = 5)
     (index : k < 89) (descriptor : s.cpu.integer.reg 26 = tensorAt elfMem k)
     (readonly : ∀ a : Word, 0x10000 ≤ a.toNat → a.toNat < 0x8241c → s.cpu.integer.mem a = elfMem a)
-    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+    (run : Core.Run (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
       (fun c => InstallDimsPC c.cpu.integer) s t) :
     t.cpu.integer.pc = 0x87490 ∧
       loadVal .ld t.cpu.integer.mem (s.cpu.integer.reg 21 - 8) =
@@ -589,8 +590,8 @@ obligation at every linked ConvEval call, once the runtime tensor lookup
 has established the appropriate model pointer. -/
 theorem shape_call_from_model {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → NoCompiler.Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
-    {syscall : OS → State → LinuxProcess.Outcome OS → Prop}
-    {caller : State} {entry returned : LinuxProcess.Config OS} {call : HelperCall} {m : Mem} {k : Nat}
+    {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop}
+    {caller : State} {entry returned : NoCompiler.Deployment.Linux.Config OS} {call : HelperCall} {m : Mem} {k : Nat}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (boundImage : m = (fun a => (Person.Program.Original.elfL.byte a).getD 0) ∨
       m = (fun a => (Person.ConvHot.elfP.byte a).getD 0))
@@ -607,7 +608,7 @@ theorem shape_call_from_model {OS : Type} {img : RV64Mixed.Image}
       ∀ j < 32, let x := (0x7d460 : Word) + BitVec.ofNat 64 j
       u.mem x = (Person.Program.Original.elfL.byte x).getD 0 ∧
       48 ≤ (x - (u.reg 2 - 48)).toNat ∧ (u.reg 12).toNat ≤ (x - u.reg 10).toNat)
-    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+    (run : Core.Run (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
       (fun c => Person.Program.Runtime.Memcpy.ShapeCallPC c.cpu) entry returned) :
     returned.cpu.integer.pc = entry.cpu.integer.reg 1 ∧ returned.cpu.integer.exit = none ∧
       Person.Program.Tensor.EvalFrame.KeepsWindow caller returned.cpu.integer := by
@@ -636,8 +637,8 @@ def EvalTensorRank (memory : Mem) (tensor : Word) : Prop :=
 invariant of its array element at the actual return. -/
 theorem eval_tensor_process_rank {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → NoCompiler.Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
-    {syscall : OS → State → LinuxProcess.Outcome OS → Prop}
-    {s t : LinuxProcess.Config OS} {count : Nat}
+    {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop}
+    {s t : NoCompiler.Deployment.Linux.Config OS} {count : Nat}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (entry : s.cpu.integer.pc = 0x896e0) (live : s.cpu.integer.exit = none)
     (link : aligned (s.cpu.integer.reg 1) 4)
@@ -645,7 +646,7 @@ theorem eval_tensor_process_rank {OS : Type} {img : RV64Mixed.Image}
     (index : (s.cpu.integer.reg 11).toNat < count)
     (ranks : ∀ i < count, EvalTensorRank s.cpu.integer.mem
       (24 * BitVec.ofNat 64 i + lookupTensorBase s.cpu.integer))
-    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+    (run : Core.Run (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
       (fun c => EvalLookupPC c.cpu.integer) s t) :
     t.cpu.integer.pc = s.cpu.integer.reg 1 ∧
       EvalTensorRank t.cpu.integer.mem (t.cpu.integer.reg 10) ∧
@@ -668,8 +669,8 @@ open Person.Program.Caller.Plans Person.Program.Caller.Provenance Person.Program
 from the selected eval record through the virtual call back to ConvEval. -/
 theorem context_eval_tensor_rank {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → NoCompiler.Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
-    {syscall : OS → State → LinuxProcess.Outcome OS → Prop}
-    {s t : LinuxProcess.Config OS} {obj : Word} {count : Nat}
+    {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop}
+    {s t : NoCompiler.Deployment.Linux.Config OS} {obj : Word} {count : Nat}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (pc : s.cpu.integer.pc = 0x88080) (live : s.cpu.integer.exit = none)
     (link : aligned (s.cpu.integer.reg 1) 4)
@@ -680,7 +681,7 @@ theorem context_eval_tensor_rank {OS : Type} {img : RV64Mixed.Image}
     (index : (s.cpu.integer.reg 11).toNat < count)
     (ranks : ∀ i < count, EvalTensorRank s.cpu.integer.mem
       (24 * BitVec.ofNat 64 i + lookupTensorBase (s.cpu.integer.setReg 10 obj)))
-    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+    (run : Core.Run (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
       (fun c => EvalContextCallPC c.cpu.integer) s t) :
     t.cpu.integer.pc = s.cpu.integer.reg 1 ∧
       EvalTensorRank t.cpu.integer.mem (t.cpu.integer.reg 10) ∧
@@ -690,7 +691,7 @@ theorem context_eval_tensor_rank {OS : Type} {img : RV64Mixed.Image}
   obtain ⟨binding, check⟩ := context_stub_effect site pc live link context
   obtain ⟨_, n⟩ := Core.Run.toN run
   obtain ⟨a, _, prepare, tail, _, _⟩ := n.split
-    (inner := fun c : LinuxProcess.Config OS => inDom stub.domain c.cpu.integer) (fun _ h => Or.inl h)
+    (inner := fun c : NoCompiler.Deployment.Linux.Config OS => inDom stub.domain c.cpu.integer) (fun _ h => Or.inl h)
   have bound : bindB img stub.code = true :=
     image.elim (fun h => h.symm ▸ binding.1) (fun h => h.symm ▸ binding.2)
   have plain := contiguous_aligned_process_run (n := 3)
@@ -727,7 +728,7 @@ theorem context_eval_tensor_rank {OS : Type} {img : RV64Mixed.Image}
       unfold lookupTensorBase lookupContext
       rw [bMem, bObj, State.setReg_mem, State.reg_setReg_same _ _ _ (by decide)]
     obtain ⟨v, _, lookup, rest, _, _⟩ := tail.split
-      (inner := fun c : LinuxProcess.Config OS => EvalLookupPC c.cpu.integer) (fun _ h => Or.inr (Or.inr h))
+      (inner := fun c : NoCompiler.Deployment.Linux.Config OS => EvalLookupPC c.cpu.integer) (fun _ h => Or.inr (Or.inr h))
     have block := eval_tensor_process_rank image bPc bLive (by rwa [bLink])
       (by
         unfold EvalLookupPC

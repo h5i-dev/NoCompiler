@@ -1,5 +1,5 @@
 import Person.Program.Replacement.OneShot.Elf
-import NoCompiler.Rel.Replacement.Mixed.Liveness.DeadScanO
+import NoCompiler.Deployment.RV64.Liveness.DeadScanO
 
 /-!
 # The one-shot theorem's dead-map and stack-map scans
@@ -8,8 +8,8 @@ The scans `conv_rq_elf` takes from the tool (`HotScansQ`'s maps over the origina
 checked here: the stack map (the dead map: `Person.Program.Replacement.OneShot.Dead`); and the maps at conv's entry and resume pc.
 -/
 namespace Person.Program.Replacement.OneShot.Scans
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.ReplaceMixed NoCompiler.Rel.ReplaceCtxRV64
-open NoCompiler.Rel.ReplaceMixedElf
+open NoCompiler NoCompiler.Rel NoCompiler.Deployment.RV64 NoCompiler.ISA.RV64.Rel.Replacement.Context
+open NoCompiler.Deployment.RV64.Elf
 open Person.Program.Original (imgL getL)
 open Person.ConvHot (Dc Dq ec)
 open Person.Generated.HotPatch.ScansRequant (K S Xd Xr Xj)

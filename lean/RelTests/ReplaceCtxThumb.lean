@@ -1,11 +1,13 @@
 import NoCompiler.Rel.Replacement.Context
 import NoCompiler.ISA.Armv7EM.Lower
 
+open NoCompiler.Logic
+
 /-!
 The context checker (`Rel/ReplaceCtx`, shared `MOp` form) on a real ISA: Thumb-2 through
 `Armv7em.Lower.isa`. Two programs share `r1 := r0 + 1; r2 := r1 + 2; b 0x2000` at 0x1000 and
 differ in dead code at 0x1010. The table (`r0`–`r2` and the flags agreeing at entry, `r2` at the
-exit) is checked by `decide`; `Ctx.relSim` gives the `RelSim` with no hand-written run proof.
+exit) is checked by `decide`; `NoCompiler.Rel.Replacement.Ctx.relSim` gives the `RelSim` with no hand-written run proof.
 
 Two Thumb-specific facts of the shared check, seen here:
 - Every lowered Thumb instruction starts with the IT decision, which reads the flags and the
@@ -18,7 +20,7 @@ Negatives: the programs differ at a covered pc; the entry does not make `r0` agr
 claims `r1`, which the shared code does not establish.
 -/
 namespace RelTests.ReplaceCtxThumb
-open NoCompiler NoCompiler.Shared NoCompiler.Core NoCompiler.Rel.Replace NoCompiler.Armv7em
+open NoCompiler NoCompiler.Shared NoCompiler.Core NoCompiler.Rel.Replacement NoCompiler.Armv7em
 
 abbrev L : IsaLowering 32 := Lower.isa Profile.base
 
@@ -53,7 +55,7 @@ def agr : BitVec 32 → Ab Lower.Reg := fun p =>
   else if p = 0x1008 then (regsOf [2], allFlags)
   else (regsOf [2], allFlags)
 
-def C : Ctx.Cert L :=
+def C : NoCompiler.Rel.Replacement.Ctx.Cert L :=
   { cov := fun q => [0x1000, 0x1004, 0x1008].contains q, agr := agr, entry := fun _ => false,
     domL := dom, domR := dom }
 
@@ -65,14 +67,14 @@ theorem regs_all : ∀ r, r ∈ regs := by
   | none => exact List.mem_cons_self
   | some r => exact List.mem_cons_of_mem _ (List.mem_map.mpr ⟨r, List.mem_finRange r, rfl⟩)
 
-theorem ctx_ok : Ctx.ctxOk C [0x1000, 0x1004, 0x1008] codeL codeR regs = true := by decide +kernel
+theorem ctx_ok : NoCompiler.Rel.Replacement.Ctx.ctxOk C [0x1000, 0x1004, 0x1008] codeL codeR regs = true := by decide +kernel
 
 /-- **The shared Thumb code as a `RelSim`** (no zone, no left invariant, no regions). -/
 theorem sim {P : Perm 32} {live : Lower.Aux → Bool} :
-    RelSim (Ctx.step L codeL P) (Ctx.step L codeR P) (Ctx.inX (L := L) dom live)
-      (Ctx.inX (L := L) dom live) (Ctx.Inv C live (fun _ => True) (fun _ => False))
-      (Ctx.Inv C live (fun _ => True) (fun _ => False)) :=
-  Ctx.relSim C (Ctx.rowsOk_of_ctxOk C ctx_ok fun q h => by simpa [C] using h) regs_all
+    RelSim (NoCompiler.Rel.Replacement.Ctx.step L codeL P) (NoCompiler.Rel.Replacement.Ctx.step L codeR P) (NoCompiler.Rel.Replacement.Ctx.inX (L := L) dom live)
+      (NoCompiler.Rel.Replacement.Ctx.inX (L := L) dom live) (NoCompiler.Rel.Replacement.Ctx.Inv C live (fun _ => True) (fun _ => False))
+      (NoCompiler.Rel.Replacement.Ctx.Inv C live (fun _ => True) (fun _ => False)) :=
+  NoCompiler.Rel.Replacement.Ctx.relSim C (NoCompiler.Rel.Replacement.Ctx.rowsOk_of_ctxOk C ctx_ok fun q h => by simpa [C] using h) regs_all
     (fun _ _ _ _ _ _ _ e _ => by cases e <;> simp [MissesRd])
     (fun _ _ _ _ _ => trivial)
     (fun _ _ _ _ h _ => by simp [C] at h) (fun _ _ _ _ h _ => by simp [C] at h)
@@ -91,46 +93,46 @@ def agrRet : BitVec 32 → Ab Lower.Reg := fun p =>
   else (regsOf [2], allFlags)
 
 /-- The table with `bx lr` at 0x1008 a declared return; `r2` must agree after it. -/
-def CR : Ctx.Cert L :=
+def CR : NoCompiler.Rel.Replacement.Ctx.Cert L :=
   { C with agr := agrRet, ret := fun q => q == 0x1008, out := (regsOf [2], allFlags) }
 
-theorem ctx_ok_ret : Ctx.ctxOk CR [0x1000, 0x1004, 0x1008] sharedRet sharedRet regs = true := by
+theorem ctx_ok_ret : NoCompiler.Rel.Replacement.Ctx.ctxOk CR [0x1000, 0x1004, 0x1008] sharedRet sharedRet regs = true := by
   decide +kernel
 
 /-- **The `RelSim` with a declared return.** `hret` is what a left invariant supplies: the
     return target (the caller's `lr`) is outside both programs and needs at most `out`. -/
 theorem sim_ret {P : Perm 32} {live : Lower.Aux → Bool} {G : L.State → Prop}
-    (hG : ∀ l l', G l → CR.cov (Ctx.pcOf L l) = true → Ctx.step L sharedRet P l l' → G l')
-    (hret : ∀ l l', G l → CR.cov (Ctx.pcOf L l) = true → CR.ret (Ctx.pcOf L l) = true →
-      Ctx.step L sharedRet P l l' → CR.domL (Ctx.pcOf L l') = false ∧
-        CR.domR (Ctx.pcOf L l') = false ∧
-        (∀ r, (CR.agr (Ctx.pcOf L l')).1 r = true → CR.out.1 r = true) ∧
-        (∀ f, (CR.agr (Ctx.pcOf L l')).2 f = true → CR.out.2 f = true)) :
-    RelSim (Ctx.step L sharedRet P) (Ctx.step L sharedRet P) (Ctx.inX (L := L) dom live)
-      (Ctx.inX (L := L) dom live) (Ctx.Inv CR live G (fun _ => False))
-      (Ctx.Inv CR live G (fun _ => False)) :=
-  Ctx.relSim CR (Ctx.rowsOk_of_ctxOk CR ctx_ok_ret fun q h => by simpa [CR, C] using h) regs_all
+    (hG : ∀ l l', G l → CR.cov (NoCompiler.Rel.Replacement.Ctx.pcOf L l) = true → NoCompiler.Rel.Replacement.Ctx.step L sharedRet P l l' → G l')
+    (hret : ∀ l l', G l → CR.cov (NoCompiler.Rel.Replacement.Ctx.pcOf L l) = true → CR.ret (NoCompiler.Rel.Replacement.Ctx.pcOf L l) = true →
+      NoCompiler.Rel.Replacement.Ctx.step L sharedRet P l l' → CR.domL (NoCompiler.Rel.Replacement.Ctx.pcOf L l') = false ∧
+        CR.domR (NoCompiler.Rel.Replacement.Ctx.pcOf L l') = false ∧
+        (∀ r, (CR.agr (NoCompiler.Rel.Replacement.Ctx.pcOf L l')).1 r = true → CR.out.1 r = true) ∧
+        (∀ f, (CR.agr (NoCompiler.Rel.Replacement.Ctx.pcOf L l')).2 f = true → CR.out.2 f = true)) :
+    RelSim (NoCompiler.Rel.Replacement.Ctx.step L sharedRet P) (NoCompiler.Rel.Replacement.Ctx.step L sharedRet P) (NoCompiler.Rel.Replacement.Ctx.inX (L := L) dom live)
+      (NoCompiler.Rel.Replacement.Ctx.inX (L := L) dom live) (NoCompiler.Rel.Replacement.Ctx.Inv CR live G (fun _ => False))
+      (NoCompiler.Rel.Replacement.Ctx.Inv CR live G (fun _ => False)) :=
+  NoCompiler.Rel.Replacement.Ctx.relSim CR (NoCompiler.Rel.Replacement.Ctx.rowsOk_of_ctxOk CR ctx_ok_ret fun q h => by simpa [CR, C] using h) regs_all
     (fun _ _ _ _ _ _ _ e _ => by cases e <;> simp [MissesRd])
     hG hret (fun _ _ _ _ h _ => by simp [CR, C] at h)
     (fun _ _ _ _ hent _ => by simp [CR, C] at hent)
 
 /-- Not a declared return: the dynamic target is rejected. -/
-example : Ctx.ctxOk C [0x1000, 0x1004, 0x1008] sharedRet sharedRet regs = false := by decide +kernel
+example : NoCompiler.Rel.Replacement.Ctx.ctxOk C [0x1000, 0x1004, 0x1008] sharedRet sharedRet regs = false := by decide +kernel
 
 /-- A declared return whose `out` asks for `r1`, which the code does not make agree. -/
-example : Ctx.ctxOk ({ CR with out := (regsOf [1, 2], allFlags) } : Ctx.Cert L)
+example : NoCompiler.Rel.Replacement.Ctx.ctxOk ({ CR with out := (regsOf [1, 2], allFlags) } : NoCompiler.Rel.Replacement.Ctx.Cert L)
     [0x1000, 0x1004, 0x1008] sharedRet sharedRet regs = false := by decide +kernel
 
 /-! Negatives -/
 
 def codeR' : BitVec 32 → Option Armv7em.Instr := fun p =>
   if p = 0x1004 then some (.addImm 2 1 3 false false 4) else codeR p
-example : Ctx.ctxOk C [0x1000, 0x1004, 0x1008] codeL codeR' regs = false := by decide +kernel
+example : NoCompiler.Rel.Replacement.Ctx.ctxOk C [0x1000, 0x1004, 0x1008] codeL codeR' regs = false := by decide +kernel
 
-example : Ctx.ctxOk ({ C with agr := fun p => if p = 0x1000 then (regsOf [1, 2], allFlags) else agr p } : Ctx.Cert L)
+example : NoCompiler.Rel.Replacement.Ctx.ctxOk ({ C with agr := fun p => if p = 0x1000 then (regsOf [1, 2], allFlags) else agr p } : NoCompiler.Rel.Replacement.Ctx.Cert L)
     [0x1000, 0x1004, 0x1008] codeL codeR regs = false := by decide +kernel
 
-example : Ctx.ctxOk ({ C with agr := fun p => if p = 0x2000 then (regsOf [1, 2], allFlags) else agr p } : Ctx.Cert L)
+example : NoCompiler.Rel.Replacement.Ctx.ctxOk ({ C with agr := fun p => if p = 0x2000 then (regsOf [1, 2], allFlags) else agr p } : NoCompiler.Rel.Replacement.Ctx.Cert L)
     [0x1000, 0x1004, 0x1008] codeL codeR regs = false := by decide +kernel
 
 end RelTests.ReplaceCtxThumb

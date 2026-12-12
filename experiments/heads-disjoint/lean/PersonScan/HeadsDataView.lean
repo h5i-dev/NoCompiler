@@ -1,15 +1,16 @@
 import Person.Program.Linux.Final
 import Person.Fast.CandidateBodyFrame
 import Person.Fast.LeftTypedHead
+open NoCompiler.ISA.RV64.Rel
 
 /-! Transfer the left nest path in the common data view back to the original
 ELF. The viewed states are used only by the relational checker. -/
 namespace Person.Program.Linux
-open NoCompiler NoCompiler.Rel LinuxProcess
-open ReplaceCongrRV64 (AgZ agz_inDom agz_pc agz_exit step_congrZ)
+open NoCompiler NoCompiler.Rel NoCompiler.Deployment.Linux
+open NoCompiler.ISA.RV64.Rel.Replacement.Congr (AgZ agz_inDom agz_pc agz_exit step_congrZ)
 open Person.Conv.FinalImage (cLc)
 open Person.ConvHot (Drc)
-open ReplaceCtxRV64 (stepOf)
+open NoCompiler.ISA.RV64.Rel.Replacement.Context (stepOf)
 
 private theorem typed_after_prefix {P : Perm} {Q : State → Prop} {s u : State}
     (exec : Core.Exec (Step cLc P) (inDom Drc) Q s)

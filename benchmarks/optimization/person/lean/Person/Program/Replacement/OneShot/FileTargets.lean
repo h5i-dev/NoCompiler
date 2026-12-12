@@ -1,9 +1,9 @@
 import Person.Generated.Scan.Parsed
 import Person.Program.Replacement.OneShot.Targets
-import NoCompiler.Rel.Replacement.Mixed.Address.FileScan
+import NoCompiler.Deployment.RV64.Address.FileScan
 
 namespace Person.Program.Replacement.OneShot.FileTargets
-open NoCompiler.Deployment NoCompiler.Rel.ReplaceMixed
+open NoCompiler.Deployment NoCompiler.Deployment.RV64
 open Person.Program.Original (origTree segs)
 open Person.Program.Replacement.OneShot.Targets (fileMatches)
 

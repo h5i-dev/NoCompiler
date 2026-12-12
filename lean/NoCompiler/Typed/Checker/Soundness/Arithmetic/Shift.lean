@@ -1,5 +1,7 @@
 import NoCompiler.Typed.Checker.Soundness.Arithmetic.Facts
 
+open NoCompiler.Logic
+
 /-
 The .uw forms, shifts, word forms and unary operations of ArithExt (Fn.arith2Sh).
 -/

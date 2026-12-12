@@ -6,7 +6,8 @@ uninterpreted functions (`Tm.uf`): `machU u` is `mach` but for `uf`. The RV64 sy
 builds a `Tm.uf`, so `symU u : Gen.Sym (machU u) isa` holds for every `u`. A call contract
 (`Gen.CallC`) names its callee's results `uf k`; `u k` is the function they stand for.
 -/
-namespace NoCompiler.Rel.Lowered
+namespace NoCompiler.ISA.RV64.Rel.Lowered
+open NoCompiler.Rel
 
 /-- `mach` with the uninterpreted functions read as `u`. -/
 def machU (u : Nat → Word → Word → Word → Word) : Gen.Mach := { mach with uf := u }
@@ -36,4 +37,4 @@ theorem symU (u : Nat → Word → Word → Word → Word) : Gen.Sym (machU u) i
 /-- Runs of `machU u` are runs of `mach`. -/
 theorem machU_step (u : Nat → Word → Word → Word → Word) : (machU u).step = mach.step := rfl
 
-end NoCompiler.Rel.Lowered
+end NoCompiler.ISA.RV64.Rel.Lowered

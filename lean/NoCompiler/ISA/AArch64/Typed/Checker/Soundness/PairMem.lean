@@ -1,5 +1,7 @@
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Pair
 
+open NoCompiler.Logic
+
 /-!
 Register pairs through a held capability (`stp`/`ldp` of x or w registers, `pairMemSuccs`): the
 two words are two accesses of the width, both inside one capability. A store keeps the stack's

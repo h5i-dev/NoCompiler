@@ -3,7 +3,7 @@ import NoCompiler.ISA.Armv7EM.Rel.Main
 
 namespace RelTests.MOpPreservedState
 
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.Rel.Symbolic.MicroOp NoCompiler.Rel.Gen
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Symbolic.MicroOp NoCompiler.ISA.RV64.Rel.Gen
 
 private def running (s : Armv7em.State) : Prop := s.halted = false
 
@@ -26,8 +26,8 @@ private theorem runningSymbolic :
   | dead => simp [hres, represented] at hrepresented
   | stuck => simp [hres, represented] at hrepresented
 
-#print axioms NoCompiler.Rel.Gen.sym_withInvariant
-#print axioms NoCompiler.Rel.Gen.finalWithInvariant
+#print axioms NoCompiler.ISA.RV64.Rel.Gen.sym_withInvariant
+#print axioms NoCompiler.ISA.RV64.Rel.Gen.finalWithInvariant
 #print axioms runningSymbolic
 
 end RelTests.MOpPreservedState

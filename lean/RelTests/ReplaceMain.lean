@@ -1,5 +1,8 @@
-import NoCompiler.Rel.Certificate.InferTyped
+import NoCompiler.ISA.RV64.Rel.Certificate.InferTyped
 import NoCompiler.Typed.Checker.Soundness
+open NoCompiler.ISA.RV64.Rel
+
+open NoCompiler.Logic
 set_option maxRecDepth 200000
 set_option maxHeartbeats 0
 
@@ -244,7 +247,7 @@ def eR : Word := fnR.entry
     
 
     /-- Both functions finish, meet their signatures, and agree on what the caller observes. -/
-    theorem total_equiv (T : Typed.TokEnv) (s : State) (a b : Typed.Val × Typed.TokFp)
+    theorem total_equiv (T : Typed.TokEnv) (s : State) (a b : Logic.Val × Typed.TokFp)
         (heL : Entry DL eL s) (hpL : fnL.sig.Pre T a.1 a.2 s)
         (heR : Entry DR eR (s.setPc eR)) (hpR : fnR.sig.Pre T b.1 b.2 (s.setPc eR)) :
         (∃ sL sR, Run codeL DL s sL ∧ Run codeR DR (s.setPc eR) sR) ∧
@@ -256,7 +259,7 @@ def eR : Word := fnR.entry
     theorem weaker_ok : sigWeaker fnL.sig fnR.sig = true := by decide +kernel
 
     /-- On every input of the left function: the right one asks no more. -/
-    theorem total_equiv_left (T : Typed.TokEnv) (s : State) (a : Typed.Val × Typed.TokFp)
+    theorem total_equiv_left (T : Typed.TokEnv) (s : State) (a : Logic.Val × Typed.TokFp)
         (heL : Entry DL eL s) (hpL : fnL.sig.Pre T a.1 a.2 s) (heR : Entry DR eR (s.setPc eR)) :
         (∃ sL sR, Run codeL DL s sL ∧ Run codeR DR (s.setPc eR) sR) ∧
         (∀ sL, Run codeL DL s sL → (fnL.sig.spec T).Done a s sL) ∧
@@ -301,7 +304,7 @@ def eR : Word := fnR.entry
     
 
     /-- Both functions finish, meet their signatures, and agree on what the caller observes. -/
-    theorem total_equiv (T : Typed.TokEnv) (s : State) (a b : Typed.Val × Typed.TokFp)
+    theorem total_equiv (T : Typed.TokEnv) (s : State) (a b : Logic.Val × Typed.TokFp)
         (heL : Entry DL eL s) (hpL : fnL.sig.Pre T a.1 a.2 s)
         (heR : Entry DR eR (s.setPc eR)) (hpR : fnR.sig.Pre T b.1 b.2 (s.setPc eR)) :
         (∃ sL sR, Run codeL DL s sL ∧ Run codeR DR (s.setPc eR) sR) ∧
@@ -313,7 +316,7 @@ def eR : Word := fnR.entry
     theorem weaker_ok : sigWeaker fnL.sig fnR.sig = true := by decide +kernel
 
     /-- On every input of the left function: the right one asks no more. -/
-    theorem total_equiv_left (T : Typed.TokEnv) (s : State) (a : Typed.Val × Typed.TokFp)
+    theorem total_equiv_left (T : Typed.TokEnv) (s : State) (a : Logic.Val × Typed.TokFp)
         (heL : Entry DL eL s) (hpL : fnL.sig.Pre T a.1 a.2 s) (heR : Entry DR eR (s.setPc eR)) :
         (∃ sL sR, Run codeL DL s sL ∧ Run codeR DR (s.setPc eR) sR) ∧
         (∀ sL, Run codeL DL s sL → (fnL.sig.spec T).Done a s sL) ∧

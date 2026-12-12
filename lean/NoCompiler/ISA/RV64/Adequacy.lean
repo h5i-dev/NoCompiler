@@ -20,9 +20,6 @@ here, for every program.
 -/
 namespace NoCompiler
 
-/-- Writable memory and code do not overlap. -/
-def Protected (c : Code) (P : Perm) : Prop := ∀ x, P.writable x → ¬ c.mem x
-
 /-- A machine execution from `s` to `t` whose every state before `t` is in `D`. -/
 inductive HwRun (D : Dom) : State → State → Prop
   | refl {s : State} : HwRun D s s

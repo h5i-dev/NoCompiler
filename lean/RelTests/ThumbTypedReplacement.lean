@@ -1,11 +1,11 @@
 import RelTests.ThumbBootPrefix
-import NoCompiler.Deployment.ThumbReplacement
+import NoCompiler.Deployment.BareMetal.Thumb.Replacement
 
 namespace RelTests.ThumbTypedReplacement
 
 open NoCompiler NoCompiler.Deployment NoCompiler.Armv7em
-open NoCompiler.Deployment.ThumbBootPrefix.Fixture
-open NoCompiler.Rel NoCompiler.Rel.Symbolic.MicroOp NoCompiler.Rel.Gen
+open NoCompiler.Deployment.BareMetal.Thumb.BootPrefix.Fixture
+open NoCompiler.Rel NoCompiler.Rel.Symbolic.MicroOp NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen
 
 set_option maxRecDepth 32000
 
@@ -25,7 +25,7 @@ def leaf : Fn :=
       types := [] }
   { template with types := (List.range template.size).map fun i => (i, template.entryTy) }
 
-def launch (right : Bool) : ThumbFlash.LaunchCertificate Profile.base (input right) where
+def launch (right : Bool) : NoCompiler.Deployment.BareMetal.Thumb.Flash.LaunchCertificate Profile.base (input right) where
   board := board
   image := (variant right).1
   code := (variant right).2
@@ -50,7 +50,7 @@ def bootR0 : Tm := .br .beq (.var 0) (.lit 0x08000028)
 def relation : Cert :=
   { outs := [0], zone := 0, entryMemR := 1, fuel := 8, pre := [bootR0] }
 
-def certificate : ThumbFlash.ReplacementCertificate profile (input false) (input true) where
+def certificate : NoCompiler.Deployment.BareMetal.Thumb.Flash.ReplacementCertificate profile (input false) (input true) where
   original := launch false
   candidate := launch true
   sameBoard := rfl
@@ -67,11 +67,11 @@ def certificate : ThumbFlash.ReplacementCertificate profile (input false) (input
     decide +kernel
 
 def replayToLeaf (right : Bool) : Option Armv7em.State :=
-  ThumbBootPrefix.run Profile.base (launch right).code perm bootBody 7 (completeBoot right)
+  NoCompiler.Deployment.BareMetal.Thumb.BootPrefix.run Profile.base (launch right).code perm bootBody 7 (completeBoot right)
 
 def arrived (right : Bool) : Armv7em.State := (replayToLeaf right).getD (completeBoot right)
 
-def args : Typed.Val × TokFp32 := (fun _ => 0, fun _ => [])
+def args : Logic.Val × TokFp32 := (fun _ => 0, fun _ => [])
 
 theorem ready (T : TokEnv32) (right : Bool) : (launch right).Ready T args seed (arrived right) := by
   constructor
@@ -86,7 +86,7 @@ theorem ready (T : TokEnv32) (right : Bool) : (launch right).Ready T args seed (
       by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel⟩
   · change Sig32.Pre leaf.sig T args.1 args.2 (arrived right)
     simp [Sig32.Pre, Sig32.RegsHave, leaf, Typed.Sig.entryCaps, Shared.CapW.Separated,
-      Typed.Constr.holds, Typed.Constr.eval]
+      Logic.Constr.holds, Logic.Constr.eval]
   · intro x writable
     have noWrites : ((Sig32.spec leaf.sig T).perm args (arrived right)).wr =
         [Armv7em.Spec.stackRegion (arrived right) 0] := rfl
@@ -106,8 +106,8 @@ private theorem entryRelation (T : TokEnv32) :
   · exact (ready T true).entry.itClear
   · intro reg mem
     have eqs : certificate.shared.all (fun r => decide
-      (NoCompiler.Rel.Gen.regN (M := Armv7em.Rel.mach Profile.base) (arrived true) r =
-        NoCompiler.Rel.Gen.regN (M := Armv7em.Rel.mach Profile.base) (arrived false) r)) = true :=
+      (NoCompiler.ISA.RV64.Rel.Gen.regN (M := Armv7em.Rel.mach Profile.base) (arrived true) r =
+        NoCompiler.ISA.RV64.Rel.Gen.regN (M := Armv7em.Rel.mach Profile.base) (arrived false) r)) = true :=
       by decide +kernel
     exact of_decide_eq_true (List.all_eq_true.mp eqs reg mem)
   · intro common
@@ -123,7 +123,7 @@ theorem typed_l4 (T : TokEnv32) :
     (∃ r, Armv7em.HwRun Profile.base leafBody (arrived true) r ∧ ¬ Armv7em.InD leafBody r) ∧
     ∀ r, Armv7em.HwRun Profile.base leafBody (arrived true) r → ¬ Armv7em.InD leafBody r →
       ∃ l, Armv7em.HwRun Profile.base leafBody (arrived false) l ∧ ¬ Armv7em.InD leafBody l ∧
-        NoCompiler.Rel.Gen.FinalFrom (M := Armv7em.Rel.mach Profile.base) Armv7em.Rel.keepRegs
+        NoCompiler.ISA.RV64.Rel.Gen.FinalFrom (M := Armv7em.Rel.mach Profile.base) Armv7em.Rel.keepRegs
           (Armv7em.Rel.isa Profile.base) relation.outs relation.zone (arrived false) l r
           ((Armv7em.Rel.mach Profile.base).mem (arrived true)) :=
   certificate.sound (ready T false) (ready T true) (entryRelation T) (by

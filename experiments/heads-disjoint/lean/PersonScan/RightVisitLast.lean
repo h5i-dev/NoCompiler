@@ -46,10 +46,10 @@ theorem right_finish_last_visit {ρ : Env} {w : Nat → Word} {N k n : Nat}
     (cells : 2384 ≤ (Person.ConvNest.c0R.W ρ - ρ.w 2).toNat ∧
       2384 ≤ (Person.ConvNest.c1R.W ρ - ρ.w 2).toNat) :
     ∃ v m, m < n ∧ Core.Run.N (M.step cRcF) (M.inD Drc) m v finish ∧
-      (R.toSideAt M Lowered.isa cRcF Drc w N
+      (R.toSideAt M NoCompiler.ISA.RV64.Rel.Lowered.isa cRcF Drc w N
         (fun s v => ∃ u, RightCellReplay.PairFinished s u ∧
-          ∀ x, ¬ R.WZ Lowered.isa w x → v.mem x = u.mem x)).Seg k s v ∧
-      R.Exit M Lowered.isa w v := by
+          ∀ x, ¬ R.WZ NoCompiler.ISA.RV64.Rel.Lowered.isa w x → v.mem x = u.mem x)).Seg k s v ∧
+      R.Exit M NoCompiler.ISA.RV64.Rel.Lowered.isa w v := by
   have remaining := right_pair_guard_from_cut atCut pair regs zero cells
   rw [lastRank] at remaining
   have last : RightCellReplay.NextPair.pairRemains u = false :=

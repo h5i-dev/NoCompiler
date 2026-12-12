@@ -10,6 +10,7 @@ import Person.Generated.HotPatch.ScansZone
 import Person.Conv.FastPath.CandidateExit
 import Person.Conv.FastPath.Reorder.PairCell
 import Person.Conv.Guard.Spec
+open NoCompiler.ISA.RV64.Rel
 
 /-! # The convolution fast path for the one-shot image
 
@@ -22,11 +23,11 @@ The heads connect the runs to rank zero and the epilogue compares their returns.
 set_option maxRecDepth 100000
 
 namespace Person.Program.Replacement.FastPath
-open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64
-open NoCompiler.Rel.ReplaceMixed NoCompiler.Rel.ReplaceMixedElf NoCompiler.Rel.Reorder
+open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context
+open NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf NoCompiler.Rel.Reorder
 open Person.Program.Replacement.OneShot.Elf
-open NoCompiler.Shared NoCompiler.Rel.Replace
-open NoCompiler.Rel.ReplaceCongrRV64 (AgZ)
+open NoCompiler.Shared NoCompiler.Rel.Replacement
+open NoCompiler.ISA.RV64.Rel.Replacement.Congr (AgZ)
 open Person.ConvHot (elfP Dc Drc Prc FastEquiv)
 open Person.Program.Original (imgL)
 open Person.Generated.HotPatch.ScansRequant (K)
@@ -95,9 +96,9 @@ theorem hfast_final (E : SysEnv) {inp : Linux.Input} {chP : LinuxRV64.Choice}
         ∃ w0 NL NR u0 v0, Person.ConvReorder.WB s w0 ∧
           Core.Steps (stepOf cLc) (inDom Drc) s u0 ∧ Core.Steps (stepOf cRcF) (inDom Drc) s v0 ∧
           Core.Run (stepOf cLc) (inDom Drc) u0 s' ∧ Core.Run (stepOf cRcF) (inDom Drc) v0 r' ∧
-          0 < NL ∧ 0 < NR ∧ R.left.Inv (M := Lowered.machU uq) Lowered.isa w0 NL 0 u0 ∧
-          Person.Fast.PairCellRightSegment.spec.Inv (M := Lowered.machU uq) Lowered.isa w0 NR 0 v0 ∧
-          (∀ x, ¬ R.left.Z Lowered.isa w0 x → u0.mem x = v0.mem x) ∧
+          0 < NL ∧ 0 < NR ∧ R.left.Inv (M := NoCompiler.ISA.RV64.Rel.Lowered.machU uq) NoCompiler.ISA.RV64.Rel.Lowered.isa w0 NL 0 u0 ∧
+          Person.Fast.PairCellRightSegment.spec.Inv (M := NoCompiler.ISA.RV64.Rel.Lowered.machU uq) NoCompiler.ISA.RV64.Rel.Lowered.isa w0 NR 0 v0 ∧
+          (∀ x, ¬ R.left.Z NoCompiler.ISA.RV64.Rel.Lowered.isa w0 x → u0.mem x = v0.mem x) ∧
           Person.Conv.FastPath.Kept.KeptL s u0 ∧ Person.Conv.FastPath.Kept.KeptR s v0 ∧
           (∀ i, i < (w0 30).toNat →
             let shift := loadVal .lw v0.mem (w0 12 + BitVec.ofNat 64 (4 * i))
@@ -120,25 +121,25 @@ theorem hfast_final (E : SysEnv) {inp : Linux.Input} {chP : LinuxRV64.Choice}
       rw [pure_eval (ρ := env0 w0) (ρ' := ρ) (fun i hi => (regs i hi).symm) f pure]
       exact h
     have keepL : Person.Conv.FastPath.Kept.KeptL s uE :=
-      Person.Conv.FastPath.Kept.kept_stable (Out := fun x => Person.Conv.FastPath.Summary.InOut R w0 x ∨ R.left.WZ Lowered.isa w0 x)
+      Person.Conv.FastPath.Kept.kept_stable (Out := fun x => Person.Conv.FastPath.Summary.InOut R w0 x ∨ R.left.WZ NoCompiler.ISA.RV64.Rel.Lowered.isa w0 x)
         (fun k hk x hx h => h.elim
           (Person.Conv.FastPath.Kept.kept_out_all Person.Conv.FastPath.Kept.keptShape_L wb head k hk x hx)
           (Person.Conv.FastPath.Kept.wz_L wb k hk x hx)) savedL
         (fun x hx => frameL x (fun h => hx (.inl h)) (fun h => hx (.inr h)))
     have keepR : Person.Conv.FastPath.Kept.KeptR s vE :=
       Person.Conv.FastPath.Kept.kept_stable (Out := fun x => Person.Conv.FastPath.Summary.InOut R w0 x ∨
-          Person.Fast.PairCellRightSegment.spec.WZ Lowered.isa w0 x)
+          Person.Fast.PairCellRightSegment.spec.WZ NoCompiler.ISA.RV64.Rel.Lowered.isa w0 x)
         (fun k hk x hx h => h.elim
           (Person.Conv.FastPath.Kept.kept_out_all Person.Conv.FastPath.Kept.keptShape_R wb head k hk x hx)
           (Person.Conv.FastPath.Kept.wz_R wb k hk x hx)) savedR
         (fun x hx => frameR x (fun h => hx (.inl h)) (fun h => hx (.inr h)))
     have ra : s.reg Reg.ra = 0x8be18#64 :=
       (ag.reg (some Reg.ra) rfl).symm.trans (hPt Z l hp.1.1.2).1
-    have retOutside : ¬ Lowered.mach.inDom Drc (Lowered.mach.retPc (Lowered.mach.reg s Lowered.isa.ra)) := by
+    have retOutside : ¬ NoCompiler.ISA.RV64.Rel.Lowered.mach.inDom Drc (NoCompiler.ISA.RV64.Rel.Lowered.mach.retPc (NoCompiler.ISA.RV64.Rel.Lowered.mach.reg s NoCompiler.ISA.RV64.Rel.Lowered.isa.ra)) := by
       change ¬ Drc.mem (s.reg Reg.ra)
       rw [ra]
       native_decide
-    have retAligned : Lowered.mach.retOk (Lowered.mach.reg s Lowered.isa.ra) := by
+    have retAligned : NoCompiler.ISA.RV64.Rel.Lowered.mach.retOk (NoCompiler.ISA.RV64.Rel.Lowered.mach.reg s NoCompiler.ISA.RV64.Rel.Lowered.isa.ra) := by
       change aligned (s.reg Reg.ra) 4
       rw [ra]
       decide
@@ -151,9 +152,9 @@ theorem hfast_final (E : SysEnv) {inp : Linux.Input} {chP : LinuxRV64.Choice}
         obtain ⟨ρ, cut, _, regs, _⟩ := exitL.2.2 C hc
         rw [Person.ConvReorder.hEL0] at hc
         cases Option.some.inj hc
-        refine ⟨{ ρ with u := Lowered.mach.uf }, ?_, rfl, regs, ?_⟩
+        refine ⟨{ ρ with u := NoCompiler.ISA.RV64.Rel.Lowered.mach.uf }, ?_, rfl, regs, ?_⟩
         · simpa [Gen.CutHolds, Person.ConvReorder.EL0, Person.ConvReorder.BCI, Cut.memL,
-            Cut.memR, cutMem, Person.Conv.FastPath.Reorder.PairCell.mach, Lowered.machU, Tm.W, Tm.M, Tm.eval, V.W, V.M] using cut
+            Cut.memR, cutMem, Person.Conv.FastPath.Reorder.PairCell.mach, NoCompiler.ISA.RV64.Rel.Lowered.machU, Tm.W, Tm.M, Tm.eval, V.W, V.M] using cut
         · intro B hb
           change B ∈ [] at hb
           simp at hb)
@@ -163,9 +164,9 @@ theorem hfast_final (E : SysEnv) {inp : Linux.Input} {chP : LinuxRV64.Choice}
         obtain ⟨ρ, cut, _, regs, _⟩ := exitR.2.2 C hc
         rw [Person.ConvReorder.hER0] at hc
         cases Option.some.inj hc
-        refine ⟨{ ρ with u := Lowered.mach.uf }, ?_, rfl, regs, ?_⟩
+        refine ⟨{ ρ with u := NoCompiler.ISA.RV64.Rel.Lowered.mach.uf }, ?_, rfl, regs, ?_⟩
         · simpa [Gen.CutHolds, Person.ConvReorder.ER0, Person.ConvReorder.BCI, Cut.memL,
-            Cut.memR, cutMem, Person.Conv.FastPath.Reorder.PairCell.mach, Lowered.machU, Tm.W, Tm.M, Tm.eval, V.W, V.M] using cut
+            Cut.memR, cutMem, Person.Conv.FastPath.Reorder.PairCell.mach, NoCompiler.ISA.RV64.Rel.Lowered.machU, Tm.W, Tm.M, Tm.eval, V.W, V.M] using cut
         · intro B hb
           change B ∈ [] at hb
           simp at hb)

@@ -1,10 +1,11 @@
 import Person.Program.Replacement.OneShot.Elf
 import Person.Program.Replacement.OneShot.Targets
-import NoCompiler.Rel.Replacement.Mixed.Liveness.DeadEdges
+import NoCompiler.Deployment.RV64.Liveness.DeadEdges
+open NoCompiler.ISA.RV64.Rel
 
 namespace Person.Program.Replacement.OneShot.DeadEdges
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.ReplaceMixed NoCompiler.Rel.ReplaceMixedElf
-open NoCompiler.Rel.ReplaceCtxRV64
+open NoCompiler NoCompiler.Rel NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf
+open NoCompiler.ISA.RV64.Rel.Replacement.Context
 open Person.Program.Original (getL imgL)
 open Person.Program.Replacement.OneShot.Targets (pairs)
 open Person.Generated.HotPatch.ScansRequant (K S Xd Xj)

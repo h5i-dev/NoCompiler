@@ -1,4 +1,5 @@
-import NoCompiler.Rel.Composition.CallProof
+import NoCompiler.ISA.RV64.Rel.Composition.CallProof
+open NoCompiler.ISA.RV64.Rel
 
 /-! An opt-in RV64 execution model for mixed-width integer instructions, floating-point memory
 operations and bit transfers, the A extension's LR/SC/AMO, and an unspecified deterministic step
@@ -456,12 +457,12 @@ theorem step_iff_of_same_fetch {L R : Image} {P : Perm} {s t : State}
   link := fun s => s.integer.reg Reg.ra
   reg := fun s r => s.integer.reg r
   abiOk := fun callee P stackBytes s =>
-    NoCompiler.Rel.abi64Ok 16 2 callee P stackBytes (s.integer.reg Reg.sp) (s.integer.reg Reg.ra)
+    NoCompiler.ISA.RV64.Rel.abi64Ok 16 2 callee P stackBytes (s.integer.reg Reg.sp) (s.integer.reg Reg.ra)
   AbiHolds := fun callee P stackBytes s =>
-    NoCompiler.Rel.Abi64Holds 16 2 callee P stackBytes (s.integer.reg Reg.sp) (s.integer.reg Reg.ra)
-  abi_sound := NoCompiler.Rel.abi64_sound
-  loansOk := NoCompiler.Rel.checkLoans
-  loans_sound := NoCompiler.Rel.checkLoans_sound
+    NoCompiler.ISA.RV64.Rel.Abi64Holds 16 2 callee P stackBytes (s.integer.reg Reg.sp) (s.integer.reg Reg.ra)
+  abi_sound := NoCompiler.ISA.RV64.Rel.abi64_sound
+  loansOk := NoCompiler.ISA.RV64.Rel.checkLoans
+  loans_sound := NoCompiler.ISA.RV64.Rel.checkLoans_sound
   inD_mono := fun sub h => sub _ h
   step_mono := fun le h => h.mono le
   step_restrict := fun le h h' => h'.deterministic (h.mono le) ▸ h

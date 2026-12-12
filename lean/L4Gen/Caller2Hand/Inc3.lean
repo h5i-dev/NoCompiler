@@ -1,16 +1,17 @@
 import L4Gen.Caller2R1.Elf
-import NoCompiler.Rel.Composition.RegionHand
+import NoCompiler.ISA.RV64.Rel.Composition.RegionHand
+open NoCompiler.ISA.RV64.Rel
 
 /-!
 **A hand-proved region equivalence** for the multi-region example (docs/specification/replacement.md,
 "Hand-proved regions"): `inc3` of `tests/fixtures/l4gen/caller2.elf` (`addi a0,a0,1; addi a0,a0,2; ret`)
 against `tests/fixtures/l4gen/inc3_fast.s` (`addi a0,a0,3; nop; ret`), proved without the checkers:
-both straight-line runs (`RegionHand.straight`) end in the same state. The multi-region generator
+both straight-line runs (`NoCompiler.ISA.RV64.Rel.Composition.RegionHand.straight`) end in the same state. The multi-region generator
 uses this theorem in place of the checker's `regionEq_typed` for the region.
 -/
 namespace L4Gen.Caller2Hand.Inc3
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.ReplaceMixedMulti NoCompiler.Rel.RegionHand
-open NoCompiler.Rel.ReplaceCtxRV64 (regionDL)
+open NoCompiler NoCompiler.Rel NoCompiler.Deployment.RV64.MultiRegion NoCompiler.ISA.RV64.Rel.Composition.RegionHand
+open NoCompiler.ISA.RV64.Rel.Replacement.Context (regionDL)
 open L4Gen.Caller2R1.R
 
 theorem eq (T : Typed.TokEnv) :

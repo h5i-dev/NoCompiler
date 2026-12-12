@@ -1,5 +1,7 @@
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Store
 
+open NoCompiler.Logic
+
 /-!
 Register pairs through the stack (`stp`/`ldp` of x registers): the frame's save and restore.
 Each word of the pair is a stack slot.

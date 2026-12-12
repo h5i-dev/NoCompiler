@@ -17,8 +17,8 @@ set_option maxRecDepth 200000
 set_option maxHeartbeats 0
 
 namespace Person.Generated.Scan.Checks
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.ReplaceMixed NoCompiler.Rel.ReplaceCtxRV64
-open NoCompiler.Rel.ReplaceMixedElf
+open NoCompiler NoCompiler.Rel NoCompiler.Deployment.RV64 NoCompiler.ISA.RV64.Rel.Replacement.Context
+open NoCompiler.Deployment.RV64.Elf
 open Person.Generated.Scan.Dead
 
 /-- The dead-map entry's pc does not fetch as `ecall` in the original. -/
@@ -51,7 +51,7 @@ theorem deadK_noEcall : ∀ p ∈ deadK, Person.Program.Original.imgL.fetch p.1 
   simpa [noEcK, noEcall] using this
 
 /-- requant's words: static successors outside the region keep the observed registers. -/
-theorem exit_scan : NoCompiler.Rel.ReplaceMixed.scan4 (exitOk (fetchG Person.Program.Original.getL 0x8341c) [(0x8dbf4, 140)] deadK
+theorem exit_scan : NoCompiler.Deployment.RV64.scan4 (exitOk (fetchG Person.Program.Original.getL 0x8341c) [(0x8dbf4, 140)] deadK
     Person.RqFastL4.obsV) 0x8dbf4 35 = true := by
   decide +kernel
 

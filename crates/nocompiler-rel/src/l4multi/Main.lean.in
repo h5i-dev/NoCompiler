@@ -14,7 +14,7 @@ H-miss-rest over the union of the regions, H-sysmiss, and the environment assump
 namespace @P@.Main
 @MULTI_ELF_OPENS@
 open @P@.Elf
-open NoCompiler.Rel.Replace.Safe (FaultFreeS TermS)
+open NoCompiler.Rel.Replacement.Safe (FaultFreeS TermS)
 
 /-- **Multi-region L4 under tool-checked image scans, the original program's obligations and environment locality.** -/
 theorem l4_contracts (E : SysEnv) {inL inR : Linux.Input} {chL chR : @CHOICETYPE@}
@@ -53,7 +53,7 @@ theorem l4_contracts (E : SysEnv) {inL inR : Linux.Input} {chL chR : @CHOICETYPE
 #print axioms l4_contracts
 
 /-- **Whole-program refinement** of the two ELF files (= `l4_contracts`; the library theorem is
-    `NoCompiler.Rel.ReplaceMixed.wholeProgramRefinement`). -/
+    `NoCompiler.Deployment.RV64.wholeProgramRefinement`). -/
 theorem wholeProgramRefinement : type_of% @l4_contracts := @l4_contracts
 
 #print axioms wholeProgramRefinement

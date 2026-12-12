@@ -1,5 +1,5 @@
 import NoCompiler.Rel.Summary.Map
-import NoCompiler.Rel.Checker.Soundness
+import NoCompiler.ISA.RV64.Rel.Checker.Soundness
 
 /-! # The map summary of a buffer-filling loop (Rel/Reorder/Map.lean)
 
@@ -25,7 +25,7 @@ def pk : Code := ⟨0xc000#64, #[0x00078513#32, 0x000d0593#32, 0x00080613#32, 0x
   0xfff58593#32, 0x00160613#32, 0xfc059ee3#32, 0x00008067#32]⟩
 def Dk : Dom := [(0xc000, 56)]
 
-abbrev I := Lowered.isa
+abbrev I := NoCompiler.ISA.RV64.Rel.Lowered.isa
 def dec := decArith
 
 /-- As the certificate tool writes it (relcert.rs `MAP_SRC`; its test `map_block` pins this

@@ -1,4 +1,4 @@
-import NoCompiler.Rel.Composition.ImageStep
+import NoCompiler.Deployment.Link.ImageStep
 
 namespace «SpeechReshapeMemcpy»
 open NoCompiler
@@ -29,8 +29,8 @@ theorem step_0 {c : Code} {P : Perm} {D : Dom} {s t : State}
     (fetch : c.fetch 0x78978#64 = some word_0) (pc : s.pc = 0x78978#64)
     (inside : D.mem 0x78978#64) (live : s.exit = none)
     (allowed : InstrOk P instruction_0 s) (run : exec instruction_0 s = some t) :
-    Reach c P D (· = t) s ∧ Rel.ImageStep.Preserves instruction_0 s t :=
-  Rel.ImageStep.rv64 fetch decode_0 pc inside live allowed run
+    Reach c P D (· = t) s ∧ NoCompiler.Deployment.Link.ImageStep.Preserves instruction_0 s t :=
+  NoCompiler.Deployment.Link.ImageStep.rv64 fetch decode_0 pc inside live allowed run
 
 theorem bound_1 {c : Code} (h : binds c) : c.fetch 0x7897c#64 = some word_1 :=
   h.fetch (by decide +kernel)
@@ -46,8 +46,8 @@ theorem step_1 {c : Code} {P : Perm} {D : Dom} {s t : State}
     (fetch : c.fetch 0x7897c#64 = some word_1) (pc : s.pc = 0x7897c#64)
     (inside : D.mem 0x7897c#64) (live : s.exit = none)
     (allowed : InstrOk P instruction_1 s) (run : exec instruction_1 s = some t) :
-    Reach c P D (· = t) s ∧ Rel.ImageStep.Preserves instruction_1 s t :=
-  Rel.ImageStep.rv64 fetch decode_1 pc inside live allowed run
+    Reach c P D (· = t) s ∧ NoCompiler.Deployment.Link.ImageStep.Preserves instruction_1 s t :=
+  NoCompiler.Deployment.Link.ImageStep.rv64 fetch decode_1 pc inside live allowed run
 
 theorem bound_2 {c : Code} (h : binds c) : c.fetch 0x78980#64 = some word_2 :=
   h.fetch (by decide +kernel)
@@ -63,8 +63,8 @@ theorem step_2 {c : Code} {P : Perm} {D : Dom} {s t : State}
     (fetch : c.fetch 0x78980#64 = some word_2) (pc : s.pc = 0x78980#64)
     (inside : D.mem 0x78980#64) (live : s.exit = none)
     (allowed : InstrOk P instruction_2 s) (run : exec instruction_2 s = some t) :
-    Reach c P D (· = t) s ∧ Rel.ImageStep.Preserves instruction_2 s t :=
-  Rel.ImageStep.rv64 fetch decode_2 pc inside live allowed run
+    Reach c P D (· = t) s ∧ NoCompiler.Deployment.Link.ImageStep.Preserves instruction_2 s t :=
+  NoCompiler.Deployment.Link.ImageStep.rv64 fetch decode_2 pc inside live allowed run
 
 structure PathConditions (c : Code) (P : Perm) (D : Dom) (s : Nat → NoCompiler.State) : Prop where
   fetch_78978 : c.fetch 0x78978#64 = some word_0

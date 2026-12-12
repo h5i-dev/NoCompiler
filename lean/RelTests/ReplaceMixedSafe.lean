@@ -1,5 +1,6 @@
 import RelTests.ReplaceMain
-import NoCompiler.Rel.Replacement.Mixed.Safe
+import NoCompiler.Deployment.RV64.Safe
+open NoCompiler.ISA.RV64.Rel
 
 /-!
 H-safe and H-term **derived from the typed check** (docs/specification/replacement.md, option (b)) on a
@@ -14,8 +15,8 @@ Negative: the candidate's image does not bind the original's code (`bindB` fails
 does not apply to a mismatched image.
 -/
 namespace RelTests.ReplaceMixedSafe
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64 NoCompiler.Rel.ReplaceMixed
-open NoCompiler.Rel.Replace.Safe (FaultFreeS TermS)
+open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context NoCompiler.Deployment.RV64
+open NoCompiler.Rel.Replacement.Safe (FaultFreeS TermS)
 open RelTests.ReplaceMain
 
 /-- The original's code in a mixed image. -/
@@ -33,7 +34,7 @@ theorem main_env : (Left.fn_main.entry, Left.fn_main.sig, D) ∈ Typed.Prog.env 
 
 /-- **H-safe and H-term of a typed original, derived.** -/
 theorem safe_term (E : SysEnv) (fp : NoCompiler.Reg → Word) {T : Typed.TokEnv}
-    {a : Typed.Val × Typed.TokFp} {s0 : State} (he : Entry D Left.fn_main.entry s0)
+    {a : Logic.Val × Typed.TokFp} {s0 : State} (he : Entry D Left.fn_main.entry s0)
     (hpre : (Left.fn_main.sig.spec T).pre a s0) :
     FaultFreeS (stepM E img) (inP D) { integer := s0, fp := fp } ∧ TermS (stepM E img) (inP D) { integer := s0, fp := fp } :=
   safe_term_of_prog bind_ok prog_ok main_env he hpre E fp

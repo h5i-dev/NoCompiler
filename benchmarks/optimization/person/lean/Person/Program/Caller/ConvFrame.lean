@@ -1,6 +1,9 @@
 import Person.Conv.Original.Exit
 import Person.Program.Caller.Provenance
 import Person.Conv.FastPath.CandidateExit
+open NoCompiler.ISA.RV64.Rel
+
+open NoCompiler.Logic
 
 /-! Apply the checked convolution contracts to the actual two saved words of
 its caller. This establishes the frame through the convolution itself and
@@ -59,7 +62,7 @@ the ConvEval slots using its checked permission, for every actual run. -/
 theorem original_preserves_window (T : TokEnv) {ι : Val} {F : TokFp} {s t : State}
     (entry : Entry Drc ec s) (pre : σL.Pre T ι F s)
     (outputDisjoint : ∀ i < 16, ¬ (output ι).mem (s.reg 2 + 304 + BitVec.ofNat 64 i))
-    (run : Core.Run (ReplaceCtxRV64.stepOf cLc) (inDom Drc) s t)
+    (run : Core.Run (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cLc) (inDom Drc) s t)
     (live : t.exit = none) :
     t.pc = s.reg 1 ∧ t.reg 2 = s.reg 2 ∧
       ∀ i < 16, t.mem (s.reg 2 + 304 + BitVec.ofNat 64 i) =
@@ -96,7 +99,7 @@ theorem candidate_body_preserves_window (T : TokEnv) {ι : Val} {F : TokFp} {s u
     (patch : Person.ConvGuard.EndFacts s u)
     (entry : Entry Person.Conv.FastPath.CandidateBody.DmB 0x10e2e0 u) (pre : σB.Pre T (shift ι) F u)
     (outputDisjoint : ∀ i < 16, ¬ (output ι).mem (s.reg 2 + 304 + BitVec.ofNat 64 i))
-    (run : Core.Run (ReplaceCtxRV64.stepOf cRcF) (inDom Person.Conv.FastPath.CandidateBody.DmB) u t)
+    (run : Core.Run (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cRcF) (inDom Person.Conv.FastPath.CandidateBody.DmB) u t)
     (live : t.exit = none) :
     t.pc = 0x10e078 ∧ t.reg 2 = s.reg 2 - 96 ∧
       ∀ i < 16, t.mem (s.reg 2 + 304 + BitVec.ofNat 64 i) =
@@ -142,7 +145,7 @@ theorem candidate_preserves_window (T : TokEnv) {ι : Val} {F : TokFp} {s u t : 
     (layout : ∀ c ∈ σL.entryCaps, ∀ x, c.fp ι F x → ¬ (Spec.stackRegion s 2384).mem x)
     (stackLow : 2384 ≤ (s.reg 2).toNat)
     (outputDisjoint : ∀ i < 16, ¬ (output ι).mem (s.reg 2 + 304 + BitVec.ofNat 64 i))
-    (run : Core.Run (ReplaceCtxRV64.stepOf cRcF) (inDom Drc) u t)
+    (run : Core.Run (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cRcF) (inDom Drc) u t)
     (live : t.exit = none) :
     t.pc = 0x8be18 ∧ t.reg 2 = s.reg 2 ∧
       ∀ i < 16, t.mem (s.reg 2 + 304 + BitVec.ofNat 64 i) =
@@ -177,7 +180,7 @@ theorem candidate_preserves_window (T : TokEnv) {ι : Val} {F : TokFp} {s u t : 
       exact bodyFrame _ (Person.Conv.FastPath.CandidateExit.keep_saved T layout stackLow patch.sp i hi)
     have vPc : v.pc = 0x10e078 := returned.2.1.trans patch.ra
     have epi := Person.Conv.FastPath.CandidateBody.epi_return vPc vLive alignedSave saved
-    have checkedEpi : Core.Exec (ReplaceCtxRV64.stepOf cRcF) (inDom Drc)
+    have checkedEpi : Core.Exec (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cRcF) (inDom Drc)
         (fun w => w.pc = 0x8be18 ∧ w.reg 2 = v.reg 2 + 96 ∧ w.mem = v.mem) v := by
       apply Core.Reach.mono _ (reach_iff_core_live.mp epi)
       intro w hw
@@ -199,7 +202,7 @@ theorem original_caller_restored (T : TokEnv) {ι : Val} {F : TokFp}
       saved.mem (saved.reg 2 + 304 + BitVec.ofNat 64 i))
     (called : HotCall setup s) (entry : Entry Drc ec s) (pre : σL.Pre T ι F s)
     (outputDisjoint : ∀ i < 16, ¬ (output ι).mem (s.reg 2 + 304 + BitVec.ofNat 64 i))
-    (run : Core.Run (ReplaceCtxRV64.stepOf cLc) (inDom Drc) s t)
+    (run : Core.Run (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cLc) (inDom Drc) s t)
     (live : t.exit = none) (pop : RestoredConv t restored) :
     restored.reg 1 = caller.reg 1 ∧ restored.reg 8 = caller.reg 8 ∧ restored.reg 2 = caller.reg 2 := by
   have sameSP : s.reg 2 = saved.reg 2 := called.sp.trans prefixSP

@@ -1,6 +1,8 @@
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Cond
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Val
 
+open NoCompiler.Logic
+
 /-!
 Conditional selects (`csel`, `csinc`, hence `cset`/`cinc`) after flags the rules know: the
 result is the first operand where the condition holds, the second (plus one) where it does not,

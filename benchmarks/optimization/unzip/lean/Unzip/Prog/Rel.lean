@@ -3,15 +3,17 @@ import Unzip.Equiv
 import Unzip.Prog.NoLoad
 import Unzip.Prog.KMiss
 
+open NoCompiler.Logic
+
 /-!
 # unzip's `.text`: the two programs and their relation
 
 The two programs are the instructions of `.text` (from `main`) in the two linked files
-(`cWL`, `cWR`; the same outside crc32) on the lowered AArch64 machine (`Ctx.step`, the
+(`cWL`, `cWR`; the same outside crc32) on the lowered AArch64 machine (`NoCompiler.Rel.Replacement.Ctx.step`, the
 permission-checked step the context checker uses). Memory may differ in crc32's bytes (`Zc`).
 -/
 namespace NoCompiler.Unzip.Prog
-open NoCompiler NoCompiler.Shared NoCompiler.Core NoCompiler.Rel.Replace NoCompiler.Unzip
+open NoCompiler NoCompiler.Shared NoCompiler.Core NoCompiler.Rel.Replacement NoCompiler.Unzip
 
 attribute [local instance] IsaLowering.decR
 
@@ -19,12 +21,12 @@ attribute [local instance] IsaLowering.decR
 def Zc (a : Word) : Prop := 0x21cb0c ≤ a.toNat ∧ a.toNat < 0x21cc30
 
 abbrev P : Shared.Perm 64 := Shared.Perm.top 64
-abbrev live : Arm64.State → Bool := NoCompiler.Rel.ReplaceCtxA64.live
+abbrev live : Arm64.State → Bool := NoCompiler.ISA.AArch64.Rel.Replacement.Context.live
 /-- The original's and the patched program's steps. -/
-abbrev SW := Ctx.step L cWL P
-abbrev SWR := Ctx.step L cWR P
-abbrev inL := Ctx.inX (L := L) C.domL live
-abbrev inR := Ctx.inX (L := L) C.domR live
+abbrev SW := NoCompiler.Rel.Replacement.Ctx.step L cWL P
+abbrev SWR := NoCompiler.Rel.Replacement.Ctx.step L cWR P
+abbrev inL := NoCompiler.Rel.Replacement.Ctx.inX (L := L) C.domL live
+abbrev inR := NoCompiler.Rel.Replacement.Ctx.inX (L := L) C.domR live
 
 /-- A set of the original's states closed under its steps: the states it reaches from `main`
     (`Reached`), or (the whole process, `Proc.lean`) those the process reaches with its image
@@ -45,7 +47,7 @@ inductive Reached (l0 : Arm64.State) : Arm64.State → Prop
 theorem Reached.closed (l0 : Arm64.State) : Closed (Reached l0) := fun _ _ h hs => h.step hs
 
 /-- The relation between the two programs. -/
-abbrev Rel (G : Arm64.State → Prop) := Ctx.Inv C live G Zc
+abbrev Rel (G : Arm64.State → Prop) := NoCompiler.Rel.Replacement.Ctx.Inv C live G Zc
 
 /-- What the context needs at a region entry `e`: the two regions' runs from related states. -/
 def RegionOk (G : Arm64.State → Prop) (e : Word) : Prop :=

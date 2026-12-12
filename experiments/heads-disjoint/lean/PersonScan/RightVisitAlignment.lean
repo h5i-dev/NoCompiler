@@ -9,7 +9,7 @@ open Person.Fast
 frame size. Every recovered right cut uses that same pointer. -/
 theorem right_cut_stack_aligned {entry s : State} {N k : Nat}
     (entrySP : aligned (entry.reg 2) 16)
-    (inv : rightNestSpec.Inv PairCellReorder.mach Lowered.isa
+    (inv : rightNestSpec.Inv PairCellReorder.mach NoCompiler.ISA.RV64.Rel.Lowered.isa
       (FirstCellInputs.blockWords entry) N k s) :
     aligned (s.reg 2) 16 := by
   obtain ⟨ρ, cut, _, _, shared, _, _, _⟩ := inv

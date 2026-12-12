@@ -88,7 +88,7 @@ elab "rq_prod_gen" : tactic => withMainContext do
 end Person.Requant.Bv
 
 set_option hygiene false in
-/-- A goal of the requant pair: unfold it to words (`goal_unfold_k`: through `Bv.evp`, which the
+/-- A goal of the requant pair: unfold it to words (`goal_unfold_k`: through `NoCompiler.ISA.RV64.Rel.Bv.evp`, which the
     kernel checks cheaply; `goal_unfold`'s `Tm.eval` proof exceeds 8 GB in the kernel), split on
     the sign of the shift amount `s` (the original shifts by `max(s, 0)`, so for `s ≥ 0` both
     products are the same term), abstract the products, `bv_decide`; where the abstraction is too

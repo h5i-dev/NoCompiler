@@ -7,6 +7,7 @@ or just `lake build Person.Requant.Goals`, before `--lean-check`) (`Person.Requa
 (`…._native.bv_decide.ax_…`), so they do not serve `--kernel`.
 -/
 import Person.Requant.Goals
+open NoCompiler.ISA.RV64.Rel
 
 open NoCompiler NoCompiler.Rel
 

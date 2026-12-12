@@ -1,4 +1,4 @@
-import NoCompiler.Rel.Composition.RegionSlice
+import NoCompiler.Deployment.Link.RegionSlice
 
 /-! Slice checks over linked images: domain containment, word embedding, layouts with padding,
 and the cases a check must reject (a modified word, a domain outside, a misplaced segment). -/

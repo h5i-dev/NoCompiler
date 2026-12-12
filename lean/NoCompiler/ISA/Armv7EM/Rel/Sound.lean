@@ -2,7 +2,7 @@ import NoCompiler.ISA.Armv7EM.Rel.SoundBase
 
 /-!
 Soundness of the ARMv7E-M symbolic step (`Armv7em.Rel.sym`) against `Armv7em.Step prof c Perm32.top`,
-delivering `Rel.Gen.Sym (mach prof) (isa prof)` for the shared relational checker `Rel.Gen`.
+delivering `NoCompiler.ISA.RV64.Rel.Gen.Sym (mach prof) (isa prof)` for the shared relational checker `NoCompiler.ISA.RV64.Rel.Gen`.
 
 Covers mixed-width Thumb-2 fetch (`Code.instr`), profile feature gates, IT placement checks,
 IT conditional execution/skipping/advance and flag suppression, 32-bit ALU/shifts/logical/mul,
@@ -193,7 +193,7 @@ theorem stepExec_sound {prof : Profile} {ld : LdOp → Tm → Tm → Tm} {ρ : E
     · simp only [hrd, ↓reduceIte] at hex ⊢
       by_cases hsf : sf = true
       · simp [hsf] at hex
-      · simp [hsf, Cov, Rel.Gen.Covers]
+      · simp [hsf, Cov, NoCompiler.ISA.RV64.Rel.Gen.Covers]
     · simp only [hrd, Bool.false_eq_true, ↓reduceIte, Option.some.injEq] at hex ⊢
       subst hex
       have hrm := rd32_W hrep hp rm
@@ -246,7 +246,7 @@ theorem stepExec_sound {prof : Profile} {ld : LdOp → Tm → Tm → Tm} {ρ : E
     dsimp only [stepExec]
     by_cases hrd : (rd == Reg4.pc) = true
     · simp [hrd] at hex
-    · simpa [hrd, Cov, Rel.Gen.Covers]
+    · simpa [hrd, Cov, NoCompiler.ISA.RV64.Rel.Gen.Covers]
   | addImm rd rn imm sf sup width =>
     dsimp only [stepExec]
     by_cases hrd : (rd == Reg4.pc) = true
@@ -805,7 +805,7 @@ theorem stepExec_sound {prof : Profile} {ld : LdOp → Tm → Tm → Tm} {ρ : E
     dsimp only [stepExec]
     by_cases hbad : (firstCond == 0xF#4 || mask == 0#4) = true
     · simp [hbad] at hex
-    · simpa [hbad, Cov, Rel.Gen.Covers]
+    · simpa [hbad, Cov, NoCompiler.ISA.RV64.Rel.Gen.Covers]
   | fpUnsupported _ => simp at hex
   | sysUnsupported _ _ => simp at hex
   | _ => exact trivial
@@ -1690,9 +1690,9 @@ private theorem onStuck_sound {prof : Profile} {ρ : Env} {t : State}
     (hfallback : Cov prof ρ t (fallback ())) : Cov prof ρ t (onStuck result fallback) := by
   cases result <;> assumption
 
-/-! ## `Rel.Gen.Sym` instance -/
+/-! ## `NoCompiler.ISA.RV64.Rel.Gen.Sym` instance -/
 
-theorem sym_sound (prof : Profile) : Rel.Gen.Sym (mach prof) (isa prof) where
+theorem sym_sound (prof : Profile) : NoCompiler.ISA.RV64.Rel.Gen.Sym (mach prof) (isa prof) where
   ra_lt := by dsimp [isa]; decide
   sp_lt := by dsimp [isa]; decide
   inDom_iff := fun _ _ => decide_eq_true_iff
@@ -1743,12 +1743,12 @@ theorem sym_sound (prof : Profile) : Rel.Gen.Sym (mach prof) (isa prof) where
                   cases hres : stepExec ld p true ((p.truncate 32 + BitVec.ofNat 32 i.width).zeroExtend 64)
                       (State.itAdvance s.itState) i σ with
                   | next σT =>
-                    simp only [Rel.Gen.Covers]
+                    simp only [NoCompiler.ISA.RV64.Rel.Gen.Covers]
                     by_cases hcond : condHolds s.currentCond s.flagN s.flagZ s.flagC s.flagV = true
                     · left
                       refine ⟨by rw [hcB, hcond], ?_⟩
                       have hcov := stepExec_sound hld hrep hp hfeat hillegF (Or.inr hcond) hex
-                      simp only [hin, ↓reduceIte, hres, Cov, Rel.Gen.Covers] at hcov
+                      simp only [hin, ↓reduceIte, hres, Cov, NoCompiler.ISA.RV64.Rel.Gen.Covers] at hcov
                       exact hcov
                     · right
                       have hcondF : condHolds s.currentCond s.flagN s.flagZ s.flagC s.flagV = false :=

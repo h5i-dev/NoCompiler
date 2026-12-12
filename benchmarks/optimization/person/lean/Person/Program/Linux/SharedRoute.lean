@@ -1,12 +1,13 @@
 import Person.Program.Linux.Launch
 import NoCompiler.Deployment.Linux.OutcomeCoupling
+open NoCompiler.ISA.RV64.Rel
 
 /-! Checked rules for the shared phase. Paired startup can apply them to
 ordinary code and corresponding OS answers without replaying a
 particular syscall trace. -/
 namespace Person.Program.Linux
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.Replace
-open NoCompiler.Rel.LinuxProcess NoCompiler.Rel.ReplaceMixed
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Replacement
+open NoCompiler.Deployment.Linux NoCompiler.Deployment.RV64
 open Person.Program.Replacement.OneShot.Elf (Zp Zall)
 
 theorem shared_syscall_rule {OS : Type} {model : Model OS}

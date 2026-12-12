@@ -1,4 +1,4 @@
-import NoCompiler.Rel.Replacement.Context.AArch64
+import NoCompiler.ISA.AArch64.Rel.Replacement.Context
 
 /-!
 # Every word of `.text` is an instruction of the profile

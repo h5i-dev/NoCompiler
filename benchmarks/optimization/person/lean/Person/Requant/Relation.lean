@@ -1,4 +1,5 @@
 import Person.Requant.Defs
+open NoCompiler.ISA.RV64.Rel
 
 /-! person requant, fast candidate at 0x8dbf4: the path check (`checkVH`, the table and the hand
 goals) by `native_decide` (`nocompiler.native`; native axioms `rel_ok._native.native_decide.ax_…`:

@@ -1,4 +1,5 @@
 import Person.Program.Dispatch.Process
+open NoCompiler.ISA.RV64.Rel
 
 /-! # The op resolver's registration records and its lookup
 
@@ -7,7 +8,7 @@ insertion that copies the ConvEval callback, and a live resolver lookup (`Lookup
 the callback returned, `lookup_process`). -/
 
 namespace Person.Program.Dispatch.ResolverRegistration
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.Rel.ReplaceMixed NoCompiler.Rel.ReplaceMixedElf
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf
 open Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse
 open Person.Program.Caller.Provenance Person.Program.Tensor.EvalFrame
 set_option maxRecDepth 12000
@@ -166,7 +167,7 @@ private theorem copied_frame (s : State) {x : Word}
 private theorem copy_replay {site : AddSite} {s t : State}
     (pc : s.pc = site.copyPC) (live : s.exit = none) (link : aligned (s.reg 1) 4)
     (bounded : (s.reg 10).toNat < 5) (known : site = .conv2d → Registered s.mem (s.reg 2))
-    (run : Core.Run (ReplaceCtxRV64.stepOf (codeAt site)) (inDom (copyDomain site)) s t) :
+    (run : Core.Run (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf (codeAt site)) (inDom (copyDomain site)) s t) :
     CopiedAt site s t := by
   have rep := Gen.entrySide_rep (M := mach (codeAt site)) 1 s site.copyPC pc live trivial
   obtain ⟨_, counted⟩ := Core.Run.toN run
@@ -219,14 +220,14 @@ theorem binding {img : RV64Mixed.Image} (site : AddSite)
 
 theorem copy_at_site {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
-    {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s t : LinuxProcess.Config OS}
+    {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {s t : NoCompiler.Deployment.Linux.Config OS}
     {site : AddSite}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (pc : s.cpu.integer.pc = site.copyPC) (live : s.cpu.integer.exit = none)
     (link : aligned (s.cpu.integer.reg 1) 4)
     (bounded : (s.cpu.integer.reg 10).toNat < 5)
     (known : site = .conv2d → Registered s.cpu.integer.mem (s.cpu.integer.reg 2))
-    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+    (run : Core.Run (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
       (fun c => inDom (copyDomain site) c.cpu.integer) s t) :
     CopiedAt site s.cpu.integer t.cpu.integer := by
   have align : aligned site.copyPC 4 := by cases site <;> decide
@@ -239,13 +240,13 @@ theorem copy_at_site {OS : Type} {img : RV64Mixed.Image}
 from the temporary record into the allocated 56-byte registration slot. -/
 theorem copy_into_resolver {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
-    {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s t : LinuxProcess.Config OS}
+    {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {s t : NoCompiler.Deployment.Linux.Config OS}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (pc : s.cpu.integer.pc = entry) (live : s.cpu.integer.exit = none)
     (link : aligned (s.cpu.integer.reg 1) 4)
     (bounded : (s.cpu.integer.reg 10).toNat < 5)
     (known : Registered s.cpu.integer.mem (s.cpu.integer.reg 2))
-    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+    (run : Core.Run (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
       (fun c => inDom domain c.cpu.integer) s t) :
     Copied s.cpu.integer t.cpu.integer :=
   copy_at_site (site := .conv2d) image pc live link bounded (fun _ => known) run
@@ -451,7 +452,7 @@ live slot bearing the queried operation tag. -/
 theorem lookup_tag {s t : State}
     (pc : s.pc = entry) (live : s.exit = none) (link : aligned (s.reg 1) 4)
     (size : (loadVal .lwu s.mem (s.reg 10 + 288)).toNat ≤ 5)
-    (run : Core.Run (ReplaceCtxRV64.stepOf code) (inDom domain) s t) :
+    (run : Core.Run (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf code) (inDom domain) s t) :
     t.mem = s.mem ∧ t.reg 1 = s.reg 1 ∧ t.reg 8 = s.reg 8 ∧ t.reg 2 = s.reg 2 ∧ t.exit = none ∧
       ((t.pc = 0x84dbc ∧ t.reg 10 = 0 ∧ NotPresent s) ∨ (t.pc = 0x84dc4 ∧
         ∃ k < (loadVal .lwu s.mem (s.reg 10 + 288)).toNat,
@@ -529,7 +530,7 @@ theorem lookup {s t : State}
     (pc : s.pc = entry) (live : s.exit = none) (link : aligned (s.reg 1) 4)
     (key : s.reg 11 = 3) (size : (loadVal .lwu s.mem (s.reg 10 + 288)).toNat ≤ 5)
     (registry : registeredConv s)
-    (run : Core.Run (ReplaceCtxRV64.stepOf code) (inDom domain) s t) :
+    (run : Core.Run (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf code) (inDom domain) s t) :
     t.mem = s.mem ∧ t.reg 1 = s.reg 1 ∧ t.reg 8 = s.reg 8 ∧
       ((t.pc = 0x84dbc ∧ t.reg 10 = 0) ∨ (t.pc = 0x84dc4 ∧ Registered t.mem (t.reg 10))) := by
   obtain ⟨mem, ra, slot, _, _, result⟩ := lookup_tag pc live link size run
@@ -608,14 +609,14 @@ private theorem bindLookup {img : RV64Mixed.Image}
 linked caller supplied the aligned continuation. -/
 theorem lookup_tag_process {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
-    {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s ret t : LinuxProcess.Config OS}
+    {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {s ret t : NoCompiler.Deployment.Linux.Config OS}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (pc : s.cpu.integer.pc = entry) (live : s.cpu.integer.exit = none)
     (link : aligned (s.cpu.integer.reg 1) 4)
     (size : (loadVal .lwu s.cpu.integer.mem (s.cpu.integer.reg 10 + 288)).toNat ≤ 5)
-    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+    (run : Core.Run (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
       (fun c => inDom domain c.cpu.integer) s ret)
-    (edge : LinuxProcess.Next (LinuxProcess.Step img perm exec syscall) ret t) :
+    (edge : NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall) ret t) :
     t.cpu.integer.pc = s.cpu.integer.reg 1 ∧ t.cpu.integer.mem = s.cpu.integer.mem ∧
       t.cpu.integer.reg 8 = s.cpu.integer.reg 8 ∧ t.cpu.integer.reg 2 = s.cpu.integer.reg 2 ∧
       t.cpu.integer.exit = none ∧ t.cpu.integer.reg 1 = s.cpu.integer.reg 1 ∧
@@ -661,16 +662,16 @@ theorem lookup_tag_process {OS : Type} {img : RV64Mixed.Image}
 edge of FindOp back into the node population routine. -/
 theorem lookup_process {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
-    {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s ret t : LinuxProcess.Config OS}
+    {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {s ret t : NoCompiler.Deployment.Linux.Config OS}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (pc : s.cpu.integer.pc = entry) (live : s.cpu.integer.exit = none)
     (link : s.cpu.integer.reg 1 = 0x8a844)
     (key : s.cpu.integer.reg 11 = 3)
     (size : (loadVal .lwu s.cpu.integer.mem (s.cpu.integer.reg 10 + 288)).toNat ≤ 5)
     (registry : registeredConv s.cpu.integer)
-    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+    (run : Core.Run (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
       (fun c => inDom domain c.cpu.integer) s ret)
-    (edge : LinuxProcess.Next (LinuxProcess.Step img perm exec syscall) ret t) :
+    (edge : NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall) ret t) :
     t.cpu.integer.pc = 0x8a844 ∧ t.cpu.integer.mem = s.cpu.integer.mem ∧
       t.cpu.integer.reg 8 = s.cpu.integer.reg 8 ∧
       (t.cpu.integer.reg 10 = 0 ∨ Registered t.cpu.integer.mem (t.cpu.integer.reg 10)) := by

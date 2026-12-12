@@ -19,20 +19,21 @@ profile, a wrong instruction-width layout, and a clobbered callee-saved register
 -/
 namespace RelTests.Armv7emTyped
 open NoCompiler NoCompiler.Armv7em
-open NoCompiler.Typed (Sig IExpr Constr)
+open NoCompiler.Typed (Sig)
+open NoCompiler.Logic (IExpr Constr)
 
 /-- `lr`, `r4`..`r11`, `sp` ↦ entry variables 2..11 (params use 0 and 1). -/
-def regVar : List (Reg4 × Typed.Var) :=
+def regVar : List (Reg4 × Logic.Var) :=
   [(14, 2), (4, 3), (5, 4), (6, 5), (7, 6), (8, 7), (9, 8), (10, 9), (11, 10), (13, 11)]
 
 def kept : List (Reg4 × IExpr) := regVar.map fun (r, v) => (r, .var v)
 
-def v (x : Typed.Var) : IExpr := ⟨0, [(1, x)]⟩
+def v (x : Logic.Var) : IExpr := ⟨0, [(1, x)]⟩
 
 /-- 4-aligned, no other assumption. -/
 def aligned2 : Constr := .and (.dvd 4 (v 0)) (.dvd 4 (v 1))
 
-def bytes (x : Typed.Var) (n : Int) (m : Typed.Mode) : Typed.Borrow :=
+def bytes (x : Logic.Var) (n : Int) (m : Typed.Mode) : Typed.Borrow :=
   ⟨⟨.tt, .bytes ⟨v x, ⟨n, []⟩, m, false, []⟩⟩, []⟩
 
 def sigCopy : Sig :=
@@ -221,7 +222,7 @@ private theorem reset_disjoint :
 /-- Call-crossing `Generic.reach_frames` point invariant on the real linked Cortex-M4 ELF:
     every in-domain state reached from `reset` (across `bl copy_pair` and `bx lr`) satisfies the
     active frame's checked point type with a valid call stack. -/
-theorem reset_m4_reach_frames {T : TokEnv32} {ιp : Typed.Val} {F : TokFp32} {s0 u : Armv7em.State}
+theorem reset_m4_reach_frames {T : TokEnv32} {ιp : Logic.Val} {F : TokFp32} {s0 u : Armv7em.State}
     (he : Entry resetDom fnReset.entry s0) (hpre : Sig32.Pre sigReset T ιp F s0)
     (hprot : Protected CortexM4Kernels.image ((Sig32.spec sigReset T).perm (ιp, F) s0))
     (hs : Core.Steps (Step Profile.base CortexM4Kernels.image Perm32.top) (InD resetDom) s0 u)
@@ -231,22 +232,22 @@ theorem reset_m4_reach_frames {T : TokEnv32} {ιp : Typed.Val} {F : TokFp32} {s0
       PointStack T CortexM4Kernels.image resetTable resetDom frame stack :=
   reach_closed_program prog_m4 reset_in_table he hpre hprot hs hin
 
-/-- Call-crossing `Rel.Gen.PointsHold` projection on both real linked Cortex-M4 and Cortex-M7 ELFs. -/
-theorem reset_m4_points_hold {T : TokEnv32} {ιp : Typed.Val} {F : TokFp32} {s0 : Armv7em.State}
+/-- Call-crossing `NoCompiler.ISA.RV64.Rel.Gen.PointsHold` projection on both real linked Cortex-M4 and Cortex-M7 ELFs. -/
+theorem reset_m4_points_hold {T : TokEnv32} {ιp : Logic.Val} {F : TokFp32} {s0 : Armv7em.State}
     {w : Nat → Word}
     (he : Entry resetDom fnReset.entry s0) (hpre : Sig32.Pre sigReset T ιp F s0)
     (hprot : Protected CortexM4Kernels.image ((Sig32.spec sigReset T).perm (ιp, F) s0)) :
-    NoCompiler.Rel.Gen.PointsHold (M := Armv7em.Rel.mach Profile.base)
+    NoCompiler.ISA.RV64.Rel.Gen.PointsHold (M := Armv7em.Rel.mach Profile.base)
       (Armv7em.Rel.linkedViewAt (Armv7em.Rel.linkedOwner (resetTable.map Prod.fst)))
       CortexM4Kernels.image resetDom s0 w :=
   Armv7em.Rel.points_of_closed_program prog_m4 reset_in_table he hpre hprot
     reset_covers reset_disjoint
 
-theorem reset_m7_points_hold {T : TokEnv32} {ιp : Typed.Val} {F : TokFp32} {s0 : Armv7em.State}
+theorem reset_m7_points_hold {T : TokEnv32} {ιp : Logic.Val} {F : TokFp32} {s0 : Armv7em.State}
     {w : Nat → Word}
     (he : Entry resetDom fnReset.entry s0) (hpre : Sig32.Pre sigReset T ιp F s0)
     (hprot : Protected CortexM7Kernels.image ((Sig32.spec sigReset T).perm (ιp, F) s0)) :
-    NoCompiler.Rel.Gen.PointsHold (M := Armv7em.Rel.mach Profile.base)
+    NoCompiler.ISA.RV64.Rel.Gen.PointsHold (M := Armv7em.Rel.mach Profile.base)
       (Armv7em.Rel.linkedViewAt (Armv7em.Rel.linkedOwner (resetTable.map Prod.fst)))
       CortexM7Kernels.image resetDom s0 w :=
   Armv7em.Rel.points_of_closed_program prog_m7 reset_in_table he hpre hprot

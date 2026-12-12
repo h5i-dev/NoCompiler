@@ -1,11 +1,12 @@
-import NoCompiler.Rel.Replacement.Mixed.Liveness.DeadStack
+import NoCompiler.Deployment.RV64.Liveness.DeadStack
+open NoCompiler.ISA.RV64.Rel
 
 /-! # ConvPerChannel's fast path in the mixed images, from a region equivalence
 
 `Person.ConvHot.FastEquiv` (the hot patch's fast path: with the guard true, every finished run of
 the original inside `Drc` is matched by one of the patched image) follows from an equivalence of
 the two codes on `Drc` over the integer machine (`RegionEqVZ`, with the guard in its
-precondition), as the in-place rule's segment does (`ReplaceMixed.simW`, through
+precondition), as the in-place rule's segment does (`NoCompiler.Deployment.RV64.simW`, through
 `regionSegEqZ`): the images hold the codes (`bindB`), the dead maps are empty at the entry, and
 the scans' exit facts (`ExitHyp`, `ExitStackHyp`) turn the region's agreement into the dead maps'.
 
@@ -14,9 +15,9 @@ the region runs, `G` the guard), so `ConvHot` applies it as is.
 -/
 
 namespace Person.Conv.FastPath.Equiv
-open NoCompiler NoCompiler.Shared NoCompiler.Rel NoCompiler.Rel.Replace NoCompiler.Rel.ReplaceMixed
+open NoCompiler NoCompiler.Shared NoCompiler.Rel NoCompiler.Rel.Replacement NoCompiler.Deployment.RV64
 open NoCompiler.Rel.RV64Mixed (Image)
-open NoCompiler.Rel.ReplaceCtxRV64 (SysEnv)
+open NoCompiler.ISA.RV64.Rel.Replacement.Context (SysEnv)
 
 theorem fastEquiv_of_regionEqVZ {E : SysEnv} {imgL imgR : Image} {P : Dom} {s0 : RV64Mixed.State}
     {Z : Word → Prop} {K : DeadMap} {S : StackMap} {cL cR : Code} {Dc D : Dom} {e : Word}

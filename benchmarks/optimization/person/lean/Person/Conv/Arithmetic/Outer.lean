@@ -16,7 +16,7 @@ cut the general checker runs on to the returns.
 * the one cut: the block's own entry cut (`BCI.entryC`), so `Block.entryOk` there is immediate.
 -/
 namespace Person.ConvReorder
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.Rel.Reorder
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
 
 /-- pre-l.cert's names at the entry: `PR`/`IS`/`FS` are `a0`/`a3`/`a5`; `a1 a2 a4 a6 ra` are
     themselves; `var 2` is the frame's `sp` (the entry `sp` less `0x950`); the rest (the shapes'
@@ -38,6 +38,6 @@ def keepX : List Reg := [1, 2, 8, 9, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27]
 
 /-- The outer certificate: the entry facts and the block's entry cut. Zone: both frames below the
     entry `sp` (L's `0x950`, R's wrapper and body frames). -/
-def X : Cert := { outs := [], zone := 0x1000, pre := preX, cuts := [BCI.entryC Lowered.isa.ra] }
+def X : Cert := { outs := [], zone := 0x1000, pre := preX, cuts := [BCI.entryC NoCompiler.ISA.RV64.Rel.Lowered.isa.ra] }
 
 end Person.ConvReorder

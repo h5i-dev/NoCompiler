@@ -1,6 +1,6 @@
 import NoCompiler.ISA.AArch64.Rel.Dag
-import NoCompiler.Rel.Symbolic.DagSound
-import NoCompiler.Rel.Symbolic.DagNSound
+import NoCompiler.ISA.RV64.Rel.Dag.Sound
+import NoCompiler.ISA.RV64.Rel.Dag.NSound
 
 /-!
 # Soundness of the AArch64 shared-graph checker (`dagA_sound`)
@@ -19,7 +19,7 @@ instruction here produces a side that agrees with the one the symbolic step prod
 -/
 namespace NoCompiler.A64.Rel.Dag
 open NoCompiler NoCompiler.Rel Arm64
-open NoCompiler.Rel.Dag (Lin insT sumT carryW wrOf memOf eval_const eval_atom eval_add eval_scale
+open NoCompiler.ISA.RV64.Rel.Dag (Lin insT sumT carryW wrOf memOf eval_const eval_atom eval_add eval_scale
   eval_sub eval_isConst Lin.eval_congr carry_ult carryW_comm)
 
 /-! ## Atoms and tables -/
@@ -166,7 +166,7 @@ theorem sumT_toNat_le (v : Nat → Word) (B : Array Nat) :
 
 theorem linUb_sound {v : Nat → Word} {B : Array Nat} (x : Lin) (h : BndOn v B x.refs) :
     (x.eval v).toNat ≤ linUb B x := by
-  unfold linUb NoCompiler.Rel.Dag.Lin.upperBound
+  unfold linUb NoCompiler.ISA.RV64.Rel.Dag.Lin.upperBound
   simp only
   split
   · rename_i hs
@@ -202,7 +202,7 @@ theorem keeps_sound {m : Word} {u : Nat} (h : keeps m u = true) {x : Word} (hx :
     simp [this]
 
 theorem mulhUU_toNat' (x y : Word) : (mulhUU x y).toNat = x.toNat * y.toNat / 2 ^ 64 :=
-  NoCompiler.Rel.DagN.mulhUU_toNat x y
+  NoCompiler.ISA.RV64.Rel.DagN.mulhUU_toNat x y
 
 theorem natSum_le (v : Nat → Word) (B : Array Nat) :
     ∀ is : List Nat, BndOn v B is → natSum v is ≤ (is.map fun i => B.getD i top).sum
@@ -223,7 +223,7 @@ theorem atomUb_sound (e : Nat → Word) (m : Mem) {v : Nat → Word} {B : Array 
   | init op a =>
     cases op <;> simp only [atomUb] <;> try exact toNat_le_top _
     simp only [aeval, loadVal, read8, BitVec.toNat_ofNat]
-    have := NoCompiler.Rel.Gen.readLE_lt' m 1 (a.eval v)
+    have := NoCompiler.ISA.RV64.Rel.Gen.readLE_lt' m 1 (a.eval v)
     omega
   | ovf is =>
     simp only [aeval, atomUb, BitVec.toNat_ofNat]
@@ -530,18 +530,18 @@ theorem entryAt_eval {T : Array Atom} (hT : Prefix T F) (i r : Nat)
 
 theorem baseOf_eval {T : Array Atom} (hT : Prefix T F) {a : Lin} {r : Nat} {k : Word}
     (h : baseOf T a = some (r, k)) : a.eval (avals e m F) = e r + k :=
-  NoCompiler.Rel.Dag.baseOfWith_eval (entryAt_eval e m hw hT) h
+  NoCompiler.ISA.RV64.Rel.Dag.baseOfWith_eval (entryAt_eval e m hw hT) h
 
 end
 
 theorem regionOf_spec {R : List DRegion} {r : Nat} {k : Word} {n i : Nat}
     (h : regionOf R r k n = some i) :
     ∃ hi : i < R.length, R[i].1 = r ∧ (k - R[i].2.1).toNat + n ≤ R[i].2.2.1 :=
-  NoCompiler.Rel.Dag.regionOf_spec h
+  NoCompiler.ISA.RV64.Rel.Dag.regionOf_spec h
 
 /-- The entry registers (31 is sp) and memory of a state, the atoms' `e` and `m`. -/
-abbrev eOf (s0 : Arm64.State) : Nat → Word := (Rel.Gen.entryEnv (M := mach) s0).w
-abbrev mOf (s0 : Arm64.State) : Mem := (Rel.Gen.entryEnv (M := mach) s0).m 0
+abbrev eOf (s0 : Arm64.State) : Nat → Word := (NoCompiler.ISA.RV64.Rel.Gen.entryEnv (M := mach) s0).w
+abbrev mOf (s0 : Arm64.State) : Mem := (NoCompiler.ISA.RV64.Rel.Gen.entryEnv (M := mach) s0).m 0
 
 section
 variable (s0 : Arm64.State) {F : Array Atom} {B : Array Nat} (hw : wfTab F B = true)
@@ -552,7 +552,7 @@ theorem misses_spec {T : Array Atom} (hT : Prefix T F) {a b : Lin} {n w : Nat} (
     (h : misses T R a n b w = true) :
     ∀ i < n, w ≤ (a.eval (avals (eOf s0) (mOf s0) F) + BitVec.ofNat 64 i -
       b.eval (avals (eOf s0) (mOf s0) F)).toNat :=
-  NoCompiler.Rel.Dag.missesWith_spec (entryAt_eval (eOf s0) (mOf s0) hw hT) hR hn h
+  NoCompiler.ISA.RV64.Rel.Dag.missesWith_spec (entryAt_eval (eOf s0) (mOf s0) hw hT) hR hn h
 
 end
 

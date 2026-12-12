@@ -1,6 +1,7 @@
 import PersonScan.TypedPackLinux
 import Person.Fast.FirstCellInputs
 import Person.Fast.FirstCellEnv
+open NoCompiler.ISA.RV64.Rel
 
 /-! Transport the checked saved words back through setup and the
 candidate's outer patch frame to the common convolution entry. -/

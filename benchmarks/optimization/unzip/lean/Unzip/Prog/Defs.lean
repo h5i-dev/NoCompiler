@@ -1,4 +1,4 @@
-import NoCompiler.Rel.Replacement.Context.AArch64
+import NoCompiler.ISA.AArch64.Rel.Replacement.Context
 import NoCompiler.Rel.Replacement.Context.Seg
 
 /-!
@@ -9,10 +9,10 @@ The generated modules (`gen/ctx.py`: `S*.lean` the segments, `Table.lean` the se
 may differ at its pc (bit `r`: `x<r>`; bit 31: the flags); everything else agrees.
 -/
 namespace NoCompiler.Unzip.Prog
-open NoCompiler NoCompiler.Shared NoCompiler.Rel.Replace
+open NoCompiler NoCompiler.Shared NoCompiler.Rel.Replacement
 open NoCompiler.A64.Lower (Slot)
 
-abbrev L : IsaLowering 64 := NoCompiler.Rel.ReplaceCtxA64.L
+abbrev L : IsaLowering 64 := NoCompiler.ISA.AArch64.Rel.Replacement.Context.L
 
 instance : DecidableEq L.Instr := inferInstanceAs (DecidableEq Arm64.Instr)
 

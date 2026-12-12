@@ -6,7 +6,7 @@ namespace Person.Fast
 
 namespace PersonFinalMatches
 set_option maxRecDepth 12000
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen PersonReplayChecks
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen PersonReplayChecks
 open Person.Conv.FinalImage
 
 theorem fetchIndex {c : Code} {pc : Word} {word : BitVec 32}

@@ -1,6 +1,7 @@
 import NoCompiler.Deployment.Linux.Readlink
 
-namespace NoCompiler.Rel.LinuxProcess.GetRandom
+namespace NoCompiler.Deployment.Linux.GetRandom
+open NoCompiler.Rel
 
 /-- Nonblocking urandom reads within the full-return size bound. -/
 def Request (s : State) : Prop :=
@@ -13,7 +14,7 @@ inductive Call {OS : Type} (initialized : Bool) (permissions : OS → Perm)
   | ready (request : Request s) (isReady : initialized = true) (bytes : List Byte)
       (length : bytes.length = (s.reg 11).toNat)
       (writable : (permissions os).canWrite (s.reg 10) bytes.length) :
-      Call initialized permissions os s (.returned os (Readlink.output (s.reg 10) bytes) [])
+      Call initialized permissions os s (.returned os (NoCompiler.Deployment.Linux.Readlink.output (s.reg 10) bytes) [])
   | notReady (request : Request s) (isReady : initialized = false) :
       Call initialized permissions os s (.returned os ⟨-(11 : Word), [], [], [], []⟩ [])
 
@@ -22,7 +23,7 @@ theorem match_call {OS : Type} {initialized : Bool} {permissions : OS → Perm}
     (reply : Call initialized permissions l s out)
     (right : Request t) (count : s.reg 11 = t.reg 11)
     (writable : (permissions r).canWrite (t.reg 10) (t.reg 11).toNat) :
-    ∃ other, Call initialized permissions r t other ∧ Readlink.Matched out other := by
+    ∃ other, Call initialized permissions r t other ∧ NoCompiler.Deployment.Linux.Readlink.Matched out other := by
   cases reply with
   | ready _ yes bytes length _ =>
     refine ⟨_, .ready right yes bytes (length.trans (congrArg BitVec.toNat count)) ?_,
@@ -34,4 +35,4 @@ theorem match_call {OS : Type} {initialized : Bool} {permissions : OS → Perm}
 
 #print axioms match_call
 
-end NoCompiler.Rel.LinuxProcess.GetRandom
+end NoCompiler.Deployment.Linux.GetRandom

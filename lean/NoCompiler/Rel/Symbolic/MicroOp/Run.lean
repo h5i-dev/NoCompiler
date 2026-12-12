@@ -3,7 +3,7 @@ import NoCompiler.Shared.MOp
 /-!
 Symbolic execution of lowered instructions for relational checking. The symbolic domain
 supplies the representation and primitive operations. The common runner handles sequencing
-and conditionals. It exposes at most one unresolved branch per instruction to Rel.Gen.
+and conditionals. It exposes at most one unresolved branch per instruction to NoCompiler.ISA.RV64.Rel.Gen.
 -/
 namespace NoCompiler.Rel.Symbolic.MicroOp
 

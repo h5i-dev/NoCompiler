@@ -18,14 +18,14 @@ theorem right_visit_exit_edge {w : Nat → Word} {s : State}
     (ra : aligned (s.reg 1) 4) (depth : (0#64).slt (s.reg 26) = true)
     (stack : s.reg 2 = w 2)
     (last : RightCellReplay.NextPair.pairRemains s = false) :
-    RightCellReplay.Prefix s (fun u => R.Exit M Lowered.isa w u ∧
-      ∀ x, ¬ R.WZ Lowered.isa w x → u.mem x = s.mem x) := by
+    RightCellReplay.Prefix s (fun u => R.Exit M NoCompiler.ISA.RV64.Rel.Lowered.isa w u ∧
+      ∀ x, ¬ R.WZ NoCompiler.ISA.RV64.Rel.Lowered.isa w x → u.mem x = s.mem x) := by
   intro n finish run
   obtain ⟨u, m, ⟨atExit, active, sp, frame⟩, took, less, tail⟩ :=
     RightCellReplay.NextPair.repack_or_exit pc live ra depth run
   rw [last] at atExit
   change u.pc = 0x10e518 at atExit
-  have exit : R.Exit M Lowered.isa w u := by
+  have exit : R.Exit M NoCompiler.ISA.RV64.Rel.Lowered.isa w u := by
     refine ⟨atExit, active, ?_⟩
     intro C identified
     obtain rfl : (R.exitC.getD default) = C := by rw [identified]; rfl

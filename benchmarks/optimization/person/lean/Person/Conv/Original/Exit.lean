@@ -1,7 +1,8 @@
 import Person.Conv.Original.Meets
 import Person.Program.Replacement.Hot
-import NoCompiler.Rel.Composition.RegionSlice
-import NoCompiler.Rel.Composition.CallProof
+import NoCompiler.Deployment.Link.RegionSlice
+import NoCompiler.ISA.RV64.Rel.Composition.CallProof
+open NoCompiler.ISA.RV64.Rel
 
 /-! # The original conv's runs in the hot region, from its typing
 
@@ -10,9 +11,9 @@ entry of the hot region `Drc` with conv's precondition, a run in `Drc` that ends
 signature says: back at `ra`, `sp` and the callee-saved registers as at the entry (`Done`). -/
 
 namespace Person.Conv.Original.Exit
-open NoCompiler NoCompiler.Shared NoCompiler.Typed NoCompiler.Rel NoCompiler.Rel.Replace
-open NoCompiler.Rel.ReplaceMixed
-open NoCompiler.Rel.ReplaceCtxRV64 (stepOf)
+open NoCompiler NoCompiler.Shared NoCompiler.Typed NoCompiler.Rel NoCompiler.Rel.Replacement
+open NoCompiler.Deployment.RV64
+open NoCompiler.ISA.RV64.Rel.Replacement.Context (stepOf)
 open Person.ConvHot (Drc ec)
 
 abbrev σL : Sig := Person.Conv.FinalImage.σL

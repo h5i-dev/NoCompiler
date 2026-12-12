@@ -1,12 +1,14 @@
-import NoCompiler.Rel.Replacement.Mixed.ControlFlow.Cfi
+import NoCompiler.Deployment.RV64.ControlFlow.Cfi
 import NoCompiler.ISA.RV64.Rel.LoweredSound
+open NoCompiler.ISA.RV64.Rel
 
 /-! Replay of straight-line mixed-width RV64 blocks. The schedule locates
 real instructions. The existing lowering and symbolic interpreter prove
 their register and memory effects. -/
-namespace NoCompiler.Rel.RV64MixedBlock
+namespace NoCompiler.ISA.RV64.Rel.MixedBlock
+open NoCompiler.Rel
 
-open NoCompiler.Shared NoCompiler.Rel.ReplaceMixed
+open NoCompiler.Shared NoCompiler.Deployment.RV64
 open NoCompiler.RV64.Lower (view sem evs)
 open NoCompiler.RV64.Lower.Mixed (lowerInt outM lowerInt_run)
 
@@ -116,16 +118,16 @@ theorem checked_congr {f g : Word → Option (RV64Mixed.Width × BitVec 32)}
     simp only [checked, agree row (List.mem_cons_self ..),
       ih (fun r hr => agree r (.tail _ hr))]
 
-def symbolic (rows : List Row) (fuel : Nat) (entry : Side) : NoCompiler.Rel.Symbolic.MicroOp.Result Tm Lowered.FlowState :=
-  (Lowered.flow (fun op m a => nf (.ld op m a))).run fuel false (operations rows) { side := entry }
+def symbolic (rows : List Row) (fuel : Nat) (entry : Side) : NoCompiler.Rel.Symbolic.MicroOp.Result Tm NoCompiler.ISA.RV64.Rel.Lowered.FlowState :=
+  (NoCompiler.ISA.RV64.Rel.Lowered.flow (fun op m a => nf (.ld op m a))).run fuel false (operations rows) { side := entry }
 
 /-- Reuse the normal RV64 symbolic interpretation at either instruction width. -/
 theorem symbolic_sound {rows : List Row} {fuel : Nat} {σ : Side} {ρ : Env} {s t : State}
-    {events : List (Ev 64)} (hrep : Gen.Rep Lowered.mach 1 ρ σ s)
+    {events : List (Ev 64)} (hrep : Gen.Rep NoCompiler.ISA.RV64.Rel.Lowered.mach 1 ρ σ s)
     (hret : aligned (ρ.w 1) 4) (lowered : MOp.run sem (operations rows) (view s) = (.ok (view t), events)) :
-    (symbolic rows fuel σ).covers (fun cond => cond.B ρ) (fun q => Lowered.Holds ρ q (view t)) :=
-  NoCompiler.Rel.Symbolic.MicroOp.Symbolic.run_sound (Lowered.flow_sound (fun op m a => nf_eval ρ (.ld op m a)))
-    fuel false (Lowered.holds_init hrep hret) lowered
+    (symbolic rows fuel σ).covers (fun cond => cond.B ρ) (fun q => NoCompiler.ISA.RV64.Rel.Lowered.Holds ρ q (view t)) :=
+  NoCompiler.Rel.Symbolic.MicroOp.Symbolic.run_sound (NoCompiler.ISA.RV64.Rel.Lowered.flow_sound (fun op m a => nf_eval ρ (.ld op m a)))
+    fuel false (NoCompiler.ISA.RV64.Rel.Lowered.holds_init hrep hret) lowered
 
 /-- A straight block has a concrete successor PC. The symbolic runner's
 internal return-address placeholder can be zero even when the real link is
@@ -134,12 +136,12 @@ def blockSide (entry : Word) : Side :=
   ⟨some entry, fun r => .var (if r = 1 then 63 else r), .mvar 0⟩
 
 def blockEnv (s : State) : Env :=
-  { Gen.entryEnv (M := Lowered.mach) s with w := fun r =>
+  { Gen.entryEnv (M := NoCompiler.ISA.RV64.Rel.Lowered.mach) s with w := fun r =>
       if r = 1 then 0 else if r = 63 then s.reg 1 else regN s r }
 
 private theorem blockRep {s : State} {entry : Word}
     (pc : s.pc = entry) (live : s.exit = none) :
-    Gen.Rep Lowered.mach 1 (blockEnv s) (blockSide entry) s := by
+    Gen.Rep NoCompiler.ISA.RV64.Rel.Lowered.mach 1 (blockEnv s) (blockSide entry) s := by
   refine ⟨pc, live, ?_, ?_, rfl, trivial⟩
   · intro r bound
     change regN s r = (Tm.var (if r = 1 then 63 else r)).W (blockEnv s)
@@ -166,7 +168,7 @@ theorem replay {img : RV64Mixed.Image} {P : Perm} {inside : RV64Mixed.State → 
     (plan : confirms rows fuel (first rows stop) post = true)
     (run : Core.Run.N (RV64Mixed.Step img P) inside n a z) :
     ∃ b m side, b.integer.pc = stop ∧ post side = true ∧
-      Gen.Rep Lowered.mach 1 (blockEnv a.integer) side b.integer ∧
+      Gen.Rep NoCompiler.ISA.RV64.Rel.Lowered.mach 1 (blockEnv a.integer) side b.integer ∧
       Core.Run.N (RV64Mixed.Step img P) inside m b z := by
   obtain ⟨b, m, events, atPc, _, _, lowered, suffix⟩ := lower_prefix check entry covered run
   have runs := symbolic_sound (rows := rows) (fuel := fuel) (blockRep entry live)
@@ -175,9 +177,9 @@ theorem replay {img : RV64Mixed.Image} {P : Perm} {inside : RV64Mixed.State → 
   split at plan
   · rename_i state result
     rw [result] at runs
-    exact ⟨b, m, state.side, atPc, plan, Lowered.rep_of_holds runs, suffix⟩
+    exact ⟨b, m, state.side, atPc, plan, NoCompiler.ISA.RV64.Rel.Lowered.rep_of_holds runs, suffix⟩
   · contradiction
 
 #print axioms replay
 
-end NoCompiler.Rel.RV64MixedBlock
+end NoCompiler.ISA.RV64.Rel.MixedBlock

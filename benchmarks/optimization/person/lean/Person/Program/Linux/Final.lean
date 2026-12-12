@@ -2,6 +2,7 @@ import Person.Program.Linux.Contract
 import Person.Program.Caller.Evidence
 import Person.Conv.FastPath.Prelude.Heads
 import Person.Conv.FastPath.Reorder.PairCell
+open NoCompiler.ISA.RV64.Rel
 
 /-! Exact Person ELF end-to-end objective for the stateful Linux process.
 The conditional derivation below composes the local rules. The instance
@@ -9,8 +10,8 @@ with the startup model and globally admitted syscall selectors is refuted
 by `Person.Program.Linux.TLSBoot.no_complete_goal`. Unsupported, fault
 and stuck are observable terminal outcomes. -/
 namespace Person.Program.Linux
-open NoCompiler NoCompiler.Rel NoCompiler.Deployment LinuxProcess ReplaceMixed
-open ReplaceMixedElf (initM agm_initial)
+open NoCompiler NoCompiler.Rel NoCompiler.Deployment NoCompiler.Deployment.Linux NoCompiler.Deployment.RV64
+open NoCompiler.Deployment.RV64.Elf (initM agm_initial)
 open Person.Program.Replacement.OneShot.Elf (Zp Zall)
 
 /-- Caller rules require the function-pointer, saved-link and dispatcher
@@ -172,7 +173,7 @@ theorem original_prelude {OS : Type} {model : Model OS} {choose : Selector OS}
     {l : Config OS} {finish : State} {n : Nat}
     (pc : l.cpu.integer.pc = 0x8d3e8) (live : l.cpu.integer.exit = none)
     (link : aligned (l.cpu.integer.reg 1) 4)
-    (run : Core.Run.N (ReplaceCtxRV64.stepOf Person.Conv.FinalImage.cLc)
+    (run : Core.Run.N (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf Person.Conv.FinalImage.cLc)
       (inDom Person.ConvHot.Drc) n l.cpu.integer finish)
     (access : ReplayAccess Person.Conv.FinalImage.cLc Person.ConvHot.Drc
       model.permissions model.executable l) :
@@ -183,7 +184,7 @@ theorem original_prelude {OS : Type} {model : Model OS} {choose : Selector OS}
       Person.Conv.FastPath.Kept.KeptL l.cpu.integer u.cpu.integer ∧
       Core.Steps (Execution.step (machine model Person.Program.Original.imgL choose))
         Execution.running (.current l) (.current u) ∧
-      ∃ m < n, Core.Run.N (ReplaceCtxRV64.stepOf Person.Conv.FinalImage.cLc)
+      ∃ m < n, Core.Run.N (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf Person.Conv.FinalImage.cLc)
         (inDom Person.ConvHot.Drc) m u.cpu.integer finish := by
   obtain ⟨bound, u, m, ⟨cut, frame, kept⟩, steps, tail, shorter⟩ :=
     Person.Conv.FastPath.Prelude.Heads.left_prefix pc live link run
@@ -239,20 +240,20 @@ theorem original_prelude_view {OS : Type} {model : Model OS} {choose : Selector 
     (entry : Entry Person.ConvHot.Drc Person.ConvHot.ec l.cpu.integer)
     (pre : (Person.Conv.Original.Exit.σL.spec T).pre a l.cpu.integer)
     (reads : ∀ x, ((Person.Conv.Original.Exit.σL.spec T).perm a l.cpu.integer).readable x → ¬ Z x)
-    (data : ReplaceCongrRV64.AgZ Z l.cpu.integer r)
+    (data : NoCompiler.ISA.RV64.Rel.Replacement.Congr.AgZ Z l.cpu.integer r)
     (mapped : ((Person.Conv.Original.Exit.σL.spec T).perm a l.cpu.integer).le (model.permissions l.os))
     (executable : ∀ u, inDom Person.ConvHot.Drc u →
       (∃ i, Person.Conv.FinalImage.cLc.instr u.pc = some i) → model.executable l.os u.pc .ordinary)
-    (run : Core.Run.N (ReplaceCtxRV64.stepOf Person.Conv.FinalImage.cLc)
+    (run : Core.Run.N (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf Person.Conv.FinalImage.cLc)
       (inDom Person.ConvHot.Drc) n l.cpu.integer finish) :
     ∃ (u : Config OS) (v viewed : State),
       (∃ cut ∈ Person.Fast.LPrelude.cuts, u.cpu.integer.pc = cut.1) ∧
       Core.Steps (Execution.step (machine model Person.Program.Original.imgL choose))
         Execution.running (.current l) (.current u) ∧
-      Core.Steps (ReplaceCtxRV64.stepOf Person.Conv.FinalImage.cLc) (inDom Person.ConvHot.Drc) r v ∧
-      ReplaceCongrRV64.AgZ Z u.cpu.integer v ∧
-      Core.Run (ReplaceCtxRV64.stepOf Person.Conv.FinalImage.cLc) (inDom Person.ConvHot.Drc) v viewed ∧
-      ReplaceCongrRV64.AgZ Z finish viewed := by
+      Core.Steps (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf Person.Conv.FinalImage.cLc) (inDom Person.ConvHot.Drc) r v ∧
+      NoCompiler.ISA.RV64.Rel.Replacement.Congr.AgZ Z u.cpu.integer v ∧
+      Core.Run (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf Person.Conv.FinalImage.cLc) (inDom Person.ConvHot.Drc) v viewed ∧
+      NoCompiler.ISA.RV64.Rel.Replacement.Congr.AgZ Z finish viewed := by
   obtain ⟨bound, u, _, ⟨cut, _, _⟩, took, tail, _⟩ :=
     Person.Conv.FastPath.Prelude.Heads.left_prefix entry.pc entry.live entry.retAligned run
   obtain ⟨v, viewed, steps, agree, rest, same⟩ :=
@@ -275,14 +276,14 @@ theorem candidate_body_prelude {OS : Type} {model : Model OS} {choose : Selector
     (pc : r.cpu.integer.pc = 0x10e31c) (live : r.cpu.integer.exit = none)
     (link : aligned (r.cpu.integer.reg 1) 4)
     (layout : Person.Conv.FastPath.Prelude.InitialMap.BodyLayout r.cpu.integer)
-    (run : Core.Run.N (ReplaceCtxRV64.stepOf Person.Conv.FinalImage.cRcF)
+    (run : Core.Run.N (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf Person.Conv.FinalImage.cRcF)
       (inDom Person.ConvHot.Drc) n r.cpu.integer finish)
     (access : ReplayAccess Person.Conv.FinalImage.cRcF Person.ConvHot.Drc
       model.permissions model.executable r) :
     ∃ v : Config OS, CandidateHead v.cpu.integer ∧
       Core.Steps (Execution.step (machine model Person.ConvHot.imgR choose))
         Execution.running (.current r) (.current v) ∧
-      ∃ m < n, Core.Run.N (ReplaceCtxRV64.stepOf Person.Conv.FinalImage.cRcF)
+      ∃ m < n, Core.Run.N (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf Person.Conv.FinalImage.cRcF)
         (inDom Person.ConvHot.Drc) m v.cpu.integer finish := by
   obtain ⟨t, m, cut, steps, shorter, tail⟩ :=
     Person.Conv.FastPath.Prelude.InitialMap.bodyPrefix pc live link layout run
@@ -303,18 +304,18 @@ theorem candidate_setup_prelude {OS : Type} {model : Model OS} {choose : Selecto
     (link : aligned (r.cpu.integer.reg 1) 4)
     (stackLo : (2288 : Word) ≤ r.cpu.integer.reg 2)
     (stackHi : r.cpu.integer.reg 2 ≤ 0x1000000000000000)
-    (run : Core.Run.N (ReplaceCtxRV64.stepOf Person.Conv.FinalImage.cRcF)
+    (run : Core.Run.N (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf Person.Conv.FinalImage.cRcF)
       (inDom Person.ConvHot.Drc) n r.cpu.integer finish)
     (access : ReplayAccess Person.Conv.FinalImage.cRcF Person.ConvHot.Drc
       model.permissions model.executable r)
     (layout : ∀ u, u.pc = 0x10e31c →
-      Core.Steps (ReplaceCtxRV64.stepOf Person.Conv.FinalImage.cRcF)
+      Core.Steps (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf Person.Conv.FinalImage.cRcF)
         (inDom Person.ConvHot.Drc) r.cpu.integer u →
       Person.Conv.FastPath.Prelude.Heads.PackBounds u) :
     ∃ v : Config OS, CandidateHead v.cpu.integer ∧
       Core.Steps (Execution.step (machine model Person.ConvHot.imgR choose))
         Execution.running (.current r) (.current v) ∧
-      ∃ m < n, Core.Run.N (ReplaceCtxRV64.stepOf Person.Conv.FinalImage.cRcF)
+      ∃ m < n, Core.Run.N (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf Person.Conv.FinalImage.cRcF)
         (inDom Person.ConvHot.Drc) m v.cpu.integer finish := by
   obtain ⟨u, m, ⟨uPc, uLive, uLink, uSP⟩, setup, tail, shorter⟩ :=
     Person.Conv.FastPath.Prelude.Heads.candidate_setup pc live link run
@@ -343,18 +344,18 @@ theorem candidate_entry_prelude {OS : Type} {model : Model OS} {choose : Selecto
     (link : aligned (r.cpu.integer.reg 1) 4)
     (stackLo : (2384 : Word) ≤ r.cpu.integer.reg 2)
     (stackHi : r.cpu.integer.reg 2 ≤ 0x1000000000000000)
-    (run : Core.Run.N (ReplaceCtxRV64.stepOf Person.Conv.FinalImage.cRcF)
+    (run : Core.Run.N (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf Person.Conv.FinalImage.cRcF)
       (inDom Person.ConvHot.Drc) n r.cpu.integer finish)
     (access : ReplayAccess Person.Conv.FinalImage.cRcF Person.ConvHot.Drc
       model.permissions model.executable r)
     (layout : ∀ u, u.pc = 0x10e31c →
-      Core.Steps (ReplaceCtxRV64.stepOf Person.Conv.FinalImage.cRcF)
+      Core.Steps (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf Person.Conv.FinalImage.cRcF)
         (inDom Person.ConvHot.Drc) r.cpu.integer u →
       Person.Conv.FastPath.Prelude.Heads.PackBounds u) :
     ∃ v : Config OS, (v.cpu.integer.pc = 0x10e084 ∨ CandidateHead v.cpu.integer) ∧
       Core.Steps (Execution.step (machine model Person.ConvHot.imgR choose))
         Execution.running (.current r) (.current v) ∧
-      ∃ m < n, Core.Run.N (ReplaceCtxRV64.stepOf Person.Conv.FinalImage.cRcF)
+      ∃ m < n, Core.Run.N (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf Person.Conv.FinalImage.cRcF)
         (inDom Person.ConvHot.Drc) m v.cpu.integer finish := by
   obtain ⟨u, m, ⟨atCut, uLive⟩, entry, tail, shorter⟩ :=
     Person.Conv.FastPath.Prelude.Heads.candidate_entry pc live link run
@@ -429,10 +430,10 @@ theorem conv_nest {OS : Type} {model : Model OS} {chooseL chooseR : Selector OS}
     {w : Nat → Word} {NL NR : Nat}
     (hNL : 0 < NL) (hNR : 0 < NR)
     (left : Person.Conv.FastPath.Reorder.PairCell.originalCert.left.Inv
-      Person.Conv.FastPath.Reorder.PairCell.mach Lowered.isa w NL 0 l.cpu.integer)
+      Person.Conv.FastPath.Reorder.PairCell.mach NoCompiler.ISA.RV64.Rel.Lowered.isa w NL 0 l.cpu.integer)
     (right : Person.Fast.PairCellRightSegment.spec.Inv
-      Person.Conv.FastPath.Reorder.PairCell.mach Lowered.isa w NR 0 r.cpu.integer)
-    {entryL entryR : State} {Z : Word → Prop} {ι : Typed.Val} {F : Typed.TokFp}
+      Person.Conv.FastPath.Reorder.PairCell.mach NoCompiler.ISA.RV64.Rel.Lowered.isa w NR 0 r.cpu.integer)
+    {entryL entryR : State} {Z : Word → Prop} {ι : Logic.Val} {F : Typed.TokFp}
     (pre : Person.Conv.FastPath.CandidatePre.σL.Pre T ι F entryL)
     (guard : Person.ConvGuard.Guard entryL)
     (shiftData : Person.ConvGuard.ShiftData entryL.mem (Rel.regN entryL 12)
@@ -448,11 +449,11 @@ theorem conv_nest {OS : Type} {model : Model OS} {chooseL chooseR : Selector OS}
     (keptR : Person.Conv.FastPath.Kept.KeptR entryR r.cpu.integer)
     (shiftBase : w 12 = Rel.regN entryL 12)
     (channels : (w 30).toNat = Person.ConvGuard.OD entryL)
-    (agree : ∀ x, ¬ Person.Conv.FastPath.Reorder.PairCell.originalCert.left.Z Lowered.isa w x →
+    (agree : ∀ x, ¬ Person.Conv.FastPath.Reorder.PairCell.originalCert.left.Z NoCompiler.ISA.RV64.Rel.Lowered.isa w x →
       l.cpu.integer.mem x = r.cpu.integer.mem x)
-    (runL : Core.Run (ReplaceCtxRV64.stepOf Person.Conv.FinalImage.cLc)
+    (runL : Core.Run (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf Person.Conv.FinalImage.cLc)
       (inDom Person.ConvHot.Drc) l.cpu.integer finishL)
-    (runR : Core.Run (ReplaceCtxRV64.stepOf Person.Conv.FinalImage.cRcF)
+    (runR : Core.Run (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf Person.Conv.FinalImage.cRcF)
       (inDom Person.ConvHot.Drc) r.cpu.integer finishR)
     (accessL : ReplayAccess Person.Conv.FinalImage.cLc Person.ConvHot.Drc
       model.permissions model.executable l)
@@ -463,21 +464,21 @@ theorem conv_nest {OS : Type} {model : Model OS} {chooseL chooseR : Selector OS}
         Execution.running (.current l) (.current u) ∧
       Core.Steps (Execution.step (machine model Person.ConvHot.imgR chooseR))
         Execution.running (.current r) (.current v) ∧
-      Core.Run (ReplaceCtxRV64.stepOf Person.Conv.FinalImage.cLc) (inDom Person.ConvHot.Drc)
+      Core.Run (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf Person.Conv.FinalImage.cLc) (inDom Person.ConvHot.Drc)
         u.cpu.integer finishL ∧
-      Core.Run (ReplaceCtxRV64.stepOf Person.Conv.FinalImage.cRcF) (inDom Person.ConvHot.Drc)
+      Core.Run (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf Person.Conv.FinalImage.cRcF) (inDom Person.ConvHot.Drc)
         v.cpu.integer finishR ∧
       Person.Conv.FastPath.Reorder.PairCell.originalCert.left.Exit
-        Person.Conv.FastPath.Reorder.PairCell.mach Lowered.isa w u.cpu.integer ∧
+        Person.Conv.FastPath.Reorder.PairCell.mach NoCompiler.ISA.RV64.Rel.Lowered.isa w u.cpu.integer ∧
       Person.Conv.FastPath.Reorder.PairCell.originalCert.right.Exit
-        Person.Conv.FastPath.Reorder.PairCell.mach Lowered.isa w v.cpu.integer ∧
-      (∀ x, ¬ Person.Conv.FastPath.Reorder.PairCell.originalCert.left.Z Lowered.isa w x →
+        Person.Conv.FastPath.Reorder.PairCell.mach NoCompiler.ISA.RV64.Rel.Lowered.isa w v.cpu.integer ∧
+      (∀ x, ¬ Person.Conv.FastPath.Reorder.PairCell.originalCert.left.Z NoCompiler.ISA.RV64.Rel.Lowered.isa w x →
         u.cpu.integer.mem x = v.cpu.integer.mem x) ∧
       (∀ x, ¬ Person.Conv.FastPath.Summary.InOut Person.Conv.FastPath.Reorder.PairCell.originalCert w x →
-        ¬ Person.Conv.FastPath.Reorder.PairCell.originalCert.left.WZ Lowered.isa w x →
+        ¬ Person.Conv.FastPath.Reorder.PairCell.originalCert.left.WZ NoCompiler.ISA.RV64.Rel.Lowered.isa w x →
         u.cpu.integer.mem x = l.cpu.integer.mem x) ∧
       (∀ x, ¬ Person.Conv.FastPath.Summary.InOut Person.Conv.FastPath.Reorder.PairCell.originalCert w x →
-        ¬ Person.Fast.PairCellRightSegment.spec.WZ Lowered.isa w x →
+        ¬ Person.Fast.PairCellRightSegment.spec.WZ NoCompiler.ISA.RV64.Rel.Lowered.isa w x →
         v.cpu.integer.mem x = r.cpu.integer.mem x) ∧
       Person.Conv.FastPath.Kept.KeptL entryL u.cpu.integer ∧
       Person.Conv.FastPath.Kept.KeptR entryR v.cpu.integer := by
@@ -496,7 +497,7 @@ theorem conv_nest {OS : Type} {model : Model OS} {chooseL chooseR : Selector OS}
   have savedL : Person.Conv.FastPath.Kept.KeptL entryL u :=
     Person.Conv.FastPath.Kept.kept_stable
       (Out := fun x => Person.Conv.FastPath.Summary.InOut Person.Conv.FastPath.Reorder.PairCell.originalCert w x ∨
-        Person.Conv.FastPath.Reorder.PairCell.originalCert.left.WZ Lowered.isa w x)
+        Person.Conv.FastPath.Reorder.PairCell.originalCert.left.WZ NoCompiler.ISA.RV64.Rel.Lowered.isa w x)
       (fun k hk x hx h => h.elim
         (Person.Conv.FastPath.Kept.kept_out_all Person.Conv.FastPath.Kept.keptShape_L wbL head k hk x hx)
         (Person.Conv.FastPath.Kept.wz_L wbL k hk x hx)) keptL
@@ -504,7 +505,7 @@ theorem conv_nest {OS : Type} {model : Model OS} {chooseL chooseR : Selector OS}
   have savedR : Person.Conv.FastPath.Kept.KeptR entryR v :=
     Person.Conv.FastPath.Kept.kept_stable
       (Out := fun x => Person.Conv.FastPath.Summary.InOut Person.Conv.FastPath.Reorder.PairCell.originalCert w x ∨
-        Person.Fast.PairCellRightSegment.spec.WZ Lowered.isa w x)
+        Person.Fast.PairCellRightSegment.spec.WZ NoCompiler.ISA.RV64.Rel.Lowered.isa w x)
       (fun k hk x hx h => h.elim
         (Person.Conv.FastPath.Kept.kept_out_all Person.Conv.FastPath.Kept.keptShape_R wbR head k hk x hx)
         (Person.Conv.FastPath.Kept.wz_R wbR k hk x hx)) keptR

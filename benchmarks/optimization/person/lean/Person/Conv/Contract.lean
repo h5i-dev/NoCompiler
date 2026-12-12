@@ -6,6 +6,7 @@ import Person.Conv.Compose
 import Person.Conv.FastPath.Kept
 import Person.Conv.FastPath.Reorder.PairCell
 import Person.Conv.Guard.Spec
+open NoCompiler.ISA.RV64.Rel
 
 /-! # ConvPerChannel at the function level: the fast path
 
@@ -26,10 +27,10 @@ as the hypothesis `Heads`. -/
 set_option maxRecDepth 100000
 
 namespace Person.ConvFn
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64
-open NoCompiler.Rel.ReplaceMixed NoCompiler.Rel.Reorder
-open NoCompiler.Shared NoCompiler.Rel.Replace
-open NoCompiler.Rel.ReplaceCongrRV64 (AgZ)
+open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context
+open NoCompiler.Deployment.RV64 NoCompiler.Rel.Reorder
+open NoCompiler.Shared NoCompiler.Rel.Replacement
+open NoCompiler.ISA.RV64.Rel.Replacement.Congr (AgZ)
 open Person.ConvHot (Drc ec)
 open Person.Conv.FinalImage (cLc cRcF σL)
 
@@ -78,9 +79,9 @@ def Heads (T : Typed.TokEnv) : Prop :=
     ∃ w0 NL NR u0 v0, Person.ConvReorder.WB s w0 ∧
       Core.Steps (stepOf cLc) (inDom Drc) s u0 ∧ Core.Steps (stepOf cRcF) (inDom Drc) s v0 ∧
       Core.Run (stepOf cLc) (inDom Drc) u0 s' ∧ Core.Run (stepOf cRcF) (inDom Drc) v0 r' ∧
-      0 < NL ∧ 0 < NR ∧ R.left.Inv (M := Lowered.machU uq) Lowered.isa w0 NL 0 u0 ∧
-      Person.Fast.PairCellRightSegment.spec.Inv (M := Lowered.machU uq) Lowered.isa w0 NR 0 v0 ∧
-      (∀ x, ¬ R.left.Z Lowered.isa w0 x → u0.mem x = v0.mem x) ∧
+      0 < NL ∧ 0 < NR ∧ R.left.Inv (M := NoCompiler.ISA.RV64.Rel.Lowered.machU uq) NoCompiler.ISA.RV64.Rel.Lowered.isa w0 NL 0 u0 ∧
+      Person.Fast.PairCellRightSegment.spec.Inv (M := NoCompiler.ISA.RV64.Rel.Lowered.machU uq) NoCompiler.ISA.RV64.Rel.Lowered.isa w0 NR 0 v0 ∧
+      (∀ x, ¬ R.left.Z NoCompiler.ISA.RV64.Rel.Lowered.isa w0 x → u0.mem x = v0.mem x) ∧
       Person.Conv.FastPath.Kept.KeptL s u0 ∧ Person.Conv.FastPath.Kept.KeptR s v0 ∧
       (∀ i, i < (w0 30).toNat →
         let shift := loadVal .lw v0.mem (w0 12 + BitVec.ofNat 64 (4 * i))
@@ -98,7 +99,7 @@ open NoCompiler.Rel.Gen (FinalFrom) in
 theorem obs_of_final {s l' r' : State}
     (hL : l'.regs 0 = s.regs 0 ∧ l'.trace = s.trace) (hR : r'.regs 0 = s.regs 0 ∧ r'.trace = s.trace)
     (hgt : ∀ q : NoCompiler.Reg, q = 3 ∨ q = 4 → l'.reg q = s.reg q ∧ r'.reg q = s.reg q)
-    (hf : FinalFrom (M := Lowered.mach) Person.ConvReorder.keepE Lowered.isa [] 2400 s l' r' s.mem) :
+    (hf : FinalFrom (M := NoCompiler.ISA.RV64.Rel.Lowered.mach) Person.ConvReorder.keepE NoCompiler.ISA.RV64.Rel.Lowered.isa [] 2400 s l' r' s.mem) :
     Obs s l' r' := by
   obtain ⟨pc, liveL, liveR, regs, mem, -, -⟩ := hf
   refine ⟨fun r hr => ?_, fun _ _ => rfl, fun x hx => ?_, pc, ?_⟩
@@ -107,14 +108,14 @@ theorem obs_of_final {s l' r' : State}
     | some q =>
       rcases abi_keep q hr with hk | h0 | hg
       · have e := regs q (by simpa using hk)
-        simpa [Lowered.mach, Rel.regN, RV64.Lower.view] using e
+        simpa [NoCompiler.ISA.RV64.Rel.Lowered.mach, Rel.regN, RV64.Lower.view] using e
       · subst h0; simp [RV64.Lower.view, State.reg]
       · have e := hgt q hg
         show l'.reg q = r'.reg q
         rw [e.1, e.2]
   · refine mem x (fun hz => hx ?_) rfl
-    have e : Lowered.mach.reg s Lowered.isa.sp = s.reg Reg.sp := by
-      simp [Lowered.mach, Rel.regN, Lowered.isa]
+    have e : NoCompiler.ISA.RV64.Rel.Lowered.mach.reg s NoCompiler.ISA.RV64.Rel.Lowered.isa.sp = s.reg Reg.sp := by
+      simp [NoCompiler.ISA.RV64.Rel.Lowered.mach, Rel.regN, NoCompiler.ISA.RV64.Rel.Lowered.isa]
     rw [e] at hz; exact hz
   · show (l'.regs 0, l'.trace, l'.exit) = (r'.regs 0, r'.trace, r'.exit)
     rw [hL.1, hL.2, hR.1, hR.2, show l'.exit = none from liveL, show r'.exit = none from liveR]
@@ -148,22 +149,22 @@ theorem fast_same (T : Typed.TokEnv) (heads : Heads T) :
     rw [pure_eval (ρ := env0 w0) (ρ' := ρ) (fun i hi => (regs i hi).symm) f pure]
     exact h
   have keepL : Person.Conv.FastPath.Kept.KeptL s uE :=
-    Person.Conv.FastPath.Kept.kept_stable (Out := fun x => Person.Conv.FastPath.Summary.InOut R w0 x ∨ R.left.WZ Lowered.isa w0 x)
+    Person.Conv.FastPath.Kept.kept_stable (Out := fun x => Person.Conv.FastPath.Summary.InOut R w0 x ∨ R.left.WZ NoCompiler.ISA.RV64.Rel.Lowered.isa w0 x)
       (fun k hk x hx h => h.elim
         (Person.Conv.FastPath.Kept.kept_out_all Person.Conv.FastPath.Kept.keptShape_L wb head k hk x hx)
         (Person.Conv.FastPath.Kept.wz_L wb k hk x hx)) savedL
       (fun x hx => frameL x (fun h => hx (.inl h)) (fun h => hx (.inr h)))
   have keepR : Person.Conv.FastPath.Kept.KeptR s vE :=
     Person.Conv.FastPath.Kept.kept_stable (Out := fun x => Person.Conv.FastPath.Summary.InOut R w0 x ∨
-        Person.Fast.PairCellRightSegment.spec.WZ Lowered.isa w0 x)
+        Person.Fast.PairCellRightSegment.spec.WZ NoCompiler.ISA.RV64.Rel.Lowered.isa w0 x)
       (fun k hk x hx h => h.elim
         (Person.Conv.FastPath.Kept.kept_out_all Person.Conv.FastPath.Kept.keptShape_R wb head k hk x hx)
         (Person.Conv.FastPath.Kept.wz_R wb k hk x hx)) savedR
       (fun x hx => frameR x (fun h => hx (.inl h)) (fun h => hx (.inr h)))
-  have retOutside : ¬ Lowered.mach.inDom Drc (Lowered.mach.retPc (Lowered.mach.reg s Lowered.isa.ra)) := by
+  have retOutside : ¬ NoCompiler.ISA.RV64.Rel.Lowered.mach.inDom Drc (NoCompiler.ISA.RV64.Rel.Lowered.mach.retPc (NoCompiler.ISA.RV64.Rel.Lowered.mach.reg s NoCompiler.ISA.RV64.Rel.Lowered.isa.ra)) := by
     change ¬ Drc.mem (s.reg Reg.ra)
     exact he.ret
-  have retAligned : Lowered.mach.retOk (Lowered.mach.reg s Lowered.isa.ra) := by
+  have retAligned : NoCompiler.ISA.RV64.Rel.Lowered.mach.retOk (NoCompiler.ISA.RV64.Rel.Lowered.mach.reg s NoCompiler.ISA.RV64.Rel.Lowered.isa.ra) := by
     change aligned (s.reg Reg.ra) 4
     exact he.retAligned
   have toL := su.trans lu
@@ -175,9 +176,9 @@ theorem fast_same (T : Typed.TokEnv) (heads : Heads T) :
       obtain ⟨ρ, cut, _, regs, _⟩ := exitL.2.2 C hc
       rw [Person.ConvReorder.hEL0] at hc
       cases Option.some.inj hc
-      refine ⟨{ ρ with u := Lowered.mach.uf }, ?_, rfl, regs, ?_⟩
+      refine ⟨{ ρ with u := NoCompiler.ISA.RV64.Rel.Lowered.mach.uf }, ?_, rfl, regs, ?_⟩
       · simpa [Gen.CutHolds, Person.ConvReorder.EL0, Person.ConvReorder.BCI, Cut.memL,
-          Cut.memR, cutMem, Person.Conv.FastPath.Reorder.PairCell.mach, Lowered.machU, Tm.W, Tm.M, Tm.eval, V.W, V.M] using cut
+          Cut.memR, cutMem, Person.Conv.FastPath.Reorder.PairCell.mach, NoCompiler.ISA.RV64.Rel.Lowered.machU, Tm.W, Tm.M, Tm.eval, V.W, V.M] using cut
       · intro B hb
         change B ∈ [] at hb
         simp at hb)
@@ -187,9 +188,9 @@ theorem fast_same (T : Typed.TokEnv) (heads : Heads T) :
       obtain ⟨ρ, cut, _, regs, _⟩ := exitR.2.2 C hc
       rw [Person.ConvReorder.hER0] at hc
       cases Option.some.inj hc
-      refine ⟨{ ρ with u := Lowered.mach.uf }, ?_, rfl, regs, ?_⟩
+      refine ⟨{ ρ with u := NoCompiler.ISA.RV64.Rel.Lowered.mach.uf }, ?_, rfl, regs, ?_⟩
       · simpa [Gen.CutHolds, Person.ConvReorder.ER0, Person.ConvReorder.BCI, Cut.memL,
-          Cut.memR, cutMem, Person.Conv.FastPath.Reorder.PairCell.mach, Lowered.machU, Tm.W, Tm.M, Tm.eval, V.W, V.M] using cut
+          Cut.memR, cutMem, Person.Conv.FastPath.Reorder.PairCell.mach, NoCompiler.ISA.RV64.Rel.Lowered.machU, Tm.W, Tm.M, Tm.eval, V.W, V.M] using cut
       · intro B hb
         change B ∈ [] at hb
         simp at hb)

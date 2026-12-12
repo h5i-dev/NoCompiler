@@ -1,17 +1,18 @@
 import Person.ConvPreLChk
 import Person.Conv.FastPath.LoadDecision
 import NoCompiler.Rel.Symbolic.Arithmetic.WExactP
+open NoCompiler.ISA.RV64.Rel
 
 /-! # L's prelude check, by obligation: its one explored end (the oc head) and the head cut. -/
 namespace Person.ConvReorder
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.Rel.Reorder
+open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
 
 /-- The prelude's decision: `decV` with the block's and the prelude's lemma hints, loads resolved
     through stores (`decS`), the path's equalities and exact 32-bit operations (`decWxP`). -/
 def decP := decLem (RC.hints ++ XL.hints)
   (Person.Conv.FastPath.LoadDecision.decS (decWxP Person.Conv.FastPath.Reorder.LevelDecision.decV) (decWxP Person.Conv.FastPath.Reorder.LevelDecision.decV))
 
-def preLRuns := preLB.runs Lowered.isa decP Person.Conv.Code.cLc Person.Generated.HotPatch.Elf.Drc
+def preLRuns := preLB.runs NoCompiler.ISA.RV64.Rel.Lowered.isa decP Person.Conv.Code.cLc Person.Generated.HotPatch.Elf.Drc
 def preLE : Rel.Side × Path × List JRec :=
   match preLRuns with
   | some (e :: _) => e

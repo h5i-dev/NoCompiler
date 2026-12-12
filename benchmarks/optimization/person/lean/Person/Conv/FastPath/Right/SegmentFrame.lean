@@ -7,8 +7,8 @@ entry and the packed values it reads (`packed_values`, `packed_from_end`), and t
 segment without a map jump (`frame_without_map`, `preserve_without_map`). -/
 
 namespace Person.Fast.PairCellRightSegment
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.Rel.Reorder
-open NoCompiler.Rel.ReplaceCtxRV64 (domSubAll_sub)
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
+open NoCompiler.ISA.RV64.Rel.Replacement.Context (domSubAll_sub)
 open Person.Conv.FastPath.Right.Check (certSpec)
 open Person.Generated.Replay.Right (replayCode)
 
@@ -19,7 +19,7 @@ def spec : Spec := { certSpec with
 /-- Use the candidate requant's own contract during segment exploration. -/
 abbrev dec := decN spec.decX
 
-abbrev ends := spec.endsJ Lowered.isa dec replayCode Person.ConvHot.Drc
+abbrev ends := spec.endsJ NoCompiler.ISA.RV64.Rel.Lowered.isa dec replayCode Person.ConvHot.Drc
 
 def scratchSpec : Spec := { spec with wzone := some (0, 136) }
 
@@ -28,7 +28,7 @@ abbrev cells := spec.cells.map (spec.sT dec)
 abbrev End := Rel.Side × Path × List JRec
 
 def scratchStores (e : End) : Bool :=
-  (stores e.1.mem).all (fun p => storeOk Lowered.isa dec 0 136 cells e.2.1 p.1 p.2)
+  (stores e.1.mem).all (fun p => storeOk NoCompiler.ISA.RV64.Rel.Lowered.isa dec 0 136 cells e.2.1 p.1 p.2)
 
 private def dotInputs : List (Nat × Tm) :=
   [(32, .lit 0), (33, .lit 0),
@@ -83,7 +83,7 @@ def mapGeometry (e : End) (J : MapSpec) (d : Nat) (head : Rel.Side) : Bool :=
 
 def mapFootprint (e : End) : Bool :=
   match mapRecs e.2.2 with
-  | [] => scratchSpec.writesOk Lowered.isa dec e
+  | [] => scratchSpec.writesOk NoCompiler.ISA.RV64.Rel.Lowered.isa dec e
   | [(J, d, head)] => mapGeometry e J d head
   | _ => false
 
@@ -98,12 +98,12 @@ theorem footprints_checked : footprints = true := by native_decide
 theorem dec_sound : DecSound dec := decN_sound spec.decX_sound
 
 theorem calls :
-    CallsOk (Lowered.machU Person.RqContract.u) Lowered.isa.ra
-      (spec.cfg Lowered.isa replayCode Person.ConvHot.Drc) := by
+    CallsOk (NoCompiler.ISA.RV64.Rel.Lowered.machU Person.RqContract.u) NoCompiler.ISA.RV64.Rel.Lowered.isa.ra
+      (spec.cfg NoCompiler.ISA.RV64.Rel.Lowered.isa replayCode Person.ConvHot.Drc) := by
   intro C member
   change C ∈ [Person.RqContract.callR0] at member
   cases List.mem_singleton.mp member
-  change CallC.Sem (Lowered.machU Person.RqContract.u) Lowered.isa.ra
+  change CallC.Sem (NoCompiler.ISA.RV64.Rel.Lowered.machU Person.RqContract.u) NoCompiler.ISA.RV64.Rel.Lowered.isa.ra
     Person.Conv.FinalImage.cRcF Person.ConvHot.Drc Person.RqContract.callR0
   have included := domSubAll_sub (D' := Person.RqContract.DL) (D := Person.ConvHot.Drc)
     (by native_decide)
@@ -237,7 +237,7 @@ theorem channel_without_map {e : End} (he : e ∈ ends) (noMap : mapRecs e.2.2 =
 /-- Ordinary stores preserve a byte outside scratch and the visited output
 cells. On a repacking path the base is the map jump's fresh memory. -/
 theorem ordinary_frame {e : End} (he : e ∈ ends) {ρ : Env} (path : e.2.1.Holds ρ)
-    {x : Word} (scratch : ¬ (zoneR (ρ.w Lowered.isa.sp) 0 136).mem x)
+    {x : Word} (scratch : ¬ (zoneR (ρ.w NoCompiler.ISA.RV64.Rel.Lowered.isa.sp) 0 136).mem x)
     (outputs : ∀ c ∈ cells, c.W ρ ≠ x) :
     e.1.mem.M ρ x = (Rel.base e.1.mem).M ρ x :=
   storeOk_M dec_sound (scratchStores_checked he) path scratch outputs
@@ -258,7 +258,7 @@ private theorem mapRec_mem {recs : List JRec} {J : MapSpec} {d : Nat} {head : Re
 /-- If the segment has no map jump, its entire write footprint is narrow. -/
 theorem frame_without_map {e : End} (he : e ∈ ends) (noMap : mapRecs e.2.2 = [])
     {ρ : Env} (path : e.2.1.Holds ρ)
-    {x : Word} (scratch : ¬ (zoneR (ρ.w Lowered.isa.sp) 0 136).mem x)
+    {x : Word} (scratch : ¬ (zoneR (ρ.w NoCompiler.ISA.RV64.Rel.Lowered.isa.sp) 0 136).mem x)
     (outputs : ∀ c ∈ cells, c.W ρ ≠ x) :
     e.1.mem.M ρ x = (Rel.base spec.start.mem).M ρ x := by
   have h := (footprint_at he).2
@@ -291,7 +291,7 @@ The current pair's output cells are below the stack. -/
 theorem packed_byte_separated {ρ : Env} (path : Person.Fast.PairCellRightFrame.path.Holds ρ)
     {i : Word} (bound : i.toNat < 256) {j : Nat} (byte : j < 8) :
     let x := ρ.w 2 + 136#64 + 8#64 * i + BitVec.ofNat 64 j
-    ¬ (zoneR (ρ.w Lowered.isa.sp) 0 136).mem x ∧
+    ¬ (zoneR (ρ.w NoCompiler.ISA.RV64.Rel.Lowered.isa.sp) 0 136).mem x ∧
       (∀ c ∈ cells, c.W ρ ≠ x) := by
   have head : Person.ConvNest.P0R.Holds ρ := by
     have sub : Person.ConvNest.P0R.all
@@ -300,7 +300,7 @@ theorem packed_byte_separated {ρ : Env} (path : Person.Fast.PairCellRightFrame.
     exact path q (List.contains_iff_mem.mp (List.all_eq_true.mp sub q hq))
   have sp := (Person.ConvNest.headR head).2.2.2.2.2.2.2.2.2
   let x := ρ.w 2 + 136#64 + 8#64 * i + BitVec.ofNat 64 j
-  change ¬ (zoneR (ρ.w Lowered.isa.sp) 0 136).mem x ∧ ∀ c ∈ cells, c.W ρ ≠ x
+  change ¬ (zoneR (ρ.w NoCompiler.ISA.RV64.Rel.Lowered.isa.sp) 0 136).mem x ∧ ∀ c ∈ cells, c.W ρ ≠ x
   have offset : (136#64 + 8#64 * i + BitVec.ofNat 64 j).toNat = 136 + 8 * i.toNat + j := by
     simp only [BitVec.toNat_add, BitVec.toNat_mul, BitVec.toNat_ofNat]
     change ((136 + (8 * i.toNat) % 2 ^ 64) % 2 ^ 64 + j % 2 ^ 64) % 2 ^ 64 = _
@@ -359,7 +359,7 @@ theorem preserve_without_map {e : End} (he : e ∈ ends) (noMap : mapRecs e.2.2 
 theorem below_output_separated {ρ : Env}
     (facts : Person.Fast.PairCellRightFrame.path.Holds ρ) {x : Word}
     (below : x.toNat < (ρ.w 29).toNat) :
-    ¬ (zoneR (ρ.w Lowered.isa.sp) 0 136).mem x ∧ (∀ c ∈ cells, c.W ρ ≠ x) := by
+    ¬ (zoneR (ρ.w NoCompiler.ISA.RV64.Rel.Lowered.isa.sp) 0 136).mem x ∧ (∀ c ∈ cells, c.W ρ ≠ x) := by
   have head : Person.ConvNest.P0R.Holds ρ := by
     have sub : Person.ConvNest.P0R.all
         (fun q => Person.Fast.PairCellRightFrame.path.contains q) = true := by native_decide

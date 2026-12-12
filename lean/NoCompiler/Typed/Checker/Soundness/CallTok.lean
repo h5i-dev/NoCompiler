@@ -1,5 +1,7 @@
 import NoCompiler.Typed.Checker.Soundness.CallKept
 
+open NoCompiler.Logic
+
 /-
 Calls with tokens: the held token each of the callee's token names is lent from.
 -/

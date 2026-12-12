@@ -1,5 +1,7 @@
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Val
 
+open NoCompiler.Logic
+
 /-!
 Lemma 2 for `orrInfo`: `orr rd, rn, rm` of two registers writes a word whose low `k ≤ 4` bits
 are zero iff both operands' are (`orBit`), and `valInfo'` (`valInfo`, else `orrInfo`).

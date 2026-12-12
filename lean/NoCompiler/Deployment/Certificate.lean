@@ -1,10 +1,12 @@
 import NoCompiler.ISA.AArch64.Adequacy
 import NoCompiler.Deployment.Target
-import NoCompiler.Rel.Symbolic.DagSig
-import NoCompiler.Rel.Checker.Soundness
+import NoCompiler.ISA.RV64.Rel.Dag.Signature
+import NoCompiler.ISA.RV64.Rel.Checker.Soundness
 import NoCompiler.ISA.AArch64.Rel.SigPre
 import NoCompiler.ISA.AArch64.Rel.Main
 import NoCompiler.Typed.Checker.Soundness.Prog
+
+open NoCompiler.Logic
 
 /-! Deployment coverage is distinct from checker acceptance. Signatures
 must hold at the actual entry in every permitted placement. Facts that the
@@ -16,21 +18,21 @@ open NoCompiler.Typed
 theorem pathCoverage {I W : Type} {target : Target I W State}
     {σ : Sig} {T : TokEnv} {X : Rel.Cert}
     (entry : target.Covers fun _ s => ∃ args resources, σ.Pre T args resources s)
-    (checked : Rel.sigPreOk σ X.pre = true) :
+    (checked : NoCompiler.ISA.RV64.Rel.sigPreOk σ X.pre = true) :
     target.Covers fun _ s => X.Pre s := by
   intro a w legal
   obtain ⟨_,_,hs⟩ := entry a w legal
-  exact Rel.sigPre_sound checked hs
+  exact NoCompiler.ISA.RV64.Rel.sigPre_sound checked hs
 
 theorem dagCoverage {I W : Type} {target : Target I W State}
-    {σ : Sig} {T : TokEnv} {C : Rel.DagN.DagCertN}
+    {σ : Sig} {T : TokEnv} {C : NoCompiler.ISA.RV64.Rel.DagN.DagCertN}
     (entry : target.Covers fun _ s => ∃ args resources, σ.Pre T args resources s)
-    (regions : Rel.DagSig.sigRegionsOk σ C.regions = true)
-    (inputs : C.inputs.all (Rel.DagSig.sigInputOk σ) = true) :
-    target.Covers fun _ s => Rel.DagN.PreN C s := by
+    (regions : NoCompiler.ISA.RV64.Rel.DagSig.sigRegionsOk σ C.regions = true)
+    (inputs : C.inputs.all (NoCompiler.ISA.RV64.Rel.DagSig.sigInputOk σ) = true) :
+    target.Covers fun _ s => NoCompiler.ISA.RV64.Rel.DagN.PreN C s := by
   intro a w legal
   obtain ⟨_,_,hs⟩ := entry a w legal
-  exact ⟨Rel.DagSig.sigRegions_ok regions hs,Rel.DagSig.sigInputs_ok inputs hs⟩
+  exact ⟨NoCompiler.ISA.RV64.Rel.DagSig.sigRegions_ok regions hs,NoCompiler.ISA.RV64.Rel.DagSig.sigInputs_ok inputs hs⟩
 
 theorem a64PathCoverage {I W : Type} {target : Target I W Arm64.State}
     {σL σR : Sig} {T : TokEnv} {X : Rel.Cert} {otherEntry : Word}
@@ -58,14 +60,14 @@ legal placement. Both runs use the same initial memory. A separate ELF
 image on the right needs its own code binding and run correspondence. -/
 theorem checkedPathAtEntry {I W : Type} {target : Target I W State} {a : I}
     {cL cR : Code} {DL DR : Dom} {eL eR : Word} {X : Rel.Cert}
-    (checked : Rel.check cL DL eL cR DR eR X = true) (noUnary : X.noUni = true)
-    (starts : target.CoversInput a fun s => s.pc = eL ∧ Rel.RelEntry DL DR s ∧ X.Pre s) :
+    (checked : NoCompiler.ISA.RV64.Rel.check cL DL eL cR DR eR X = true) (noUnary : X.noUni = true)
+    (starts : target.CoversInput a fun s => s.pc = eL ∧ NoCompiler.ISA.RV64.Rel.RelEntry DL DR s ∧ X.Pre s) :
     (∃ w, target.legal a w) ∧ ∀ w, target.legal a w →
       let s := target.initial a w
-      ∀ l r, Rel.Run cL DL s l → Rel.Run cR DR (s.setPc eR) r → X.obs.Eq s l r := by
+      ∀ l r, NoCompiler.ISA.RV64.Rel.Run cL DL s l → NoCompiler.ISA.RV64.Rel.Run cR DR (s.setPc eR) r → X.obs.Eq s l r := by
   refine ⟨starts.1, fun w legal l r left right => ?_⟩
   obtain ⟨pc, entry, pre⟩ := starts.2 w legal
-  exact Rel.check_sound checked noUnary _ _ _ pc entry pre left right
+  exact NoCompiler.ISA.RV64.Rel.check_sound checked noUnary _ _ _ pc entry pre left right
 
 /-- Apply the AArch64 checker with the same initial memory on both sides.
 A separate ELF image on the right needs its own code binding and run correspondence. -/
@@ -87,7 +89,7 @@ certificate once the loaded image and unary execution proof are available. -/
 theorem rvRunOfHardware {c : Code} {D : Dom} {P : Perm} {Q : State → Prop} {s t : State}
     (safe : Exec c P D Q s) (loaded : c.Loaded s.mem) (protect : Protected c P)
     (run : HwRun D s t) (final : Final D t) :
-    Rel.Run c D s t := by
+    NoCompiler.ISA.RV64.Rel.Run c D s t := by
   induction run with
   | refl => exact .done final
   | step inside hw _ ih =>

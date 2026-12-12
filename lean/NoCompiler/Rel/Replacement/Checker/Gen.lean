@@ -2,7 +2,7 @@ import NoCompiler.Rel.Checker.Gen.Sound
 import NoCompiler.Core.RelComposition
 
 /-!
-The ISA-generic relational checker (`Rel.Gen`) as a region theorem between two *different* entry
+The ISA-generic relational checker (`NoCompiler.ISA.RV64.Rel.Gen`) as a region theorem between two *different* entry
 states (docs/specification/replacement.md): the adapter the replacement composition consumes for
 RV64Mixed, AArch64 and ARMv7E-M.
 
@@ -116,9 +116,9 @@ theorem SplitEntry.setPc (X : Cert) (s : M.S) (eR : Word) (hv : M.pcValid eR) (h
     fun r _ => M.setPc_reg s eR r, fun r _ => M.setPc_xw s eR r, fun _ => M.setPc_mem s eR⟩
 
 
-/-! ## As a `Core.RegionRefines` (one adapter for every `Rel.Gen` ISA) -/
+/-! ## As a `Core.RegionRefines` (one adapter for every `NoCompiler.ISA.RV64.Rel.Gen` ISA) -/
 
-/-- The region contract of an accepted `Rel.Gen` certificate.
+/-- The region contract of an accepted `NoCompiler.ISA.RV64.Rel.Gen` certificate.
     - `Rin`: the split-entry hypotheses of `checkWith_sound_split`, plus a right-side precondition
       `PreR` under which the candidate region is total.
     - `Rout`: its `FinalFrom`. -/
@@ -129,9 +129,9 @@ def genContract (keep : List Reg) (I : Isa Img DomT) (X : Cert) (DL DR : DomT) (
     PreSplit X s t ∧ PreR t
   Rout s t l r := FinalFrom keep I X.outs X.zone s l r (M.mem t)
 
-/-- **`Rel.Gen` certificates give `RegionRefines`.**
+/-- **`NoCompiler.ISA.RV64.Rel.Gen` certificates give `RegionRefines`.**
     - The partial part is `checkWith_sound_split`.
-    - The termination part is the candidate region's totality under `PreR` (`totR`). `Rel.Gen` proves
+    - The termination part is the candidate region's totality under `PreR` (`totR`). `NoCompiler.ISA.RV64.Rel.Gen` proves
       nothing about termination; an ISA's typed checker supplies `totR`.
     - No ISA-specific statement appears here: RV64Mixed, AArch64 and ARMv7E-M reuse this one adapter. -/
 theorem regionRefines_of_gen (hI : Sym M I) (hdec : DecSound dec)

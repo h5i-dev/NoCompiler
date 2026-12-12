@@ -1,6 +1,7 @@
 import NoCompiler.Deployment.LinuxReplacementA64
 import NoCompiler.Deployment.L2
 import RelTests.ReplaceMainA64
+open NoCompiler.ISA.RV64.Rel
 
 /-!
 AArch64 in-place whole-program replacement between two separately loaded Linux ELFs.
@@ -10,7 +11,7 @@ The two images are built from `examples/equivalence/a64/replace_main_{l,r}.s` wi
 The changed word is the first instruction of `bump`; both versions tail-call `helper`.
 -/
 namespace RelTests.L4MainA64
-open NoCompiler Shared Core Deployment Rel Replace ReplaceCtxA64
+open NoCompiler Shared Core Deployment Rel NoCompiler.Rel.Replacement NoCompiler.ISA.AArch64.Rel.Replacement.Context
 open RelTests.ReplaceMainA64
 
 set_option maxRecDepth 100000
@@ -113,9 +114,9 @@ theorem l4 (T : Typed.TokEnv) {inL inR : Linux.Input} {l r : LinuxA64.Choice} {p
     (code false).LoadedA s.mem ∧ (code true).LoadedA t.mem ∧
     TotalRefine (A64.Step (code false) top) (A64.Step (code true) top)
       (A64.InD D) (A64.InD D) Obs s t ∧
-    Safe.SafeS (A64.Step (code true) top)
+    NoCompiler.Rel.Replacement.Safe.SafeS (A64.Step (code true) top)
       (A64.Step (code true) ((A64.Sig.spec (main true).sig T).perm mainArgs t)) (A64.InD D) t ∧
-    Safe.FaultFreeS (A64.Step (code true) top) (A64.InD D) t ∧
+    NoCompiler.Rel.Replacement.Safe.FaultFreeS (A64.Step (code true) top) (A64.InD D) t ∧
     Core.Exec (A64.Step (code true) top) (A64.InD D)
       ((A64.Sig.spec (main true).sig T).Done mainArgs t) t :=
   certificate.sound T coupled aux legalL legalR

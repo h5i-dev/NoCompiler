@@ -12,7 +12,7 @@ open Person.Conv.FastPath.Prelude.FirstCellLayout (cut coordinates_of_cut)
 /-- A byte from any of the input capabilities misses the actual lane
 stores and the scratch window, regardless of allocation order. -/
 theorem typed_read_misses_stores {s : State} {ρ : Env} {T : Typed.TokEnv}
-    {ι : Typed.Val} {F : Typed.TokFp} {i : Nat} {x : Word}
+    {ι : Logic.Val} {F : Typed.TokFp} {i : Nat} {x : Word}
     (pre : σL.Pre T ι F s)
     (layout : ∀ c ∈ σL.entryCaps, ∀ x, c.fp ι F x → ¬ (Spec.stackRegion s 2384).mem x)
     (facts : ∀ f ∈ cut.facts, f.B ρ = true)
@@ -39,7 +39,7 @@ theorem typed_read_misses_stores {s : State} {ρ : Env} {T : Typed.TokEnv}
 /-- Lift the byte-frame result to an operand read of any machine load
 width. The caller identifies the load's bytes in the typed capability. -/
 theorem typed_load_of_cell_frame {s : State} {ρ : Env} {T : Typed.TokEnv}
-    {ι : Typed.Val} {F : Typed.TokFp} {i : Nat} {addr : Word} {op : LdOp}
+    {ι : Logic.Val} {F : Typed.TokFp} {i : Nat} {addr : Word} {op : LdOp}
     {after before : Word → Byte}
     (pre : σL.Pre T ι F s)
     (layout : ∀ c ∈ σL.entryCaps, ∀ x, c.fp ι F x → ¬ (Spec.stackRegion s 2384).mem x)

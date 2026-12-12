@@ -1,8 +1,9 @@
 import Person.Conv.FinalImage
 import Person.Generated.HotPatch.ScansRequant
 import Person.Generated.HotPatch.Scans
-import NoCompiler.Rel.Replacement.Mixed.Liveness.DeadScanO
-import NoCompiler.Rel.Replacement.Mixed.Patch.OutOfPlace
+import NoCompiler.Deployment.RV64.Liveness.DeadScanO
+import NoCompiler.Deployment.RV64.OutOfPlace.Basic
+open NoCompiler.ISA.RV64.Rel
 
 /-!
 # The convolution return observation in the one-shot image
@@ -15,7 +16,7 @@ These checks concern the exact original and final image fetches.
 -/
 
 namespace Person.Program.Caller.ReturnEvidence
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.ReplaceMixed
+open NoCompiler NoCompiler.Rel NoCompiler.Deployment.RV64
 open Person.Generated.HotPatch.ScansRequant (K)
 abbrev Kdead := Person.Generated.HotPatch.Scans.K
 
@@ -36,7 +37,7 @@ private def continuationWords : List (Word × BitVec 32) := [
 
 private theorem left_words :
     continuationWords.all (fun p => decide
-      (ReplaceMixedElf.fetchG Person.Program.Original.getL 0x8341c p.1 = some (.ordinary, p.2))) = true := by
+      (NoCompiler.Deployment.RV64.Elf.fetchG Person.Program.Original.getL 0x8341c p.1 = some (.ordinary, p.2))) = true := by
   decide +kernel
 
 private theorem word_original (p : Word × BitVec 32) (member : p ∈ continuationWords) :
@@ -116,10 +117,10 @@ open Person.Generated.HotPatch.ScansRequant (K)
 set_option maxRecDepth 30000 in
 /-- Lift a checked a1 mismatch at ConvEval's continuation to the original and
 final mixed images under the strict return observation. -/
-theorem no_match_of_return_mismatch (E : ReplaceCtxRV64.SysEnv) (shell : RV64Mixed.State) (Z : Word → Prop)
+theorem no_match_of_return_mismatch (E : NoCompiler.ISA.RV64.Rel.Replacement.Context.SysEnv) (shell : RV64Mixed.State) (Z : Word → Prop)
     {s aL bR : State}
-    (left : Core.Run (ReplaceCtxRV64.stepOf Person.Conv.FinalImage.cLc) (inDom Drc) s aL)
-    (right : Core.Run (ReplaceCtxRV64.stepOf Person.Conv.FinalImage.cRcF) (inDom Drc) s bR)
+    (left : Core.Run (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf Person.Conv.FinalImage.cLc) (inDom Drc) s aL)
+    (right : Core.Run (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf Person.Conv.FinalImage.cRcF) (inDom Drc) s bR)
     (exit : aL.exit = none) (pc : aL.pc = 0x8be18#64) (different : aL.reg 11 ≠ bR.reg 11) :
     ∃ a, Core.Run (stepM E imgL) (inP Drc) { shell with integer := s } a ∧
       ¬ ∃ b, Core.Run (stepM E imgR) (inP Drc) { shell with integer := s } b ∧
@@ -132,7 +133,7 @@ theorem no_match_of_return_mismatch (E : ReplaceCtxRV64.SysEnv) (shell : RV64Mix
     run_lift Person.Conv.FinalImage.bindR shell right
   refine ⟨a, runL, ?_⟩
   rintro ⟨t, tail, agree⟩
-  have eq := ReplaceMixedOutOfPlace.run_det (stepM_det E imgR (inP Drc)) tail runR
+  have eq := NoCompiler.Deployment.RV64.OutOfPlace.run_det (stepM_det E imgR (inP Drc)) tail runR
   subst t
   have observed : vSt K a (some 11) = true := by
     unfold vSt
@@ -148,13 +149,13 @@ theorem no_match_of_return_mismatch (E : ReplaceCtxRV64.SysEnv) (shell : RV64Mix
 /-- A strict fast-equivalence proof must rule out reachability of any guarded
 entry with these mismatching returns. This conclusion uses the final mixed images. -/
 theorem not_reached_of_return_mismatch
-    {E : ReplaceCtxRV64.SysEnv} {initial shell : RV64Mixed.State}
+    {E : NoCompiler.ISA.RV64.Rel.Replacement.Context.SysEnv} {initial shell : RV64Mixed.State}
     {Z : Word → Prop} {S : StackMap} {Pr : (Word → Prop) → State → Prop}
     (fast : Person.ConvHot.FastEquiv E imgL imgR fullDom initial Z K S Pr)
     {s aL bR : State} (entry : Entry Person.ConvHot.Dc Person.ConvHot.ec s)
     (pre : Pr Z s) (guard : Person.ConvGuard.Guard s)
-    (left : Core.Run (ReplaceCtxRV64.stepOf Person.Conv.FinalImage.cLc) (inDom Drc) s aL)
-    (right : Core.Run (ReplaceCtxRV64.stepOf Person.Conv.FinalImage.cRcF) (inDom Drc) s bR)
+    (left : Core.Run (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf Person.Conv.FinalImage.cLc) (inDom Drc) s aL)
+    (right : Core.Run (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf Person.Conv.FinalImage.cRcF) (inDom Drc) s bR)
     (exit : aL.exit = none) (pc : aL.pc = 0x8be18#64) (different : aL.reg 11 ≠ bR.reg 11) :
     ¬ ReachedM E imgL fullDom initial { shell with integer := s } := by
   intro reached
@@ -174,13 +175,13 @@ theorem reach_after_unmodeled_syscall
     (fetched : imgL.fetch atCall.integer.pc = some (.ordinary, 0x00000073))
     (running : atCall.integer.exit = none)
     (unmodeled : ¬ ∃ next, Sys atCall.integer next) :
-    ∃ E : ReplaceCtxRV64.SysEnv,
+    ∃ E : NoCompiler.ISA.RV64.Rel.Replacement.Context.SysEnv,
       ReachedM E imgL fullDom initial { atCall with integer := destination } := by
   classical
   let answer (s : State) : State :=
     if s = atCall.integer then destination
     else if h : ∃ t, Sys s t then Classical.choose h else s
-  let E : ReplaceCtxRV64.SysEnv := {
+  let E : NoCompiler.ISA.RV64.Rel.Replacement.Context.SysEnv := {
     next := answer
     valid := by
       intro s h

@@ -5,9 +5,9 @@ import NoCompiler.Rel.Symbolic.MicroOp.Memory
 import NoCompiler.Rel.Checker.Gen.Check
 
 /-!
-# ARMv7E-M / Thumb-2 symbolic execution for `NoCompiler.Rel.Gen`
+# ARMv7E-M / Thumb-2 symbolic execution for `NoCompiler.ISA.RV64.Rel.Gen`
 
-Registers and state layout in the shared `Rel.Gen.Side`:
+Registers and state layout in the shared `NoCompiler.ISA.RV64.Rel.Gen.Side`:
 * Slots `0..14`: core registers `r0..r12`, `sp` (13), `lr` (14), stored as zero-extended 32-bit
   words (`< 2^32`). Slot 15 (`pc`) is never stored in `regs`; reads of `Reg4.pc` yield `pc + 4`.
 * Slots `32..38`: APSR flag conditions — `N` (32), `Z` (33), `C` (34), `V` (35), and derived
@@ -880,8 +880,8 @@ def cutOk (σL σR : Side) : Bool :=
 def inDom32 (D : Dom32) (p : Word) : Bool :=
   decide (p.toNat < 2 ^ 32 ∧ D.mem (p.truncate 32))
 
-/-- The ARMv7E-M `Rel.Gen.Isa` instance for architectural profile `prof`. -/
-def isa (prof : Profile) : Rel.Gen.Isa Code Dom32 where
+/-- The ARMv7E-M `NoCompiler.ISA.RV64.Rel.Gen.Isa` instance for architectural profile `prof`. -/
+def isa (prof : Profile) : NoCompiler.ISA.RV64.Rel.Gen.Isa Code Dom32 where
   inDom := inDom32
   sym := sym prof
   ra := 14

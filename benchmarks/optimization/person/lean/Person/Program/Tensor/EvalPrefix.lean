@@ -1,8 +1,9 @@
 import Person.Program.Tensor.Shape
+open NoCompiler.ISA.RV64.Rel
 
 namespace Person.Program.Tensor.EvalPrefix
 
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.ReplaceMixed NoCompiler.Rel.ReplaceMixedElf
+open NoCompiler NoCompiler.Rel NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf
 open Person.Program.Caller.Provenance Person.Program.Caller.Plans Person.Program.Tensor.EvalFrame
 open Person.Program.Runtime.Memcpy Person.Program.Tensor.Shape
 
@@ -85,10 +86,10 @@ private theorem checkedLandings :
 proof boundary. Only actual indirect edges need dynamic target provenance. -/
 theorem ordinary_target_of_indirect {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
-    {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {u v : LinuxProcess.Config OS}
+    {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {u v : NoCompiler.Deployment.Linux.Config OS}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (start : localPc u.cpu.integer)
-    (step : LinuxProcess.Next (LinuxProcess.Step img perm exec syscall) u v)
+    (step : NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall) u v)
     (inside : domain v.cpu)
     (indirect : localSuccessors u.cpu.integer.pc = none → boundary v.cpu.integer) :
     boundary v.cpu.integer := by
@@ -118,7 +119,7 @@ theorem ordinary_target_of_indirect {OS : Type} {img : RV64Mixed.Image}
       have ecall : op = .integer .ecall := Option.some.inj (decoded.symm.trans rfl)
       subst op
       simp [staticSuccs, succI] at targets
-    have hw := (LinuxProcess.hardware_projection ordinary step).1
+    have hw := (NoCompiler.Deployment.Linux.hardware_projection ordinary step).1
     have reaches := step_succ hw currentFetch decoded targets
     have proof := List.all_eq_true.mp checkedLandings _ (localWords_correct.mpr start)
     rw [successors, Option.getD_some] at proof
@@ -127,7 +128,7 @@ theorem ordinary_target_of_indirect {OS : Type} {img : RV64Mixed.Image}
 #print axioms ordinary_target_of_indirect
 
 section HelperCalls
-open NoCompiler.Rel.Gen Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse
+open NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse
 
 private def prepCode (call : HelperCall) : Code :=
   ⟨call.code.base, call.code.words.extract 0 (call.code.words.size - 1)⟩
@@ -214,12 +215,12 @@ private theorem transfersChecked : helperCalls.all transferCheck = true := by de
 argument setup and exact JALR, with a concrete normal Lean postcondition. -/
 theorem helper_entry_with_arg {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
-    {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s t : LinuxProcess.Config OS}
+    {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {s t : NoCompiler.Deployment.Linux.Config OS}
     {call : HelperCall}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR) (site : call ∈ helperCalls)
     (pc : s.cpu.integer.pc = call.code.base) (live : s.cpu.integer.exit = none)
     (link : aligned (s.cpu.integer.reg 1) 4)
-    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+    (run : Core.Run (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
       (fun c => inDom call.domain c.cpu.integer) s t) :
     HelperEntry call s.cpu.integer t.cpu.integer ∧
       t.cpu.integer.reg 11 = s.cpu.integer.reg (helperArgumentRegister call) := by
@@ -227,7 +228,7 @@ theorem helper_entry_with_arg {OS : Type} {img : RV64Mixed.Image}
   simp only [Bool.and_eq_true, decide_eq_true_eq] at cert
   obtain ⟨⟨⟨plan, obs⟩, alignedRows⟩, alignedBase, alignedTarget, leavesPrep⟩ := cert
   obtain ⟨_, counted⟩ := Core.Run.toN run
-  have subset (u : LinuxProcess.Config OS) (inside : inDom (prepDom call) u.cpu.integer) :
+  have subset (u : NoCompiler.Deployment.Linux.Config OS) (inside : inDom (prepDom call) u.cpu.integer) :
       inDom call.domain u.cpu.integer := by
     refine ⟨?_, inside.2⟩
     have h := inside.1
@@ -317,12 +318,12 @@ theorem helper_entry_with_arg {OS : Type} {img : RV64Mixed.Image}
 
 theorem helper_entry_process {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
-    {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s t : LinuxProcess.Config OS}
+    {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {s t : NoCompiler.Deployment.Linux.Config OS}
     {call : HelperCall}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR) (site : call ∈ helperCalls)
     (pc : s.cpu.integer.pc = call.code.base) (live : s.cpu.integer.exit = none)
     (link : aligned (s.cpu.integer.reg 1) 4)
-    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+    (run : Core.Run (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
       (fun c => inDom call.domain c.cpu.integer) s t) :
     HelperEntry call s.cpu.integer t.cpu.integer :=
   (helper_entry_with_arg image site pc live link run).1
@@ -336,13 +337,13 @@ theorem helper_entry_process {OS : Type} {img : RV64Mixed.Image}
 follow from the four linked call sequences. -/
 theorem quantized_call_args {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
-    {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s t : LinuxProcess.Config OS}
+    {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {s t : NoCompiler.Deployment.Linux.Config OS}
     {call : HelperCall}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR) (site : call ∈ helperCalls)
     (target : call.target = 0x8dd8c)
     (pc : s.cpu.integer.pc = call.code.base) (live : s.cpu.integer.exit = none)
     (link : aligned (s.cpu.integer.reg 1) 4)
-    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+    (run : Core.Run (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
       (fun c => inDom call.domain c.cpu.integer) s t) :
     t.cpu.integer.pc = 0x8dd8c ∧ t.cpu.integer.exit = none ∧
       aligned (t.cpu.integer.reg 1) 4 ∧ t.cpu.integer.reg 10 = t.cpu.integer.reg 2 + 192 := by
@@ -427,7 +428,7 @@ rank directly to the reached helper boundary. The remaining premises are
 the caller's memory layout and the readonly table used by libc. -/
 theorem shape_evidence_of_call {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
-    {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s t : LinuxProcess.Config OS}
+    {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {s t : NoCompiler.Deployment.Linux.Config OS}
     {call : HelperCall}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR) (site : call ∈ helperCalls)
     (target : call.target = 0x909c8)
@@ -442,7 +443,7 @@ theorem shape_evidence_of_call {OS : Type} {img : RV64Mixed.Image}
       ∀ j < 32, let x := (0x7d460 : Word) + BitVec.ofNat 64 j
       u.mem x = (Person.Program.Original.elfL.byte x).getD 0 ∧
       48 ≤ (x - (u.reg 2 - 48)).toNat ∧ (u.reg 12).toNat ≤ (x - u.reg 10).toNat)
-    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+    (run : Core.Run (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
       (fun c => inDom call.domain c.cpu.integer) s t) :
     Nonempty (ShapeEvidence t.cpu.integer) := by
   obtain ⟨checked, input⟩ := helper_entry_with_arg image site pc live link run
@@ -461,7 +462,7 @@ open Person.Fast.PersonFullUse in
 arguments, and memory layout, including the libc table transport. -/
 theorem shape_evidence_of_call_layout {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
-    {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s t : LinuxProcess.Config OS}
+    {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {s t : NoCompiler.Deployment.Linux.Config OS}
     {call : HelperCall}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR) (site : call ∈ helperCalls)
     (target : call.target = 0x909c8)
@@ -476,7 +477,7 @@ theorem shape_evidence_of_call_layout {OS : Type} {img : RV64Mixed.Image}
       s.cpu.integer.mem x = (Person.Program.Original.elfL.byte x).getD 0)
     (layout : ∀ j < 32, let x := (0x7d460 : Word) + BitVec.ofNat 64 j
       64 ≤ (x - (t.cpu.integer.reg 2 - 64)).toNat ∧ 20 ≤ (x - t.cpu.integer.reg 10).toNat)
-    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+    (run : Core.Run (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
       (fun c => inDom call.domain c.cpu.integer) s t) :
     Nonempty (ShapeEvidence t.cpu.integer) := by
   obtain ⟨checked, input⟩ := helper_entry_with_arg image site pc live link run
@@ -541,10 +542,10 @@ private theorem finished_at_conv_setup {s : RV64Mixed.State} (pc : s.integer.pc 
 
 private theorem local_boundary_step {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
-    {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {u v : LinuxProcess.Config OS}
+    {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {u v : NoCompiler.Deployment.Linux.Config OS}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (pc : localPc u.cpu.integer)
-    (step : LinuxProcess.Next (LinuxProcess.Step img perm exec syscall) u v) :
+    (step : NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall) u v) :
     KeepsWindow u.cpu.integer v.cpu.integer :=
   process_prefix_frame image (.step pc step (.refl _))
 
@@ -561,26 +562,26 @@ private theorem quantized_exit_local {s : State} (pc : s.pc = 0x8de44) : localPc
 all bytes outside the combined caller and callee scratch window. -/
 theorem preserves_prefix_frame {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
-    {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s t : LinuxProcess.Config OS}
+    {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {s t : NoCompiler.Deployment.Linux.Config OS}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (entry : s.cpu.integer.pc = 0x8b900)
-    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+    (run : Core.Run (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
       (fun c => domain c.cpu) s t)
-    (ordinaryTargets : ∀ {u v}, Core.Steps (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+    (ordinaryTargets : ∀ {u v}, Core.Steps (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
         (fun c => domain c.cpu) s u →
-      localPc u.cpu.integer → LinuxProcess.Next (LinuxProcess.Step img perm exec syscall) u v →
+      localPc u.cpu.integer → NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall) u v →
       domain v.cpu → boundary v.cpu.integer)
-    (tensor : ∀ {u}, Core.Steps (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+    (tensor : ∀ {u}, Core.Steps (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
         (fun c => domain c.cpu) s u →
       u.cpu.integer.pc = 0x909c8 → Nonempty (ShapeEvidence u.cpu.integer))
-    (quantized : ∀ {u}, Core.Steps (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+    (quantized : ∀ {u}, Core.Steps (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
         (fun c => domain c.cpu) s u →
       u.cpu.integer.pc = 0x8dd8c → u.cpu.integer.exit = none ∧
       aligned (u.cpu.integer.reg 1) 4 ∧ u.cpu.integer.reg 10 = u.cpu.integer.reg 2 + 192) :
     KeepsWindow s.cpu.integer t.cpu.integer ∧
       (∀ x, 368 ≤ (x - (s.cpu.integer.reg 2 - 64)).toNat → t.cpu.integer.mem x = s.cpu.integer.mem x) := by
-  let next := LinuxProcess.Next (LinuxProcess.Step img perm exec syscall)
-  let within := fun c : LinuxProcess.Config OS => domain c.cpu
+  let next := NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall)
+  let within := fun c : NoCompiler.Deployment.Linux.Config OS => domain c.cpu
   let Post (u v : State) := KeepsWindow u v ∧
     ∀ x, 368 ≤ (x - (u.reg 2 - 64)).toNat → v.mem x = u.mem x
   have combine {u v w : State} (first : Post u v) (rest : Post v w) : Post u w := by
@@ -609,7 +610,7 @@ theorem preserves_prefix_frame {OS : Type} {img : RV64Mixed.Image}
             rw [ea]
             bv_omega
         · obtain ⟨facts⟩ := tensor reached shape
-          have sub (c : LinuxProcess.Config OS) (h : ShapeCallPC c.cpu) : within c := Or.inr (Or.inl h)
+          have sub (c : NoCompiler.Deployment.Linux.Config OS) (h : ShapeCallPC c.cpu) : within c := Or.inr (Or.inl h)
           obtain ⟨v, m, call, tail, _, shrink⟩ := path.split sub
           have starts : ShapeCallPC u.cpu := Or.inl ⟨by rw [shape]; decide, facts.args.live⟩
           have old := facts.args
@@ -627,7 +628,7 @@ theorem preserves_prefix_frame {OS : Type} {img : RV64Mixed.Image}
           have rest := smaller m (shrink starts) v reachedV tail resumed
           exact combine ⟨kept, frame⟩ rest
         · obtain ⟨live, link, out⟩ := quantized reached params
-          have sub (c : LinuxProcess.Config OS) (h : QuantizedPC c.cpu.integer) : within c :=
+          have sub (c : NoCompiler.Deployment.Linux.Config OS) (h : QuantizedPC c.cpu.integer) : within c :=
             Or.inr (Or.inr h)
           obtain ⟨v, m, call, tail, _, shrink⟩ := path.split sub
           have starts : QuantizedPC u.cpu.integer := Or.inl ⟨by rw [params]; decide, live⟩
@@ -659,19 +660,19 @@ splits the actual process run at each helper boundary and transports the
 two saved caller words through the checked helper frames. -/
 theorem preserves_saved_caller {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
-    {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s t : LinuxProcess.Config OS}
+    {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {s t : NoCompiler.Deployment.Linux.Config OS}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (entry : s.cpu.integer.pc = 0x8b900)
-    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+    (run : Core.Run (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
       (fun c => domain c.cpu) s t)
-    (ordinaryTargets : ∀ {u v}, Core.Steps (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+    (ordinaryTargets : ∀ {u v}, Core.Steps (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
         (fun c => domain c.cpu) s u →
-      localPc u.cpu.integer → LinuxProcess.Next (LinuxProcess.Step img perm exec syscall) u v →
+      localPc u.cpu.integer → NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall) u v →
       domain v.cpu → boundary v.cpu.integer)
-    (tensor : ∀ {u}, Core.Steps (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+    (tensor : ∀ {u}, Core.Steps (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
         (fun c => domain c.cpu) s u →
       u.cpu.integer.pc = 0x909c8 → Nonempty (ShapeEvidence u.cpu.integer))
-    (quantized : ∀ {u}, Core.Steps (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+    (quantized : ∀ {u}, Core.Steps (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
         (fun c => domain c.cpu) s u →
       u.cpu.integer.pc = 0x8dd8c → u.cpu.integer.exit = none ∧
       aligned (u.cpu.integer.reg 1) 4 ∧ u.cpu.integer.reg 10 = u.cpu.integer.reg 2 + 192) :

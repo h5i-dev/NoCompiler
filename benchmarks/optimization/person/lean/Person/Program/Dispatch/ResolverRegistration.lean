@@ -1,4 +1,5 @@
 import Person.Program.Dispatch.ResolverInsert
+open NoCompiler.ISA.RV64.Rel
 
 /-! # The conv registration in the op resolver
 
@@ -7,7 +8,7 @@ resolution of each `Add` (`add_resolution`) and the conv entry from the caller's
 (`add_conv_from_temp`). -/
 
 namespace Person.Program.Dispatch.ResolverRegistration
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.Rel.ReplaceMixed NoCompiler.Rel.ReplaceMixedElf
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf
 open Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse
 open Person.Program.Caller.Provenance Person.Program.Tensor.EvalFrame
 set_option maxRecDepth 12000
@@ -51,7 +52,7 @@ structure Ready (s t : State) : Prop where
 
 private theorem setup {s t : State} (pc : s.pc = 0x836ac) (live : s.exit = none)
     (link : aligned (s.reg 1) 4)
-    (run : Core.Run (ReplaceCtxRV64.stepOf code) (inDom domain) s t) : Ready s t := by
+    (run : Core.Run (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf code) (inDom domain) s t) : Ready s t := by
   have plan : ((play code domain cuts 4 0x836ac [] tree).getD []).all (fun o =>
       o.1.pc == some 0x836bc && Gen.get o.1 2 == .var 2 && o.1.mem == .mvar 0 &&
       Gen.get o.1 10 == resolver && Gen.get o.1 11 == .lit 3 && Gen.get o.1 12 == method) = true := by
@@ -85,19 +86,19 @@ def CallPC (s : State) : Prop := inDom domain s ∨ s.pc = 0x836bc
 
 theorem call {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
-    {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s t : LinuxProcess.Config OS}
+    {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {s t : NoCompiler.Deployment.Linux.Config OS}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (pc : s.cpu.integer.pc = 0x836ac) (live : s.cpu.integer.exit = none)
     (link : aligned (s.cpu.integer.reg 1) 4)
     (target : loadVal .ld s.cpu.integer.mem (loadVal .ld s.cpu.integer.mem
       (s.cpu.integer.reg 2 + 240)) = Lookup.entry)
-    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+    (run : Core.Run (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
       (fun c => CallPC c.cpu.integer) s t) :
     t.cpu.integer.pc = Lookup.entry ∧ t.cpu.integer.exit = none ∧ t.cpu.integer.reg 1 = 0x836c0 ∧
       t.cpu.integer.reg 2 = s.cpu.integer.reg 2 ∧ t.cpu.integer.mem = s.cpu.integer.mem ∧
       t.cpu.integer.reg 10 = s.cpu.integer.reg 2 + 240 ∧ t.cpu.integer.reg 11 = 3 := by
   obtain ⟨_, n⟩ := Core.Run.toN run
-  obtain ⟨a, _, body, rest, _, _⟩ := n.split (inner := fun c : LinuxProcess.Config OS => inDom domain c.cpu.integer)
+  obtain ⟨a, _, body, rest, _, _⟩ := n.split (inner := fun c : NoCompiler.Deployment.Linux.Config OS => inDom domain c.cpu.integer)
     (fun _ h => Or.inl h)
   have plain := contiguous_aligned_process_run (n := 4)
     (binding image) (by decide) (by decide +kernel) body (by rw [pc]; decide)
@@ -136,15 +137,15 @@ def ConvInsertGuardPC (s : State) : Prop :=
 insertion, with the incoming count loaded as the insertion index. -/
 theorem conv_insert_guard {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
-    {syscall : OS → State → LinuxProcess.Outcome OS → Prop}
-    {s t : LinuxProcess.Config OS} {n : Nat}
+    {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop}
+    {s t : NoCompiler.Deployment.Linux.Config OS} {n : Nat}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (pc : s.cpu.integer.pc = 0x836c0) (live : s.cpu.integer.exit = none)
     (null : s.cpu.integer.reg 10 = 0)
     (alignedCount : aligned (s.cpu.integer.reg 2 + 528) 4)
     (count : loadVal .lwu s.cpu.integer.mem (s.cpu.integer.reg 2 + 528) = BitVec.ofNat 64 n)
     (bounded : n < 5)
-    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+    (run : Core.Run (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
       (fun c => ConvInsertGuardPC c.cpu.integer) s t) :
     t.cpu.integer.pc = AddSite.copyPC .conv2d ∧ t.cpu.integer.exit = none ∧
       t.cpu.integer.reg 2 = s.cpu.integer.reg 2 ∧ t.cpu.integer.reg 1 = s.cpu.integer.reg 1 ∧
@@ -232,8 +233,8 @@ theorem conv_insert_guard {OS : Type} {img : RV64Mixed.Image}
 resolver entry, by consuming the copy and metadata writes in one run. -/
 theorem add_resolution_exact {site : AddSite} {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
-    {syscall : OS → State → LinuxProcess.Outcome OS → Prop}
-    {s t : LinuxProcess.Config OS} {n : Nat}
+    {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop}
+    {s t : NoCompiler.Deployment.Linux.Config OS} {n : Nat}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (pc : s.cpu.integer.pc = site.copyPC) (live : s.cpu.integer.exit = none)
     (link : aligned (s.cpu.integer.reg 1) 4)
@@ -241,7 +242,7 @@ theorem add_resolution_exact {site : AddSite} {OS : Type} {img : RV64Mixed.Image
     (count : loadVal .lwu s.cpu.integer.mem (s.cpu.integer.reg 2 + 528) = BitVec.ofNat 64 n)
     (temporary : site = .conv2d → Registered s.cpu.integer.mem (s.cpu.integer.reg 2))
     (previous : Lookup.registeredConv (s.cpu.integer.setReg 10 (s.cpu.integer.reg 2 + 240)))
-    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+    (run : Core.Run (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
       (fun c => inDom (copyDomain site) c.cpu.integer ∨ inDom (Stamp.stampDomain site) c.cpu.integer) s t) :
     t.cpu.integer.pc = site.finishedPC ∧
       (loadVal .lwu t.cpu.integer.mem (s.cpu.integer.reg 2 + 528)).toNat = n+1 ∧
@@ -252,14 +253,14 @@ theorem add_resolution_exact {site : AddSite} {OS : Type} {img : RV64Mixed.Image
         loadVal .lw t.cpu.integer.mem offset = loadVal .lw s.cpu.integer.mem offset := by
   obtain ⟨_, counted⟩ := Core.Run.toN run
   obtain ⟨a, _, copy, suffix, _, _⟩ := counted.split
-    (inner := fun c : LinuxProcess.Config OS => inDom (copyDomain site) c.cpu.integer)
+    (inner := fun c : NoCompiler.Deployment.Linux.Config OS => inDom (copyDomain site) c.cpu.integer)
     (fun _ active => Or.inl active)
   have indexBound : (s.cpu.integer.reg 10).toNat < 5 := by
     rw [index, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega : n < 2^64)]
     exact bound
   have pieces := copy_at_site image pc live link indexBound temporary copy
   obtain ⟨b, _, stamp, tail, _, _⟩ := suffix.split
-    (inner := fun c : LinuxProcess.Config OS => inDom (Stamp.stampDomain site) c.cpu.integer)
+    (inner := fun c : NoCompiler.Deployment.Linux.Config OS => inDom (Stamp.stampDomain site) c.cpu.integer)
     (fun _ active => Or.inr active)
   have result := Stamp.finish_insert_exact image pieces pieces.live (by rwa [pieces.ra]) bound index count previous stamp
   have beforeStamp : ¬ (copyDomain site).mem site.finishedPC := by cases site <;> decide
@@ -275,8 +276,8 @@ theorem add_resolution_exact {site : AddSite} {OS : Type} {img : RV64Mixed.Image
 
 theorem add_resolution {site : AddSite} {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
-    {syscall : OS → State → LinuxProcess.Outcome OS → Prop}
-    {s t : LinuxProcess.Config OS} {n : Nat}
+    {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop}
+    {s t : NoCompiler.Deployment.Linux.Config OS} {n : Nat}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (pc : s.cpu.integer.pc = site.copyPC) (live : s.cpu.integer.exit = none)
     (link : aligned (s.cpu.integer.reg 1) 4)
@@ -284,7 +285,7 @@ theorem add_resolution {site : AddSite} {OS : Type} {img : RV64Mixed.Image}
     (count : loadVal .lwu s.cpu.integer.mem (s.cpu.integer.reg 2 + 528) = BitVec.ofNat 64 n)
     (temporary : site = .conv2d → Registered s.cpu.integer.mem (s.cpu.integer.reg 2))
     (previous : Lookup.registeredConv (s.cpu.integer.setReg 10 (s.cpu.integer.reg 2 + 240)))
-    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+    (run : Core.Run (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
       (fun c => inDom (copyDomain site) c.cpu.integer ∨ inDom (Stamp.stampDomain site) c.cpu.integer) s t) :
     t.cpu.integer.pc = site.finishedPC ∧
       (loadVal .lwu t.cpu.integer.mem (s.cpu.integer.reg 2 + 528)).toNat = n+1 ∧
@@ -296,8 +297,8 @@ theorem add_resolution {site : AddSite} {OS : Type} {img : RV64Mixed.Image}
 
 theorem add_conv_resolution {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
-    {syscall : OS → State → LinuxProcess.Outcome OS → Prop}
-    {s t : LinuxProcess.Config OS} {n : Nat}
+    {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop}
+    {s t : NoCompiler.Deployment.Linux.Config OS} {n : Nat}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (pc : s.cpu.integer.pc = entry) (live : s.cpu.integer.exit = none)
     (link : aligned (s.cpu.integer.reg 1) 4)
@@ -305,7 +306,7 @@ theorem add_conv_resolution {OS : Type} {img : RV64Mixed.Image}
     (count : loadVal .lwu s.cpu.integer.mem (s.cpu.integer.reg 2 + 528) = BitVec.ofNat 64 n)
     (temporary : Registered s.cpu.integer.mem (s.cpu.integer.reg 2))
     (previous : Lookup.registeredConv (s.cpu.integer.setReg 10 (s.cpu.integer.reg 2 + 240)))
-    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+    (run : Core.Run (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
       (fun c => inDom domain c.cpu.integer ∨ inDom Stamp.domain c.cpu.integer) s t) :
     t.cpu.integer.pc = 0x83788 ∧
       (loadVal .lwu t.cpu.integer.mem (s.cpu.integer.reg 2 + 528)).toNat = n+1 ∧
@@ -319,8 +320,8 @@ theorem add_conv_resolution {OS : Type} {img : RV64Mixed.Image}
 copy and stamp, publishes the ConvEval callback in the live resolver. -/
 theorem add_conv_from_temp {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
-    {syscall : OS → State → LinuxProcess.Outcome OS → Prop}
-    {s entry ret checked insertion t : LinuxProcess.Config OS} {n : Nat}
+    {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop}
+    {s entry ret checked insertion t : NoCompiler.Deployment.Linux.Config OS} {n : Nat}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (pc : s.cpu.integer.pc = 0x836ac) (live : s.cpu.integer.exit = none)
     (link : aligned (s.cpu.integer.reg 1) 4)
@@ -333,14 +334,14 @@ theorem add_conv_from_temp {OS : Type} {img : RV64Mixed.Image}
     (previous : Lookup.registeredConv (s.cpu.integer.setReg 10 (s.cpu.integer.reg 2 + 240)))
     (absent : ∀ k < n, loadVal .lw s.cpu.integer.mem
       (resolverSlot (s.cpu.integer.reg 2 + 240) (BitVec.ofNat 64 k) + 40) ≠ 3)
-    (call : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+    (call : Core.Run (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
       (fun c => ConvLookupCaller.CallPC c.cpu.integer) s entry)
-    (lookup : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+    (lookup : Core.Run (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
       (fun c => inDom Lookup.domain c.cpu.integer) entry ret)
-    (returned : LinuxProcess.Next (LinuxProcess.Step img perm exec syscall) ret checked)
-    (guard : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+    (returned : NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall) ret checked)
+    (guard : Core.Run (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
       (fun c => ConvInsertGuardPC c.cpu.integer) checked insertion)
-    (insert : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+    (insert : Core.Run (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
       (fun c => inDom (copyDomain .conv2d) c.cpu.integer ∨
         inDom (Stamp.stampDomain .conv2d) c.cpu.integer) insertion t) :
     t.cpu.integer.pc = AddSite.finishedPC .conv2d ∧

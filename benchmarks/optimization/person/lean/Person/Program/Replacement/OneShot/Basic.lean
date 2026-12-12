@@ -16,8 +16,8 @@ the hot patch's own original-program obligations, and requant's H-dyn, H-call, H
 set_option maxRecDepth 200000
 
 namespace Person.Program.Replacement.OneShot.Basic
-open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64
-open NoCompiler.Rel.ReplaceMixed NoCompiler.Rel.ReplaceMixedElf
+open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context
+open NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf
 open Person.Program.Original (elfL imgL)
 open Person.RqFastL4 (fnL fnR)
 open Person.Requant.Hot (obsVq obsVq_le)

@@ -1,11 +1,12 @@
 import Person.Program.Linux.Final
 import Person.Program.Dispatch.Process
+open NoCompiler.ISA.RV64.Rel
 
 /-! Carry the selected node's verified dispatcher link through the
 actual outgoing convolution call. The tensor and helper premises are
 the local coverage obligations of ConvEvalPrefix. -/
 namespace Person.Program.Linux
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.LinuxProcess
+open NoCompiler NoCompiler.Rel NoCompiler.Deployment.Linux
 open Person.Program.Caller.Provenance
 open Person.Program.Dispatch.Process
 
@@ -92,7 +93,7 @@ theorem original_typed_call_completes {OS : Type} {model : Model OS} {choose : S
         (.current l) (.current {l with cpu := {l.cpu with integer := u}}) ∧
       (Person.Conv.Original.Exit.σL.spec T).Done a l.cpu.integer u := by
   obtain ⟨u, run, done⟩ := Core.Exec.run (Person.Conv.Original.Exit.execDoneTop T entry pre)
-  have steps := ReplaceUntypedRV64.steps_of_run (fun _ h => h) run
+  have steps := NoCompiler.ISA.RV64.Rel.Replacement.Untyped.steps_of_run (fun _ h => h) run
   exact ⟨u, lift_bound_steps Person.Conv.FinalImage.bindL steps
     (original_replay_access T entry pre mapped exec), done⟩
 

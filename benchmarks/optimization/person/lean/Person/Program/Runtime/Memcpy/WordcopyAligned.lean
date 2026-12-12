@@ -1,4 +1,5 @@
 import Person.Program.Runtime.Memcpy.WordcopyBlocks
+open NoCompiler.ISA.RV64.Rel
 
 /-! # libc's aligned forward word-copy helper
 
@@ -7,8 +8,8 @@ and the last store (`aligned_wordcopy_frame`), over the blocks of
 `Person.Program.Runtime.Memcpy.WordcopyBlocks`. -/
 
 namespace Person.Program.Runtime.Memcpy
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.ReplaceMixed NoCompiler.Rel.ReplaceMixedElf
-open NoCompiler.Rel.RV64MixedBlock
+open NoCompiler NoCompiler.Rel NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf
+open NoCompiler.ISA.RV64.Rel.MixedBlock
 set_option maxHeartbeats 2400000
 set_option maxRecDepth 16000
 
@@ -35,14 +36,14 @@ theorem unalignedSupported (s : RV64Mixed.State) (inside : UnalignedBody s) :
 
 theorem aligned_process_body_frame {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
-    {syscall : OS → State → LinuxProcess.Outcome OS → Prop}
-    {s t : LinuxProcess.Config OS} {n : Nat}
+    {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop}
+    {s t : NoCompiler.Deployment.Linux.Config OS} {n : Nat}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (entry : s.cpu.integer.pc = 0xcaa08) (live : s.cpu.integer.exit = none)
     (cursor : s.cpu.integer.reg 10 = s.cpu.integer.reg 15 + 16)
     (remaining : s.cpu.integer.reg 12 = BitVec.ofNat 64 n)
     (positive : 0 < n) (multiple : 8 ∣ n) (within : 8 * n < 2 ^ 64)
-    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+    (run : Core.Run (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
       (fun c => AlignedBody c.cpu) s t) :
     t.cpu.integer.pc = 0xcaa64 ∧
     t.cpu.integer.reg 10 = s.cpu.integer.reg 10 + BitVec.ofNat 64 (8*n - 16) ∧
@@ -53,14 +54,14 @@ theorem aligned_process_body_frame {OS : Type} {img : RV64Mixed.Image}
 
 theorem unaligned_process_body_frame {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
-    {syscall : OS → State → LinuxProcess.Outcome OS → Prop}
-    {s t : LinuxProcess.Config OS} {n : Nat}
+    {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop}
+    {s t : NoCompiler.Deployment.Linux.Config OS} {n : Nat}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (entry : s.cpu.integer.pc = 0xcab26) (live : s.cpu.integer.exit = none)
     (cursor : s.cpu.integer.reg 10 = s.cpu.integer.reg 11)
     (remaining : s.cpu.integer.reg 12 = BitVec.ofNat 64 n)
     (positive : 0 < n) (multiple : 4 ∣ n) (within : 8 * n < 2 ^ 64)
-    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+    (run : Core.Run (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
       (fun c => UnalignedBody c.cpu) s t) :
     t.cpu.integer.pc = 0xcab8c ∧
     t.cpu.integer.reg 10 = s.cpu.integer.reg 10 + BitVec.ofNat 64 (8*n) ∧
@@ -602,14 +603,14 @@ theorem alignedSelectedSupported {route : AlignedEntry} (site : route ∈ aligne
 including all full bursts and the actual final write. -/
 theorem aligned_selected_process_frame {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
-    {syscall : OS → State → LinuxProcess.Outcome OS → Prop}
-    {route : AlignedEntry} {s t : LinuxProcess.Config OS} {words : Nat}
+    {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop}
+    {route : AlignedEntry} {s t : NoCompiler.Deployment.Linux.Config OS} {words : Nat}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (site : route ∈ alignedEntries)
     (entry : s.cpu.integer.pc = first route.rows route.stop) (live : s.cpu.integer.exit = none)
     (count : s.cpu.integer.reg 12 = BitVec.ofNat 64 words)
     (select : words % 8 = route.residue) (finite : 8*words < 2 ^ 64)
-    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+    (run : Core.Run (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
       (fun c => AlignedSelected route c.cpu) s t) :
     t.cpu.integer.pc = 0xcaa66 ∧ ∀ x, 8*words ≤ (x - s.cpu.integer.reg 10).toNat →
       t.cpu.integer.mem x = s.cpu.integer.mem x :=

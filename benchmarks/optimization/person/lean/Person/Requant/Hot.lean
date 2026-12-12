@@ -1,8 +1,9 @@
 import Person.Requant.FullKernel
 import Person.Generated.HotPatch.ScansRequant
-import NoCompiler.Rel.Replacement.Mixed.ControlFlow.RetIn
+import NoCompiler.Deployment.RV64.ControlFlow.RetIn
 import Person.Program.Replacement.HotImage
 import Person.Requant.Equal
+open NoCompiler.ISA.RV64.Rel
 
 /-!
 # requant under the hot patch's dead map
@@ -19,8 +20,8 @@ set_option maxRecDepth 200000
 set_option maxHeartbeats 0
 
 namespace Person.Requant.Hot
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.ReplaceMixed NoCompiler.Rel.ReplaceCtxRV64
-open NoCompiler.Rel.ReplaceMixedElf
+open NoCompiler NoCompiler.Rel NoCompiler.Deployment.RV64 NoCompiler.ISA.RV64.Rel.Replacement.Context
+open NoCompiler.Deployment.RV64.Elf
 
 /-- requant's observed registers under the hot map: those live at its return sites (`a0`, `ra`,
     `sp`, `gp`, `tp`, `s0`–`s11`). The temporaries `t0`–`t6`, which the region proof also
@@ -83,7 +84,7 @@ theorem requant_exec {E : SysEnv} {s : RV64Mixed.State} (T : Typed.TokEnv)
   obtain ⟨r, runR, _⟩ := matchRun l runL
   obtain ⟨Pr, preR, _, semR⟩ := rqR0_sem
   let env : Env := ⟨fun i => Rel.regN s.integer i, fun _ _ => 0, fun _ _ => 0, u⟩
-  have retOk : (Lowered.machU u).retOk ((Lowered.machU u).reg s.integer 1) := entry.retAligned
+  have retOk : (NoCompiler.ISA.RV64.Rel.Lowered.machU u).retOk ((NoCompiler.ISA.RV64.Rel.Lowered.machU u).reg s.integer 1) := entry.retAligned
   obtain ⟨nr, hnr⟩ := Core.Run.toN runR
   rw [regionD] at hnr
   obtain ⟨v, _, suffix, _, _, pc, live, regs, _, mem, _⟩ :=

@@ -51,7 +51,7 @@ Each checker is a Lean function with a soundness theorem. The tactics evaluate t
 | --- | --- | --- |
 | `nocompiler_safe fnc` | `Typed.Meets c D e T σ`, `MeetsP` | the typed certificate `fnc : Fn` (`Fn.check_sound`; a function with callees leaves the goals `dom` and `callees`) |
 | `nocompiler_check` | `Fn.check f c = true` | the checker alone |
-| `nocompiler_equiv X` | `Rel.PartialEquiv cL DL eL cR DR eR …` | the relational certificate `X : Cert` |
+| `nocompiler_equiv X` | `ISA.RV64.Rel.PartialEquiv cL DL eL cR DR eR …` | the relational certificate `X : Cert` |
 | `nocompiler_kernel` | any closed `b = true` | evaluation |
 
 ```lean

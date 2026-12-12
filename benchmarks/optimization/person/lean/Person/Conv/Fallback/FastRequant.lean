@@ -1,6 +1,9 @@
 import Person.Conv.Fallback.Basic
 import Person.Generated.Mask.Requant
 import Person.Requant.Region
+open NoCompiler.ISA.RV64.Rel
+
+open NoCompiler.Logic
 
 /-! # The fallback (guard false) with the fast requant: `cRF`
 
@@ -22,8 +25,8 @@ the shift in `[-31, 31]`, the sign-extended arguments) at each call reached on t
 set_option maxRecDepth 100000
 
 namespace Person.ConvFn
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64 NoCompiler.Rel.ReplaceMixed
-open NoCompiler.Shared NoCompiler.Rel.Replace NoCompiler.Rel.ReplaceCongrRV64
+open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context NoCompiler.Deployment.RV64
+open NoCompiler.Shared NoCompiler.Rel.Replacement NoCompiler.ISA.RV64.Rel.Replacement.Congr
 open Person.ConvHot (Drc ec Dq)
 open Person.Conv.FinalImage (cLc)
 open Person.ConvGuard (codeI eI certAlI stepA stepA_pc)
@@ -336,7 +339,7 @@ structure NormS (x y : State) : Prop where
 /-- **The requant segment**: from a call's entry into requant, the original's run of its requant
     and the candidate's of the fast one end related at the return site. -/
 theorem segment (T : Typed.TokEnv) {x1 y1 x' : State} (hi : Inv x1) (hq : x1.pc = 0x8dbf4#64)
-    (hsp : aligned (x1.reg 2) 16) (hpre : ∃ a : Typed.Val × Typed.TokFp, fnL.sig.Pre T a.1 a.2 x1)
+    (hsp : aligned (x1.reg 2) 16) (hpre : ∃ a : Logic.Val × Typed.TokFp, fnL.sig.Pre T a.1 a.2 x1)
     (hr : Person.Conv.Fallback.Lockstep.R x1 y1) (run : Core.Run (stepOf cLc) (inDom Drc) x1 x') :
     ∃ xr yr, Core.Run (stepOf cLc) (inDom Dq) x1 xr ∧
       Core.Steps (stepOf cRF) (inDom Drc) y1 yr ∧ NormS xr yr := by
@@ -378,7 +381,7 @@ theorem lockstepB (T : Typed.TokEnv) {x x' : State}
       (∀ u u1, Core.Steps (stepOf cLc) (inDom Drc) x u → exits.contains u.pc = true →
         stepOf cLc u u1 → ¬ Drc.mem u1.pc) →
       (∀ u, Core.Steps (stepOf cLc) (inDom Drc) x u → u.pc = 0x8dbf4#64 →
-        ∃ a : Typed.Val × Typed.TokFp, fnL.sig.Pre T a.1 a.2 u) →
+        ∃ a : Logic.Val × Typed.TokFp, fnL.sig.Pre T a.1 a.2 u) →
       ∃ y', Core.Run (stepOf cRF) (inDom Drc) y y' ∧
         MAgree (M 0) (fun _ => true) (fun _ => False) (RV64.Lower.view x') (RV64.Lower.view y') := by
   induction run with
@@ -395,7 +398,7 @@ theorem lockstepB (T : Typed.TokEnv) {x x' : State}
         stepOf cLc u u1 → ¬ Drc.mem u1.pc :=
       fun u u1 hs hu st' => hx u u1 (.step hin st hs) hu st'
     have hpre1 : ∀ u, Core.Steps (stepOf cLc) (inDom Drc) x1 u → u.pc = 0x8dbf4#64 →
-        ∃ a : Typed.Val × Typed.TokFp, fnL.sig.Pre T a.1 a.2 u :=
+        ∃ a : Logic.Val × Typed.TokFp, fnL.sig.Pre T a.1 a.2 u :=
       fun u hs hu => hpre u (.step hin st hs) hu
     have norm : NormS x y → ∃ y', Core.Run (stepOf cRF) (inDom Drc) y y' ∧
         MAgree (M 0) (fun _ => true) (fun _ => False) (RV64.Lower.view x')
@@ -458,7 +461,7 @@ theorem lockstepB (T : Typed.TokEnv) {x x' : State}
 /-- Requant's signature precondition at each call on the original's run from `stepA s`. -/
 def RqPre (T : Typed.TokEnv) (s : State) : Prop :=
   ∀ u, Core.Steps (stepOf cLc) (inDom Drc) (stepA s) u → u.pc = 0x8dbf4#64 →
-    ∃ a : Typed.Val × Typed.TokFp, fnL.sig.Pre T a.1 a.2 u
+    ∃ a : Logic.Val × Typed.TokFp, fnL.sig.Pre T a.1 a.2 u
 
 /-- **The fallback with the fast requant** (`cRF`, person's image): `fallback_orig`'s hypotheses
     and requant's precondition at its calls (`RqPre`). -/

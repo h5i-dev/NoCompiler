@@ -5,7 +5,7 @@ import NoCompiler.ISA.RV64.Rel.MixedBlock
 ordinary observable memory. This is a local observation condition for
 any relation that carries different allocator addresses. -/
 namespace Person.Program.Linux
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.LinuxProcess
+open NoCompiler NoCompiler.Rel NoCompiler.Deployment.Linux
 
 /-- The exact instruction at 0xcffd8 stores the TLS link at a3+8 in
 both ELF files. -/
@@ -32,7 +32,7 @@ theorem tls_link_store {OS : Type} {img : RV64Mixed.Image}
   obtain ⟨hw, _⟩ := hardware_projection notSys edge
   have decoded : RV64Mixed.decodeFetched (.compressed, 0xe698#32) =
       some (.integer (.store .sd 13 14 8)) := by decide +kernel
-  have performed := NoCompiler.Rel.RV64MixedBlock.execInteger_of_bound fetch decoded hw
+  have performed := NoCompiler.ISA.RV64.Rel.MixedBlock.execInteger_of_bound fetch decoded hw
   have effect : RV64Mixed.execInteger .compressed (.store .sd 13 14 8) s.cpu.integer =
       some ((s.cpu.integer.setMem (Shared.writeLE s.cpu.integer.mem
         (s.cpu.integer.reg 13 + 8) (s.cpu.integer.reg 14).toNat 8)).setPc 0xcffda) := by

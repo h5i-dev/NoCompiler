@@ -1,32 +1,32 @@
 import Person.Program.Linux.ReadlinkRoute
 
 namespace Person.Program.Linux.TLSBoot
-open NoCompiler NoCompiler.Rel LinuxProcess
+open NoCompiler NoCompiler.Rel NoCompiler.Deployment.Linux
 set_option maxRecDepth 10000
 
-private abbrev OS := RobustList.Registered LPSStartup.OS
+private abbrev OS := NoCompiler.Deployment.Linux.RobustList.Registered NoCompiler.Deployment.Linux.LPSStartup.OS
 private def permissions (os : OS) : Perm := os.base.vm.perm
 
 private abbrev startupRequest :=
-  StackLimit.request (fun _ : OS => bootStackLimit) permissions robustRequest
+  NoCompiler.Deployment.Linux.StackLimit.request (fun _ : OS => bootStackLimit) permissions robustRequest
 
 /-- The concrete startup resolver reads the deployment's lookup for
 /proc/self/exe. Its response is admitted only after the pathname and
 buffer access are checked by the relation. -/
-noncomputable def readlinkResolver (lookup : Word → List Byte → Readlink.Lookup)
+noncomputable def readlinkResolver (lookup : Word → List Byte → NoCompiler.Deployment.Linux.Readlink.Lookup)
     (pick : Selector OS) (os : OS) (s : State) : Outcome OS :=
   if s.reg 17 = 78 then
     match lookup (s.reg 10) selfExeName with
-    | .target target => .returned os (Readlink.output (s.reg 12) (target.take (s.reg 13).toNat)) []
+    | .target target => .returned os (NoCompiler.Deployment.Linux.Readlink.output (s.reg 12) (target.take (s.reg 13).toNat)) []
     | .error errno => .returned os ⟨-(BitVec.ofNat 64 (errno.val + 1)), [], [], [], []⟩ []
   else limitResolver bootStackLimit pick os s
 
-private def requests (lookup : Word → List Byte → Readlink.Lookup)
+private def requests (lookup : Word → List Byte → NoCompiler.Deployment.Linux.Readlink.Lookup)
     (os : OS) (s : State) (out : Outcome OS) : Prop :=
-  Readlink.Call permissions (fun _ => lookup) os s out ∨
+  NoCompiler.Deployment.Linux.Readlink.Call permissions (fun _ => lookup) os s out ∨
     (s.reg 17 ≠ 78 ∧ startupRequest os s out)
 
-def readlinkMachine (lookup : Word → List Byte → Readlink.Lookup)
+def readlinkMachine (lookup : Word → List Byte → NoCompiler.Deployment.Linux.Readlink.Lookup)
     (img : RV64Mixed.Image) (pick : Selector OS) : Config OS → Result OS → Prop :=
   SequentialFence img (fun os => os.base.vm.canFetch)
     (Step img permissions (fun os => os.base.vm.canFetch)
@@ -38,8 +38,8 @@ private theorem old_declines {os : OS} {s : State} {out : Outcome OS}
   · cases call with
     | query args _ | copy args _ _ =>
       exact ((by decide : (78 : Word) ≠ 261) (number.symm.trans args.1)).elim
-  · have notRobust : s.reg 17 ≠ RobustList.syscallNumber := by rw [number]; decide
-    unfold robustRequest RobustList.request at old
+  · have notRobust : s.reg 17 ≠ NoCompiler.Deployment.Linux.RobustList.syscallNumber := by rw [number]; decide
+    unfold robustRequest NoCompiler.Deployment.Linux.RobustList.request at old
     rw [ite_eq_right notRobust] at old
     obtain ⟨o, chosen, rfl⟩ := old
     have result : o = .unsupported 78 := by
@@ -55,7 +55,7 @@ private theorem old_declines {os : OS} {s : State} {out : Outcome OS}
     subst o
     rfl
 
-private theorem returning_prefix {lookup : Word → List Byte → Readlink.Lookup}
+private theorem returning_prefix {lookup : Word → List Byte → NoCompiler.Deployment.Linux.Readlink.Lookup}
     {img : RV64Mixed.Image} {pick : Selector OS} {s t : Execution OS}
     (path : Core.Steps (Execution.step (limitMachine bootStackLimit img pick)) Execution.running s t)
     (atEnd : t.running) :
@@ -91,8 +91,8 @@ private theorem returning_prefix {lookup : Word → List Byte → Readlink.Looku
 
 /-- Compose the checked ELF startup, path permissions, and the
 deployment filesystem answer through the readlinkat return. -/
-theorem boot_through_readlink {candidate : Bool} {pick : Selector LPSStartup.OS}
-    {s u v w : RV64Mixed.State} (lookup : Word → List Byte → Readlink.Lookup)
+theorem boot_through_readlink {candidate : Bool} {pick : Selector NoCompiler.Deployment.Linux.LPSStartup.OS}
+    {s u v w : RV64Mixed.State} (lookup : Word → List Byte → NoCompiler.Deployment.Linux.Readlink.Lookup)
     (valid : IOAdmitted pick)
     (growth : pick (initial candidate).os (secondCpu candidate).integer = secondResponse candidate true)
     (tid : tidWalk candidate = some s)
@@ -100,17 +100,17 @@ theorem boot_through_readlink {candidate : Bool} {pick : Selector LPSStartup.OS}
     (robust : robustWalk candidate 1 = some u) (limit : limitWalk candidate = some v)
     (readlink : readlinkWalk candidate = some w) :
     let os := {(afterGrowth candidate).os with tid := some 1}
-    let c := RobustList.attach (some (breakBase candidate + 0xe0)) (⟨w, os⟩ : Config LPSStartup.OS)
-    let pick' := RobustList.resolver pick
+    let c := NoCompiler.Deployment.Linux.RobustList.attach (some (breakBase candidate + 0xe0)) (⟨w, os⟩ : Config NoCompiler.Deployment.Linux.LPSStartup.OS)
+    let pick' := NoCompiler.Deployment.Linux.RobustList.resolver pick
     Core.Steps (Execution.step (readlinkMachine lookup (image candidate) pick')) Execution.running
-      (.current (RobustList.attach none (initial candidate)))
+      (.current (NoCompiler.Deployment.Linux.RobustList.attach none (initial candidate)))
       (Execution.follow c (applyOutcome c (readlinkResolver lookup pick' c.os w.integer))) := by
   obtain ⟨before, fetched, live⟩ := boot_to_readlink valid growth tid selected robust limit readlink
   obtain ⟨s', found, args, readable, writable⟩ := readlink_profile candidate
   have eq := Option.some.inj (readlink.symm.trans found)
   subst s'
-  let c := RobustList.attach (some (breakBase candidate + 0xe0))
-    (⟨w, {(afterGrowth candidate).os with tid := some 1}⟩ : Config LPSStartup.OS)
+  let c := NoCompiler.Deployment.Linux.RobustList.attach (some (breakBase candidate + 0xe0))
+    (⟨w, {(afterGrowth candidate).os with tid := some 1}⟩ : Config NoCompiler.Deployment.Linux.LPSStartup.OS)
   have pc : w.integer.pc = 0xd64f4 := congrArg Prod.fst args
   have number : w.integer.reg 17 = 78 := congrArg (·.2.1) args
   have size : w.integer.reg 13 = 4096 := congrArg (·.2.2.2.1) args
@@ -120,8 +120,8 @@ theorem boot_through_readlink {candidate : Bool} {pick : Selector LPSStartup.OS}
     apply executable (candidate := candidate)
     rw [pc]
     decide
-  let result := readlinkResolver lookup (RobustList.resolver pick) c.os w.integer
-  have allowed : Readlink.Call permissions (fun _ => lookup) c.os w.integer result := by
+  let result := readlinkResolver lookup (NoCompiler.Deployment.Linux.RobustList.resolver pick) c.os w.integer
+  have allowed : NoCompiler.Deployment.Linux.Readlink.Call permissions (fun _ => lookup) c.os w.integer result := by
     unfold result
     simp only [readlinkResolver, ite_eq_left number]
     cases answer : lookup (w.integer.reg 10) selfExeName with
@@ -133,11 +133,11 @@ theorem boot_through_readlink {candidate : Bool} {pick : Selector LPSStartup.OS}
       have bound := List.length_take_le (i := (w.integer.reg 13).toNat) (l := data)
       have cap : (w.integer.reg 13).toNat = 4096 := congrArg BitVec.toNat size
       exact Nat.lt_of_lt_of_le hi (Nat.le_trans bound (Nat.le_of_eq cap))
-  have edge : readlinkMachine lookup (image candidate) (RobustList.resolver pick) c
+  have edge : readlinkMachine lookup (image candidate) (NoCompiler.Deployment.Linux.RobustList.resolver pick) c
       (applyOutcome c result) := by
     have base := Step.syscall (img := image candidate) (perm := permissions)
       (canFetch := fun os => os.base.vm.canFetch) (c := c) fetched ex live
-      (show Resolved (requests lookup) (readlinkResolver lookup (RobustList.resolver pick)) c.os w.integer result from
+      (show Resolved (requests lookup) (readlinkResolver lookup (NoCompiler.Deployment.Linux.RobustList.resolver pick)) c.os w.integer result from
         ⟨rfl, Or.inl allowed⟩)
     exact .other (step_not_fence base) base
   exact (returning_prefix before live).trans (.step live (.take live edge) (.refl _))

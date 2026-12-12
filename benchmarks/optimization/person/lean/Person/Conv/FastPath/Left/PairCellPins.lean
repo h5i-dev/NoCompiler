@@ -87,7 +87,7 @@ set_option maxRecDepth 200000
 set_option maxHeartbeats 0
 
 def pinsOk : Bool :=
-  (certSpec.endsJ Lowered.isa checkedSegmentDec replayCode Person.ConvHot.Drc).all fun e =>
+  (certSpec.endsJ NoCompiler.ISA.RV64.Rel.Lowered.isa checkedSegmentDec replayCode Person.ConvHot.Drc).all fun e =>
     e.2.2.length == 1 && e.2.2.all fun r => match r.1 with
       | .sum J => J.pinOk pinDec r.2.2 e.2.1 tgL && J.memOk r.2.2 2384 1 && r.2.1 == 0 &&
           J.g == gL && J.N == .var 36 && J.k == 32 && J.a == 33 && J.w32

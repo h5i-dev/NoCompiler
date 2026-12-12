@@ -1,4 +1,4 @@
-import NoCompiler.Rel.Symbolic.Arithmetic.BvEquiv
+import NoCompiler.Rel.Symbolic.Arithmetic.BvTerm
 import NoCompiler.Rel.Symbolic.DecSound
 
 /-!

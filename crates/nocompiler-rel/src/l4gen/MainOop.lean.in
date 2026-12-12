@@ -13,7 +13,7 @@ namespace @P@.Main
 @MULTI_ELF_OPENS@
 open @P@.Elf
 open @P@.R
-open NoCompiler.Rel.Replace.Safe (FaultFreeS TermS)
+open NoCompiler.Rel.Replacement.Safe (FaultFreeS TermS)
 
 @OOP_XDEF@/-- **Out-of-place L4 under tool-checked image scans, original-program obligations, and environment locality.** -/
 theorem l4_contracts (E : SysEnv) {inL inR : Linux.Input} {chL chR : @CHOICETYPE@}
@@ -44,7 +44,7 @@ theorem l4_contracts (E : SysEnv) {inL inR : Linux.Input} {chL chR : @CHOICETYPE
   have hno : ∀ l, ReachedM E imgL fullDom (@INITL@) l → @LIVE_PRED@ l → D.mem (@PC_OF@) →
       @NOSYSNAME@ imgL.fetch (@PC_OF@) = true := by
     intro l reach hl hD
-    rw [← dom_eq, NoCompiler.Rel.ReplaceMixedOutOfPlace.dom_mem_append] at hD
+    rw [← dom_eq, NoCompiler.Deployment.RV64.OutOfPlace.dom_mem_append] at hD
     rcases hD with hL | hR
     · exact hscan_nosys _ hL
     · exact absurd hR (hinv reach hl).1
@@ -68,7 +68,7 @@ theorem l4_contracts (E : SysEnv) {inL inR : Linux.Input} {chL chR : @CHOICETYPE
 #print axioms l4_contracts
 
 /-- **Whole-program refinement** of the two ELF files (= `l4_contracts`; the library theorem is
-    `NoCompiler.Rel.ReplaceMixed.wholeProgramRefinement`). -/
+    `NoCompiler.Deployment.RV64.wholeProgramRefinement`). -/
 theorem wholeProgramRefinement : type_of% @l4_contracts := @l4_contracts
 
 #print axioms wholeProgramRefinement

@@ -10,10 +10,10 @@ The candidate (`codeR`) executed symbolically once (`runR`). Its a0 is the origi
 runs read through the contracts. So a call of either requant gives a0 = `uf 0 a0 a1 a2`.
 -/
 namespace Person.RqContract
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen
 
 def runR : Option Side :=
-  summ Lowered.isa Person.RqFastL4.codeR DL (fun op m a => .ld op m a) none 200 (CallC.entry 0x8dbf4)
+  summ NoCompiler.ISA.RV64.Rel.Lowered.isa Person.RqFastL4.codeR DL (fun op m a => .ld op m a) none 200 (CallC.entry 0x8dbf4)
 
 def tR : Side := runR.getD (CallC.entry 0)
 
@@ -50,8 +50,8 @@ theorem tR_pure : [10, 12, 13, 14, 15, 16, 17].all (fun r => (tR.regs r).pure' &
     (tR.regs r).vars.all (fun i => i == 10 || i == 11 || i == 12)) = true := by
   native_decide
 
-theorem rqR0_sem : CallC.Sem (Lowered.machU u) Lowered.isa.ra Person.RqFastL4.codeR DL callR0 := by
-  refine CallC.sem_of_summ (Lowered.symU u) rfl (fun _ => rfl) (fun _ _ _ => trivial)
+theorem rqR0_sem : CallC.Sem (NoCompiler.ISA.RV64.Rel.Lowered.machU u) NoCompiler.ISA.RV64.Rel.Lowered.isa.ra Person.RqFastL4.codeR DL callR0 := by
+  refine CallC.sem_of_summ (NoCompiler.ISA.RV64.Rel.Lowered.symU u) rfl (fun _ => rfl) (fun _ _ _ => trivial)
     (fuel := 200) runR_eq (fun _ _ _ => True) (fun _ _ _ _ _ => trivial)
     (fun w h => by simp only [callR0, decide_eq_true_eq] at h; exact h) tR_pc tR_mem tR_keep ?_
   intro r k hr hk ρ _ _

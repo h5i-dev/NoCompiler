@@ -3,7 +3,7 @@ import Person.Fast.RightCellReplay
 /-! Select the next pair's pack loop or the convolution epilogue from
 the linked replay's exact slot loads and signed branch guards. -/
 namespace Person.Fast.RightCellReplay.NextPair
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.Rel.Reorder
+open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
 open PersonFullUse PersonEndpointUse
 open Person.Conv.FinalImage (cRcF)
 
@@ -17,7 +17,7 @@ private theorem endpoints : outcomes.all (fun o =>
       ((o.1.pc == some 0x10e418) && o.2.contains (hasDepth, false)) ||
       ((o.1.pc == some 0x10e3f0) && o.2.contains (hasPair, true))) &&
       (get o.1 2 == .var 2) && (base o.1.mem == .mvar 0) &&
-      (stores o.1.mem).all (fun p => inZoneH Lowered.isa 0 136 p.1 p.2)) = true := by
+      (stores o.1.mem).all (fun p => inZoneH NoCompiler.ISA.RV64.Rel.Lowered.isa 0 136 p.1 p.2)) = true := by
   decide +kernel
 
 def pairRemains (s : State) : Bool :=
@@ -70,7 +70,7 @@ private theorem checked_endpoint {s : State} (depth : (0#64).slt (s.reg 26) = tr
     · rfl
     · intro p member
       exact Nat.le_of_not_gt (fun hit =>
-        outside (inZoneH_sound Lowered.isa ρ (List.all_eq_true.mp frame p member) hit))
+        outside (inZoneH_sound NoCompiler.ISA.RV64.Rel.Lowered.isa ρ (List.all_eq_true.mp frame p member) hit))
 
 theorem repack_or_exit {s : State} (pc : s.pc = 0x10e3b4) (live : s.exit = none)
     (link : aligned (s.reg 1) 4) (depth : (0#64).slt (s.reg 26) = true) :

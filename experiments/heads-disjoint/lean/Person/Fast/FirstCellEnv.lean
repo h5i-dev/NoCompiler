@@ -3,7 +3,7 @@ import Person.Conv.FastPath.Prelude.FirstCellLayout
 /-! Interpret the first-cell cut using the shared block variables and
 the concrete values saved by the two candidate preludes. -/
 namespace Person.Fast.FirstCellEnv
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.Rel.Reorder
+open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
 open Person.Conv.FastPath.Prelude.InitialMap (Ready RankZero)
 open FirstCellLayout (cut machine)
 
@@ -112,7 +112,7 @@ theorem initial_inv {w : Nat → Word} {p : Env} {t v : State}
     (ready : Ready p t) (rank : RankZero p t v) (pins : EntryValues w t v p)
     (facts : ∀ f ∈ cut.facts, f.B (headEnv w v) = true)
     (link : aligned (w 1) 4) :
-    ∃ N, 0 < N ∧ FirstCellLayout.spec.Inv machine Lowered.isa w N 0 v :=
+    ∃ N, 0 < N ∧ FirstCellLayout.spec.Inv machine NoCompiler.ISA.RV64.Rel.Lowered.isa w N 0 v :=
   FirstCellLayout.initial_inv ready rank rfl (regs_of_entry rank pins)
     (slots_of_entry ready rank pins) facts link rfl (fun _ hi => shared hi)
 

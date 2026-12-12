@@ -2,18 +2,18 @@ import Person.Program.Runtime.Allocator.Bins
 import NoCompiler.Typed.Checker.Bytes
 
 namespace Person.Program.Linux.TLSBoot
-open NoCompiler NoCompiler.Rel LinuxProcess
+open NoCompiler NoCompiler.Rel NoCompiler.Deployment.Linux
 
 /-- Only memory evolves inside the repeated bin stores. Each pair uses
 the counter at that iteration. -/
-def binsMemory : Nat → Word → LinuxProcess.Mem → LinuxProcess.Mem
+def binsMemory : Nat → Word → NoCompiler.Deployment.Linux.Mem → NoCompiler.Deployment.Linux.Mem
   | 0, _, mem => mem
   | n + 1, base, mem =>
     binsMemory n (base + 16)
       (Shared.writeLE (Shared.writeLE mem (base + 24) base.toNat 8) (base + 16) base.toNat 8)
 
 /-- The iterator changes only the contiguous bin-link range. -/
-theorem binsMemory_frame (n : Nat) (base : Word) (mem : LinuxProcess.Mem) (p : Word)
+theorem binsMemory_frame (n : Nat) (base : Word) (mem : NoCompiler.Deployment.Linux.Mem) (p : Word)
     (outside : 16 * n ≤ (p - (base + 16)).toNat) :
     binsMemory n base mem p = mem p := by
   induction n generalizing base mem with
@@ -48,10 +48,10 @@ theorem binsMemory_frame (n : Nat) (base : Word) (mem : LinuxProcess.Mem) (p : W
       Shared.writeLE_other _ _ _ _ _ (away inside24)]
 
 /-- A read outside the initialized arrays bypasses the whole update. -/
-def binsMemoryFast (n : Nat) (base : Word) (mem : LinuxProcess.Mem) : LinuxProcess.Mem :=
+def binsMemoryFast (n : Nat) (base : Word) (mem : NoCompiler.Deployment.Linux.Mem) : NoCompiler.Deployment.Linux.Mem :=
   fun p => if (p - (base + 16)).toNat < 16 * n then binsMemory n base mem p else mem p
 
-theorem binsMemoryFast_eq (n : Nat) (base : Word) (mem : LinuxProcess.Mem) :
+theorem binsMemoryFast_eq (n : Nat) (base : Word) (mem : NoCompiler.Deployment.Linux.Mem) :
     binsMemoryFast n base mem = binsMemory n base mem := by
   funext p
   by_cases within : (p - (base + 16)).toNat < 16 * n
@@ -61,14 +61,14 @@ theorem binsMemoryFast_eq (n : Nat) (base : Word) (mem : LinuxProcess.Mem) :
 /-- Closed form of `binsMemory`: a byte in the initialized range is read
 directly from its bin index and byte offset, without replaying the
 `2 * n` nested stores. Bin `k` holds `base + 16 * k` in both links. -/
-def binsMemoryClosed (n : Nat) (base : Word) (mem : LinuxProcess.Mem) : LinuxProcess.Mem :=
+def binsMemoryClosed (n : Nat) (base : Word) (mem : NoCompiler.Deployment.Linux.Mem) : NoCompiler.Deployment.Linux.Mem :=
   fun p =>
     let d := (p - (base + 16)).toNat
     if d < 16 * n then BitVec.ofNat 8 ((base + BitVec.ofNat 64 (16 * (d / 16))).toNat / 256 ^ (d % 8))
     else mem p
 
 theorem binsMemoryClosed_eq (n : Nat) (bound : 16 * n + 16 < 2 ^ 64) (base : Word)
-    (mem : LinuxProcess.Mem) : binsMemoryClosed n base mem = binsMemory n base mem := by
+    (mem : NoCompiler.Deployment.Linux.Mem) : binsMemoryClosed n base mem = binsMemory n base mem := by
   induction n generalizing base mem with
   | zero => funext p; simp [binsMemoryClosed, binsMemory]
   | succ n ih =>

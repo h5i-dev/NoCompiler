@@ -1,12 +1,13 @@
 import Person.Program.Caller.ReturnEvidence
 import NoCompiler.Deployment.Linux.Brk
+open NoCompiler.ISA.RV64.Rel
 
 /-! The fixed original ELF reaches its first `brk` before any syscall.
 The computation uses the file tree and exact mixed decoder in the kernel. -/
 namespace Person.Program.Startup.Evidence
 set_option Elab.async false
-open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.Rel.ReplaceMixed
-open NoCompiler.Rel.ReplaceMixedElf
+open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.Deployment.RV64
+open NoCompiler.Deployment.RV64.Elf
 
 def layout : Linux.Layout := {
   stackLo := 0x3f0000, stackHi := 0x410000, sp := 0x400000,
@@ -84,7 +85,7 @@ private theorem allowed {o : RV64Mixed.Operation} {s : RV64Mixed.State}
     (ok : ¬ syscallOp o = true) : RV64Mixed.Allowed Perm.top o s := by
   cases o with
   | integer i =>
-    exact Lowered.instrOk_top i s.integer (fun h => ok (by subst i; rfl))
+    exact NoCompiler.ISA.RV64.Rel.Lowered.instrOk_top i s.integer (fun h => ok (by subst i; rfl))
   | _ => simp [RV64Mixed.Allowed, Shared.Perm.top_canRead, Shared.Perm.top_canWrite]
 
 private theorem walk_sound
@@ -309,16 +310,16 @@ instructions that construct the second request. -/
 def secondBrkFrom (s : RV64Mixed.State) : RV64Mixed.State :=
   {s with integer := (((s.integer.sysRet 0x110000).setReg 15 0x110000).setReg Reg.a0 0x110b10).setPc 0xd0a74}
 
-def growthEffects : LinuxProcess.Effects :=
-  ⟨0x110b10, [], LinuxProcess.LPSBrk.growPages 0x110000 0x110b10, [], []⟩
+def growthEffects : NoCompiler.Deployment.Linux.Effects :=
+  ⟨0x110b10, [], NoCompiler.Deployment.Linux.Brk.growPages 0x110000 0x110b10, [], []⟩
 
 noncomputable def highAfterGrowth : RV64Mixed.State :=
   let s := secondBrkFrom highFirst
-  {s with integer := LinuxProcess.returnState s.integer growthEffects []}
+  {s with integer := NoCompiler.Deployment.Linux.returnState s.integer growthEffects []}
 
 def highGrowthPerm : Perm :=
   let P := layoutPerm highLayout
-  { P with wr := LinuxProcess.LPSBrk.growPages 0x110000 0x110b10 ++ P.wr }
+  { P with wr := NoCompiler.Deployment.Linux.Brk.growPages 0x110000 0x110b10 ++ P.wr }
 
 theorem high_reaches_brk_checked :
     ∃ s, Core.Steps (StartupStepOn (layoutPerm highLayout)) (inP fullDom) highInit s ∧

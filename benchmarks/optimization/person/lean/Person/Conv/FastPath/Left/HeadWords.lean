@@ -2,7 +2,7 @@ import Person.Conv.FastPath.Left.VisitTable
 
 /-! L's head facts as words (the ones the out byte's value reads). -/
 namespace Person.ConvNest
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.Rel.Reorder
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
 
 theorem le_of_fact {ρ : Env} {a b : Tm} (h : (Tm.bnot (.br .bltu b a)).B ρ = true) : a.W ρ ≤ b.W ρ := by
   simp only [Tm.B_bnot, Tm.B_br, evalBr, Bool.not_eq_true', BitVec.ult] at h

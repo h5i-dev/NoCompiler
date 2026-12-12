@@ -1,5 +1,6 @@
 import Person.Program.Replacement.Hot
 import Person.Generated.HotPatch.Elf
+open NoCompiler.ISA.RV64.Rel
 
 /-!
 # `hot_patch`'s `hfalse` from `GuardFalseM` (W's note on the domains)
@@ -13,8 +14,8 @@ fact `hfetch` gives it.
 -/
 
 namespace Person.Program.Replacement.HotFalseGenerated
-open NoCompiler NoCompiler.Shared NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64
-open NoCompiler.Rel.ReplaceMixed
+open NoCompiler NoCompiler.Shared NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context
+open NoCompiler.Deployment.RV64
 
 theorem dc_eq : Person.ConvHot.Dc = Person.Generated.HotPatch.Elf.Dc := by decide
 

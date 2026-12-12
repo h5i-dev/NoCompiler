@@ -12,7 +12,7 @@ fails these `decide`s.
 -/
 namespace NoCompiler.Unzip.Elf
 
-open NoCompiler NoCompiler.Deployment NoCompiler.Rel.ReplaceMixedElf
+open NoCompiler NoCompiler.Deployment NoCompiler.Deployment.RV64.Elf
 
 namespace Orig
 /-- The original unzip (`elf.sh` copies it to `lean/elf/`), as a tree of 8-byte leaves. -/
@@ -121,7 +121,7 @@ end NoCompiler.Unzip.Elf
 /-! ## The patch is in place -/
 
 namespace NoCompiler.Unzip.Elf
-open NoCompiler NoCompiler.Rel.ReplaceMixedElf
+open NoCompiler NoCompiler.Deployment.RV64.Elf
 
 /-- The two files' 8-byte leaves agree except leaves `0x1961 ..< 0x1986` (bytes `0xcb08 ..< 0xcc30`,
     which cover crc32's 292 bytes at file offset `0xcb0c`). -/

@@ -1,5 +1,7 @@
 import NoCompiler.Generic.TypedScalar
-import NoCompiler.Typed.Checker.Presburger
+import NoCompiler.Logic.Integer.Presburger
+
+open NoCompiler.Logic
 
 /-
 Facts about capabilities that speak of valuations, footprints and memories only, not of a

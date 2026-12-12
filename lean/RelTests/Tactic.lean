@@ -1,5 +1,6 @@
 import NoCompiler.Tactic
 import RelTests.SumTotal
+open NoCompiler.ISA.RV64.Rel
 
 /-! Tests of `nocompiler_equiv` (NoCompiler/Tactic/Equiv.lean) on `RelTests.SumTotal`'s
 certificate: the path check and each table entry as separate kernel checks; with hand goals
@@ -16,7 +17,7 @@ theorem sum_equiv_hand : PartialEquiv codeL DL eL codeR DR eR
   nocompiler_equiv cert assuming []
 
 /-- Total equivalence, every part by the tactics. -/
-theorem sum_total (T : Typed.TokEnv) (s : State) (a b : Typed.Val × Typed.TokFp)
+theorem sum_total (T : Typed.TokEnv) (s : State) (a b : Logic.Val × Typed.TokFp)
     (heL : Entry DL eL s) (hpL : fnL.sig.Pre T a.1 a.2 s)
     (heR : Entry DR eR (s.setPc eR)) (hpR : fnR.sig.Pre T b.1 b.2 (s.setPc eR)) :
     (∃ sL sR, Run codeL DL s sL ∧ Run codeR DR (s.setPc eR) sR) ∧

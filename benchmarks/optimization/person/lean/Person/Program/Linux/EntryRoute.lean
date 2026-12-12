@@ -3,9 +3,9 @@ import Person.Program.Linux.SharedRoute
 /-! Check the real entry instruction on both images for every coupled
 loader handoff. This starts the shared route before any syscall. -/
 namespace Person.Program.Linux
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.Replace
-open NoCompiler.Deployment LinuxProcess ReplaceMixed
-open ReplaceMixedElf (initM)
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Replacement
+open NoCompiler.Deployment NoCompiler.Deployment.Linux NoCompiler.Deployment.RV64
+open NoCompiler.Deployment.RV64.Elf (initM)
 
 private theorem entry_fetch :
     Person.Program.Original.imgL.fetch 0x8341c#64 = some (.ordinary, 0x022000ef#32) := by

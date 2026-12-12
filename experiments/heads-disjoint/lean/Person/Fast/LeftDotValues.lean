@@ -1,16 +1,17 @@
 import Person.Fast.LeftCellReplay
+open NoCompiler.ISA.RV64.Rel
 
 /-! Use the original certificate's checked inner sum directly on the
 concrete dot entry. The count and accumulator are the physical registers
 established by the preceding replay. -/
 namespace Person.Fast.LeftCellReplay
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.Rel.Reorder
+open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
 open Person.Conv.FinalImage (cLc)
 open Person.ConvHot (Drc)
 
 private def dotSpec : SumSpec := L.replaySpec.jumps[0]'(by decide +kernel)
 
-private theorem dotChecked : dotSpec.check Lowered.isa L.sumDec cLc Drc = true :=
+private theorem dotChecked : dotSpec.check NoCompiler.ISA.RV64.Rel.Lowered.isa L.sumDec cLc Drc = true :=
   List.all_eq_true.mp L.sumCheck _ (List.getElem_mem (by decide +kernel))
 
 private theorem dotDecSound : DecSound L.sumDec :=
@@ -44,7 +45,7 @@ private theorem dotWords_base {s : State} {w : Nat → Word} {j : Nat} (hj : j <
 private theorem dotInvariant {s : State} {w : Nat → Word}
     (pc : s.pc = 0x8d794) (live : s.exit = none)
     (count : s.reg 21 = s.reg 22) (positive : 0#64 < s.reg 22) (link : aligned (w 1) 4) :
-    dotSpec.Inv PairCellReorder.mach Lowered.isa w (dotEnv s w) 0 (s.reg 10) s := by
+    dotSpec.Inv PairCellReorder.mach NoCompiler.ISA.RV64.Rel.Lowered.isa w (dotEnv s w) 0 (s.reg 10) s := by
   let ρ := dotEnv s w
   have regs : ∀ q ∈ dotSpec.C.regsL, Rel.regN s q.1.val = q.2.W ρ := by
     intro q member
@@ -62,8 +63,8 @@ private theorem dotInvariant {s : State} {w : Nat → Word}
     change f ∈ [.br .bltu (.var 32) (.var 36)] at member
     cases List.mem_singleton.mp member
     exact BitVec.lt_def.mp positive |> decide_eq_true
-  have cut : CutHolds (M := PairCellReorder.mach) Lowered.isa.ra dotSpec.C ρ
-      (ρ.w Lowered.isa.ra) s s :=
+  have cut : CutHolds (M := PairCellReorder.mach) NoCompiler.ISA.RV64.Rel.Lowered.isa.ra dotSpec.C ρ
+      (ρ.w NoCompiler.ISA.RV64.Rel.Lowered.isa.ra) s s :=
     ⟨pc, pc, live, live, trivial, trivial, regs, regs, rfl, rfl, facts⟩
   exact ⟨ρ, cut, link, rfl, fun _ => dotWords_base, rfl, rfl, fun _ _ => rfl, rfl⟩
 
@@ -78,10 +79,10 @@ physical input and filter pointers, with the original memory intact. -/
 theorem dot_result {s finish : State} {n : Nat}
     (pc : s.pc = 0x8d794) (live : s.exit = none)
     (count : s.reg 21 = s.reg 22) (positive : 0#64 < s.reg 22)
-    (run : Core.Run.N (ReplaceCtxRV64.stepOf cLc) (inDom Drc) n s finish) :
+    (run : Core.Run.N (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cLc) (inDom Drc) n s finish) :
     ∃ u m, (u.pc = 0x8d7b8 ∧ u.exit = none ∧ u.mem = s.mem ∧ u.reg 10 = scalarFold s) ∧
-      Core.Steps (ReplaceCtxRV64.stepOf cLc) (inDom Drc) s u ∧
-      Core.Run.N (ReplaceCtxRV64.stepOf cLc) (inDom Drc) m u finish ∧ m < n := by
+      Core.Steps (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cLc) (inDom Drc) s u ∧
+      Core.Run.N (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cLc) (inDom Drc) m u finish ∧ m < n := by
   let w : Nat → Word := fun _ => 0
   let ρ := dotEnv s w
   have inv := dotInvariant (w := w) pc live count positive (by decide)
@@ -90,7 +91,7 @@ theorem dot_result {s finish : State} {n : Nat}
     change (s.reg 22).toNat = (s.reg 22).toNat - 0
     simp
   obtain ⟨u, m, shorter, tail, took, ρ', out, _, _, _, acc, _, memory⟩ :=
-    sum_sound (Lowered.symU Person.RqContract.u) dotDecSound dotChecked w ρ rfl
+    sum_sound (NoCompiler.ISA.RV64.Rel.Lowered.symU Person.RqContract.u) dotDecSound dotChecked w ρ rfl
       (fun _ => dotWords_base) _ 0 (s.reg 10) s n finish countNat bound inv run
   have outReg : u.reg 10 = ρ'.w 38 :=
     out.2.2.2.2.2.2.1 (10, .var 38) (by decide +kernel)
@@ -114,13 +115,13 @@ theorem dot_result {s finish : State} {n : Nat}
 positive depth, and the linked prefix supplies the initial accumulator
 and the two actual pointers for the certified sum. -/
 theorem dot_result_from_cell {w : Nat → Word} {N k n : Nat} {s finish : State}
-    (inv : DisjointLeftVisit.spec.Inv PairCellReorder.mach Lowered.isa w N k s)
+    (inv : DisjointLeftVisit.spec.Inv PairCellReorder.mach NoCompiler.ISA.RV64.Rel.Lowered.isa w N k s)
     (link : aligned (s.reg 1) 4)
-    (run : Core.Run.N (ReplaceCtxRV64.stepOf cLc) (inDom Drc) n s finish) :
+    (run : Core.Run.N (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cLc) (inDom Drc) n s finish) :
     ∃ d u m, DotStart s d ∧
       (u.pc = 0x8d7b8 ∧ u.exit = none ∧ u.mem = d.mem ∧ u.reg 10 = scalarFold d) ∧
-      Core.Steps (ReplaceCtxRV64.stepOf cLc) (inDom Drc) s u ∧
-      Core.Run.N (ReplaceCtxRV64.stepOf cLc) (inDom Drc) m u finish ∧ m < n := by
+      Core.Steps (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cLc) (inDom Drc) s u ∧
+      Core.Run.N (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cLc) (inDom Drc) m u finish ∧ m < n := by
   have positive : 0#64 < s.reg 22 := by
     obtain ⟨ρ, cut, _⟩ := inv
     have depth : s.reg 22 = ρ.w 31 :=
@@ -144,16 +145,16 @@ open Person.Conv.FastPath.Compare in
 candidate lane values. The source pointers are those installed by the
 original replay at the dot entry. -/
 theorem dot_accumulator_from_cell {w : Nat → Word} {N k n : Nat} {s finish : State}
-    (inv : DisjointLeftVisit.spec.Inv PairCellReorder.mach Lowered.isa w N k s)
+    (inv : DisjointLeftVisit.spec.Inv PairCellReorder.mach NoCompiler.ISA.RV64.Rel.Lowered.isa w N k s)
     (link : aligned (s.reg 1) 4)
-    (run : Core.Run.N (ReplaceCtxRV64.stepOf cLc) (inDom Drc) n s finish) :
+    (run : Core.Run.N (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cLc) (inDom Drc) n s finish) :
     ∃ d u m, DotStart s d ∧ u.pc = 0x8d7b8 ∧ u.exit = none ∧ u.mem = d.mem ∧
       (u.reg 10).setWidth 32 =
         accL (d.reg 22).toNat
           (fun i => sb d.mem (d.reg 31 + BitVec.ofNat 64 i))
           (fun i => sb d.mem (d.reg 1 + BitVec.ofNat 64 i) + 128) ∧
-      Core.Steps (ReplaceCtxRV64.stepOf cLc) (inDom Drc) s u ∧
-      Core.Run.N (ReplaceCtxRV64.stepOf cLc) (inDom Drc) m u finish ∧ m < n := by
+      Core.Steps (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cLc) (inDom Drc) s u ∧
+      Core.Run.N (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cLc) (inDom Drc) m u finish ∧ m < n := by
   have startScale : s.reg 26 = 128#64 := by
     obtain ⟨_, cut, _⟩ := inv
     exact cut.2.2.2.2.2.2.1 (26, .lit 128) (by decide +kernel)

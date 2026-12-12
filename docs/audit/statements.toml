@@ -16,7 +16,7 @@ checker_internal_heads = [
   "NoCompiler.Core.Reach",
   "NoCompiler.Core.ReachP",
   "NoCompiler.Core.PartialEquiv",
-  "NoCompiler.Rel.PartialEquiv",
+  "NoCompiler.ISA.RV64.Rel.PartialEquiv",
   "NoCompiler.A64.Rel.PartialEquiv",
   "NoCompiler.Armv7em.Rel.PartialEquiv",
 ]
@@ -126,8 +126,8 @@ type = "NoCompiler.Entry RelTests.EntryZone.DR RelTests.EntryZone.eR t"
 [[theorem.hypothesis]]
 name = "zt"
 category = "environment"
-source = "coupled inputs: t is s at the right entry except for the entryZone bytes below sp (NoCompiler.Rel.ZoneEntry); the zone size comes from the certificate"
-type = "NoCompiler.Rel.ZoneEntry RelTests.EntryZone.cert.entryZone RelTests.EntryZone.eR s t"
+source = "coupled inputs: t is s at the right entry except for the entryZone bytes below sp (NoCompiler.ISA.RV64.Rel.ZoneEntry); the zone size comes from the certificate"
+type = "NoCompiler.ISA.RV64.Rel.ZoneEntry RelTests.EntryZone.cert.entryZone RelTests.EntryZone.eR s t"
 
 # ---------------------------------------------------------------------------------------------
 # Deployment (L4 building blocks): an ELF loaded by the Linux model is ready for the
@@ -467,7 +467,7 @@ type = "(RelTests.ReplaceMain.Left.fn_main.sig.spec T).pre a (NoCompiler.Deploym
 # `nocompiler-audit statements --file benchmarks/optimization/person/statements.toml`).
 
 [[theorem]]
-name = "NoCompiler.Deployment.ThumbBootPrefix.Fixture.replacement_observations"
+name = "NoCompiler.Deployment.BareMetal.Thumb.BootPrefix.Fixture.replacement_observations"
 module = "RelTests.ThumbBootPrefix"
 about = "Cold-reset firmware replacement: linked ELF32 images with the same Flash/SRAM board profile and seed observe the same return PC, r0 and initialized data"
 
@@ -475,25 +475,25 @@ about = "Cold-reset firmware replacement: linked ELF32 images with the same Flas
 name = "runL"
 category = "input-contract"
 source = "the original hardware execution from the modeled reset state; its existence is proved by complete_hardware"
-type = "NoCompiler.Armv7em.HwRun NoCompiler.Armv7em.Profile.base NoCompiler.Deployment.ThumbBootPrefix.Fixture.completeBody (NoCompiler.Deployment.ThumbBootPrefix.Fixture.completeBoot Bool.false) left"
+type = "NoCompiler.Armv7em.HwRun NoCompiler.Armv7em.Profile.base NoCompiler.Deployment.BareMetal.Thumb.BootPrefix.Fixture.completeBody (NoCompiler.Deployment.BareMetal.Thumb.BootPrefix.Fixture.completeBoot Bool.false) left"
 
 [[theorem.hypothesis]]
 name = "runR"
 category = "input-contract"
 source = "the candidate hardware execution from the modeled reset state; its existence is proved by complete_hardware"
-type = "NoCompiler.Armv7em.HwRun NoCompiler.Armv7em.Profile.base NoCompiler.Deployment.ThumbBootPrefix.Fixture.completeBody (NoCompiler.Deployment.ThumbBootPrefix.Fixture.completeBoot Bool.true) right"
+type = "NoCompiler.Armv7em.HwRun NoCompiler.Armv7em.Profile.base NoCompiler.Deployment.BareMetal.Thumb.BootPrefix.Fixture.completeBody (NoCompiler.Deployment.BareMetal.Thumb.BootPrefix.Fixture.completeBoot Bool.true) right"
 
 [[theorem.hypothesis]]
 name = "exitL"
 category = "input-contract"
 source = "the original outcome is outside the checked domain"
-type = "¬NoCompiler.Armv7em.InD NoCompiler.Deployment.ThumbBootPrefix.Fixture.completeBody left"
+type = "¬NoCompiler.Armv7em.InD NoCompiler.Deployment.BareMetal.Thumb.BootPrefix.Fixture.completeBody left"
 
 [[theorem.hypothesis]]
 name = "exitR"
 category = "input-contract"
 source = "the candidate outcome is outside the checked domain"
-type = "¬NoCompiler.Armv7em.InD NoCompiler.Deployment.ThumbBootPrefix.Fixture.completeBody right"
+type = "¬NoCompiler.Armv7em.InD NoCompiler.Deployment.BareMetal.Thumb.BootPrefix.Fixture.completeBody right"
 
 [[theorem]]
 name = "RelTests.ThumbTypedReplacement.typed_l4"

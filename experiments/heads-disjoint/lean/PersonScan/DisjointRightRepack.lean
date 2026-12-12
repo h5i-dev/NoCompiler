@@ -6,7 +6,7 @@ nest, from three entry-word facts (`RepackLayout`): the stack is low, and the fi
 misses the stack window and does not wrap. -/
 
 namespace Person.Fast.RightCellReplay.NextPair
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.Rel.Reorder
+open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
 open PersonFullUse PersonEndpointUse
 open Person.Conv.FinalImage (cRcF)
 
@@ -413,7 +413,7 @@ theorem right_next_pair_step {w : Nat → Word} {N : Nat} (layout : RepackLayout
     (args.stack.trans spU).symm savedT.pixels₁ filter depth pixelsPos pairNext laneNext regsV slotsV
   -- the segment: steps, write frame, and the model
   have segment := right_pair_segment (w := w) (N := N) (k := k) steps pair
-  have frameV : ∀ x, ¬ R.WZ Lowered.isa w x → v.mem x = u.mem x := by
+  have frameV : ∀ x, ¬ R.WZ NoCompiler.ISA.RV64.Rel.Lowered.isa w x → v.mem x = u.mem x := by
     intro x outside
     have off : 2184 ≤ (x - w 2).toNat := by
       apply Nat.le_of_not_gt

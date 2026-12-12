@@ -3,7 +3,8 @@ import NoCompiler.Rel.Replacement.Checker.RelatedEntries
 import NoCompiler.ISA.AArch64.Rel.Spec
 import NoCompiler.ISA.AArch64.Typed.Sem
 import NoCompiler.ISA.AArch64.Ext.Lemmas
-import NoCompiler.Rel.Checker.Soundness
+import NoCompiler.ISA.RV64.Rel.Checker.Soundness
+open NoCompiler.ISA.RV64.Rel
 
 /-!
 # The AArch64 relational theorems
@@ -24,10 +25,10 @@ def sym (c : Code) (ld : LdOp → Tm → Tm → Tm) (pc : Word) (σ : Side) : Re
     | some i => symViaLowering ld (.inr i) σ
     | none => .dead
 
-def isa : Rel.Gen.Isa := { inDom := fun D p => decide (D.mem p), sym, ra := 30, sp := 31 }
+def isa : NoCompiler.ISA.RV64.Rel.Gen.Isa := { inDom := fun D p => decide (D.mem p), sym, ra := 30, sp := 31 }
 
 /-- Ordinary AArch64 execution is represented by the exact shared lowering. -/
-theorem sym_sound : Rel.Gen.Sym mach isa where
+theorem sym_sound : NoCompiler.ISA.RV64.Rel.Gen.Sym mach isa where
   ra_lt := by decide
   sp_lt := by decide
   inDom_iff := fun _ _ => decide_eq_true_iff
@@ -63,15 +64,15 @@ theorem sym_sound : Rel.Gen.Sym mach isa where
     decided by the path and Presburger arithmetic, and AAPCS64's callee-saved registers compared
     at the return. -/
 def check (cL : Code) (DL : Dom) (eL : Word) (cR : Code) (DR : Dom) (eR : Word) (X : Cert) : Bool :=
-  Rel.Gen.checkWith isa (decArithWith (refutesT X.table X.search)) preservedRegs cL DL eL cR DR eR X
+  NoCompiler.ISA.RV64.Rel.Gen.checkWith isa (decArithWith (refutesT X.table X.search)) preservedRegs cL DL eL cR DR eR X
 
 /-- The same, with the table's refutations checked apart (`TableOk`). -/
 def checkV (cL : Code) (DL : Dom) (eL : Word) (cR : Code) (DR : Dom) (eR : Word) (X : Cert) : Bool :=
-  Rel.Gen.checkWith isa (decArithWith (refutesV X.table)) preservedRegs cL DL eL cR DR eR X
+  NoCompiler.ISA.RV64.Rel.Gen.checkWith isa (decArithWith (refutesV X.table)) preservedRegs cL DL eL cR DR eR X
 
 /-- The certificate's entry facts on an AArch64 entry state (`var r` is register `r`, x0..x30
     and sp, `mvar 0` the memory). -/
-def Pre (X : Cert) (s : Arm64.State) : Prop := Rel.Gen.Pre (M := mach) X s
+def Pre (X : Cert) (s : Arm64.State) : Prop := NoCompiler.ISA.RV64.Rel.Gen.Pre (M := mach) X s
 
 def obsOf (X : Cert) : Obs := ⟨X.outs, X.zone⟩
 
@@ -79,7 +80,7 @@ theorem regN_reg (s : Arm64.State) (r : NoCompiler.Reg) : regN s r.val = A64.reg
   simp [regN, r.isLt]
 
 theorem final_eq {X : Cert} {s sL sR : Arm64.State}
-    (h : Rel.Gen.Final (M := mach) preservedRegs isa X.outs X.zone s sL sR) :
+    (h : NoCompiler.ISA.RV64.Rel.Gen.Final (M := mach) preservedRegs isa X.outs X.zone s sL sR) :
     (obsOf X).Eq s sL sR := by
   obtain ⟨hpc, hL, hR, hregs, hmem, _⟩ := h
   refine ⟨hpc, hL.trans hR.symm, fun r hr => ?_, fun x hx => ?_⟩
@@ -93,12 +94,12 @@ theorem final_eq {X : Cert} {s sL sR : Arm64.State}
 
 theorem checkWith_sound {dec : Path → Tm → Option Bool} (hdec : DecSound dec) {cL cR : Code}
     {DL DR : Dom} {eL eR : Word} {X : Cert}
-    (h : Rel.Gen.checkWith isa dec preservedRegs cL DL eL cR DR eR X = true) :
+    (h : NoCompiler.ISA.RV64.Rel.Gen.checkWith isa dec preservedRegs cL DL eL cR DR eR X = true) :
     PartialEquiv cL DL eL cR DR eR (Pre X) (obsOf X) := by
   intro s sL sR ⟨hpc, hent, hpre⟩ hrL hrR
   apply final_eq
   have e : mach.reg s isa.ra = reg s Reg.x30 := regN_reg s Reg.x30
-  exact Rel.Gen.checkWith_sound (M := mach) sym_sound hdec h s sL sR hpc hent.live
+  exact NoCompiler.ISA.RV64.Rel.Gen.checkWith_sound (M := mach) sym_sound hdec h s sL sR hpc hent.live
     (e ▸ hent.retL) (e ▸ hent.retR) (e ▸ hent.retAligned) hpre hrL hrR trivial trivial
 
 /-- **Soundness**: an accepted certificate proves partial equivalence on the entry states where
@@ -110,13 +111,13 @@ theorem check_sound {cL cR : Code} {DL DR : Dom} {eL eR : Word} {X : Cert}
 theorem check_sound_fromEntries {cL cR : Code} {DL DR : Dom} {eL eR : Word} {X : Cert}
     (checked : check cL DL eL cR DR eR X = true)
     {s t l r : Arm64.State} {ρ : Env}
-    (ctx : Rel.Gen.Ctx (M := mach) isa ρ s DL DR X.entryMemR (A64.mem t))
-    (left : Rel.Gen.Rep mach isa.ra ρ (entrySide eL) s)
-    (right : Rel.Gen.Rep mach isa.ra ρ (X.rightEntry eR) t)
+    (ctx : NoCompiler.ISA.RV64.Rel.Gen.Ctx (M := mach) isa ρ s DL DR X.entryMemR (A64.mem t))
+    (left : NoCompiler.ISA.RV64.Rel.Gen.Rep mach isa.ra ρ (entrySide eL) s)
+    (right : NoCompiler.ISA.RV64.Rel.Gen.Rep mach isa.ra ρ (X.rightEntry eR) t)
     (pre : (factsPath X.pre).Holds ρ)
     (runL : Run cL DL s l) (runR : Run cR DR t r) :
-    Rel.Gen.FinalFrom (M := mach) preservedRegs isa X.outs X.zone s l r (A64.mem t) :=
-  Rel.Gen.checkWith_sound_fromEntries (M := mach) sym_sound
+    NoCompiler.ISA.RV64.Rel.Gen.FinalFrom (M := mach) preservedRegs isa X.outs X.zone s l r (A64.mem t) :=
+  NoCompiler.ISA.RV64.Rel.Gen.checkWith_sound_fromEntries (M := mach) sym_sound
     (decLem_sound (decArithWith_sound (refutesT_sound X.table X.search))) checked ctx left right rfl rfl pre runL runR
 
 theorem checkV_sound {cL cR : Code} {DL DR : Dom} {eL eR : Word} {X : Cert}
@@ -127,20 +128,20 @@ theorem checkV_sound {cL cR : Code} {DL DR : Dom} {eL eR : Word} {X : Cert}
 /-- Check independent entries that agree on the specified registers. -/
 def checkRelatedV (cL : Code) (DL : Dom) (eL : Word) (cR : Code) (DR : Dom) (eR : Word)
     (X : Cert) (shared : List Nat) : Bool :=
-  NoCompiler.Rel.Gen.checkRelated isa (decArithWith (refutesV X.table)) preservedRegs
+  NoCompiler.ISA.RV64.Rel.Gen.checkRelated isa (decArithWith (refutesV X.table)) preservedRegs
     cL DL eL cR DR eR X shared
 
 theorem checkRelatedV_sound {cL cR : Code} {DL DR : Dom} {eL eR : Word} {X : Cert}
     {shared : List Nat} {s t l r : Arm64.State}
     (checked : checkRelatedV cL DL eL cR DR eR X shared = true) (table : TableOk X.table)
     (pc : s.pc = eL) (live : s.status = .Running)
-    (entry : NoCompiler.Rel.Gen.RelatedEntry (M := mach) X shared eR s t)
+    (entry : NoCompiler.ISA.RV64.Rel.Gen.RelatedEntry (M := mach) X shared eR s t)
     (retL : ¬ DL.mem (regN s 30)) (retR : ¬ DR.mem (regN s 30))
     (retAligned : aligned (regN s 30) 4)
-    (pre : ∀ fact ∈ X.pre, fact.B (NoCompiler.Rel.Gen.relatedEnv (M := mach) X s t) = true)
+    (pre : ∀ fact ∈ X.pre, fact.B (NoCompiler.ISA.RV64.Rel.Gen.relatedEnv (M := mach) X s t) = true)
     (runL : Run cL DL s l) (runR : Run cR DR t r) :
-    Rel.Gen.FinalFrom (M := mach) preservedRegs isa X.outs X.zone s l r (A64.mem t) :=
-  NoCompiler.Rel.Gen.checkRelated_sound sym_sound (decArithWith_sound (refutesV_sound table)) checked
+    NoCompiler.ISA.RV64.Rel.Gen.FinalFrom (M := mach) preservedRegs isa X.outs X.zone s l r (A64.mem t) :=
+  NoCompiler.ISA.RV64.Rel.Gen.checkRelated_sound sym_sound (decArithWith_sound (refutesV_sound table)) checked
     pc live trivial entry retL retR retAligned pre runL runR
 
 /-! ## With the unary guarantees -/
@@ -153,7 +154,7 @@ theorem equiv_of_meets {cL cR : Code} {DL DR : Dom} {eL eR : Word} {T : Typed.To
     {σL σR : Typed.Sig} {pre : Arm64.State → Prop} {o : Obs}
     (hL : Meets cL DL eL T σL) (hR : Meets cR DR eR T σR)
     (hpe : PartialEquiv cL DL eL cR DR eR pre o)
-    (s : Arm64.State) (a b : Typed.Val × Typed.TokFp)
+    (s : Arm64.State) (a b : Logic.Val × Typed.TokFp)
     (heL : Entry DL eL s) (hpL : (Sig.spec σL T).pre a s)
     (hmL : Mapped ((Sig.spec σL T).perm a s) s.mem)
     (heR : Entry DR eR (s.setPC eR)) (hpR : (Sig.spec σR T).pre b (s.setPC eR))

@@ -7,8 +7,8 @@ open NoCompiler NoCompiler.Rel NoCompiler.Rel.Reorder
 open Person.Fast
 
 theorem right_same_pair_rank_at {ρ : Env} {k : Nat} {s u : State}
-    (cut : Gen.CutHolds (M := PairCellReorder.mach) Lowered.isa.ra
-      rightNestSpec.C ρ (ρ.w Lowered.isa.ra) s s)
+    (cut : Gen.CutHolds (M := PairCellReorder.mach) NoCompiler.ISA.RV64.Rel.Lowered.isa.ra
+      rightNestSpec.C ρ (ρ.w NoCompiler.ISA.RV64.Rel.Lowered.isa.ra) s s)
     (rank : (rightNestSpec.rank.eval (Rel.regN s) s.mem ρ.w).toNat = k)
     (visit : RightCellReplay.PairFinished s u) :
     (rightNestSpec.rank.eval (Rel.regN u) u.mem ρ.w).toNat = k + 1 := by
@@ -54,7 +54,7 @@ theorem right_same_pair_rank_at {ρ : Env} {k : Nat} {s u : State}
   rw [Nat.mod_eq_of_lt less, rank]
 
 theorem right_same_pair_rank {w : Nat → Word} {N k : Nat} {s u : State}
-    (inv : rightNestSpec.Inv PairCellReorder.mach Lowered.isa w N k s)
+    (inv : rightNestSpec.Inv PairCellReorder.mach NoCompiler.ISA.RV64.Rel.Lowered.isa w N k s)
     (visit : RightCellReplay.PairFinished s u) :
     ∃ ρ : Env, (∀ j, j < 32 → ρ.w j = w j) ∧
       (rightNestSpec.rank.eval (Rel.regN u) u.mem ρ.w).toNat = k + 1 := by

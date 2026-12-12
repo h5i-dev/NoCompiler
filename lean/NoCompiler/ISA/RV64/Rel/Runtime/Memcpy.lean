@@ -1,4 +1,4 @@
-import NoCompiler.Rel.Composition.ImageStep
+import NoCompiler.Deployment.Link.ImageStep
 import NoCompiler.Typed.Checker.Bytes
 import NoCompiler.ISA.RV64.Mem
 import NoCompiler.Typed.Checker.Soundness.Ret
@@ -7,7 +7,7 @@ import NoCompiler.Typed.Checker.Soundness.Ret
 The contract is deliberately keyed by decoded code and the concrete ABI.
 Other implementations and sizes need independent evidence. -/
 
-namespace NoCompiler.Rel.Runtime.Memcpy
+namespace NoCompiler.ISA.RV64.Rel.Runtime.Memcpy
 
 /-- Four-byte implementation using t0 as the only general-purpose scratch. -/
 structure WordLeaf (c : Code) (entry : Word) : Prop where
@@ -95,4 +95,4 @@ theorem WordLeaf.run {c : Code} {entry : Word} {P : Perm} {D : Dom} {s : State}
     change (s.setReg 5 v).reg r = s.reg r
     exact State.reg_setReg_other _ _ _ _ keep
 
-end NoCompiler.Rel.Runtime.Memcpy
+end NoCompiler.ISA.RV64.Rel.Runtime.Memcpy

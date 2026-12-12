@@ -1,4 +1,5 @@
-import NoCompiler.Rel.Replacement.Mixed.Elf.Basic
+import NoCompiler.Deployment.RV64.Elf.Basic
+open NoCompiler.ISA.RV64.Rel
 
 /-!
 # person-orig: the file, its text image, read through the file's tree
@@ -15,8 +16,8 @@ side is in `Person.Requant.Image`.
 set_option maxRecDepth 100000
 
 namespace Person.Program.Original
-open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64
-open NoCompiler.Rel.ReplaceMixed NoCompiler.Rel.ReplaceMixedElf
+open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context
+open NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf
 
 /-! ## The files -/
 

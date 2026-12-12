@@ -66,24 +66,6 @@ end State
 
 /-! ## Memory -/
 
-theorem sub_succ_toNat (x a : Word) (h : x ≠ a) : (x - (a + 1)).toNat = (x - a).toNat - 1 := by
-  have : x - a ≠ 0 := by intro h'; exact h (by bv_omega)
-  have h0 : (x - a).toNat ≠ 0 := fun h' => this (BitVec.eq_of_toNat_eq (by simpa using h'))
-  have : x - (a + 1) = (x - a) - 1 := by bv_omega
-  rw [this]; bv_omega
-
-export Shared (writeLE_other readLE_congr)
-
-theorem writeBytes_other (m : Word → Byte) (a : Word) (bs : List Byte) (x : Word)
-    (h : bs.length ≤ (x - a).toNat) : writeBytes m a bs x = m x := by
-  induction bs generalizing a with
-  | nil => rfl
-  | cons b bs ih =>
-    have hxa : x ≠ a := by intro e; subst e; simp at h
-    simp only [writeBytes, hxa, ite_false]
-    exact ih _ (by rw [sub_succ_toNat x a hxa]; simp only [List.length_cons] at h; omega)
-
-export Shared (add_ofNat_sub)
 
 
 /-! ## The frame property: a step changes no byte `P` does not let it write -/
@@ -107,8 +89,6 @@ theorem exec_exit {i : Instr} {s s' : State} (h : exec i s = some s') :
   cases i <;> simp only [exec, jumpTo] at h <;>
     (try split at h) <;> (try split at h) <;> (try cases h) <;> simp
 
-theorem LdOp.width_pos (op : LdOp) : 0 < op.width := by cases op <;> decide
-theorem StOp.width_pos (op : StOp) : 0 < op.width := by cases op <;> decide
 
 theorem Step.frame {c : Code} {P : Perm} {s s' : State} (h : Step c P s s') (x : Word)
     (hx : ¬ P.writable x) : s'.mem x = s.mem x := by

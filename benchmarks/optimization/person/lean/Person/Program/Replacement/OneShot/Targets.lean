@@ -1,11 +1,11 @@
 import Person.Program.Replacement.OneShot.ConvCfi
 import Person.Program.Replacement.NoReenter
-import NoCompiler.Rel.Replacement.Mixed.Address.Residual
-import NoCompiler.Rel.Replacement.Mixed.Address.Flow
+import NoCompiler.Deployment.RV64.Address.Residual
+import NoCompiler.Deployment.RV64.Address.Flow
 
 namespace Person.Program.Replacement.OneShot.Targets
-open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64
-open NoCompiler.Rel.ReplaceMixed NoCompiler.Rel.ReplaceMixedElf
+open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context
+open NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf
 open Person.Program.Original (imgL getL)
 open Person.ConvHot (Dc ec elfP)
 open Person.RqFastL4 (fnL)

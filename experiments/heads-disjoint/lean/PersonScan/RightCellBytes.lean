@@ -5,7 +5,7 @@ import PersonScan.RightPairBranch
 existing pair finish (`finish_pair_progress`) with the requant arguments of
 `RightCellArgs`. -/
 namespace Person.Fast.RightCellReplay
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen
+open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen
 open Person.Conv.FinalImage (cRcF)
 open Person.ConvHot (Drc)
 

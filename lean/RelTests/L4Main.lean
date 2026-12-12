@@ -1,6 +1,7 @@
 import RelTests.ReplaceMainCtx
 import NoCompiler.Deployment.InPlace
 import NoCompiler.Deployment.L2
+open NoCompiler.ISA.RV64.Rel
 
 /-!
 # L4, first example (RV64 static `ET_EXEC`): the typed `main` with `f`, `g` replaced, as ELF files
@@ -22,7 +23,7 @@ agreement excludes the replaced bytes (coord.md, B->A).
 set_option maxRecDepth 100000
 
 namespace RelTests.L4Main
-open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64
+open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context
 open RelTests.ReplaceMainCtx (C rs)
 
 def bytesL : ByteArray := elf_file "../../examples/deployment/rv64-main_l.elf"
@@ -56,7 +57,7 @@ example : elfL.entry = ReplaceMain.Left.fn_main.entry := by decide +kernel
     and from `sL` the candidate program totally refines the original (`replace_main`). -/
 theorem l4_main {inL inR : Linux.Input} {chL chR : LinuxRV64.Choice}
     (h : Linux.Coupled inL inR chL chR) (aux : chL.auxiliary = chR.auxiliary)
-    {T : Typed.TokEnv} {a : Typed.Val × Typed.TokFp}
+    {T : Typed.TokEnv} {a : Logic.Val × Typed.TokFp}
     (he : Entry C.domL ReplaceMain.Left.fn_main.entry (LinuxRV64.initial elfL inL chL))
     (hR0 : ¬ C.domR.mem ((LinuxRV64.initial elfL inL chL).reg 1))
     (hpre : (ReplaceMain.Left.fn_main.sig.spec T).pre a (LinuxRV64.initial elfL inL chL)) :

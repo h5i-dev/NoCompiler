@@ -76,7 +76,7 @@ def setFl (σ : Side) (n z c v lt hi gt : Tm) : Side :=
 abbrev unk : Tm := .lit 0
 
 /-- A condition in a form a flag slot holds (`isB`): a conditional of conditions is compared
-    as a 0/1 word (slots hold only `isB` terms, `Rel.Gen.Rep`; a conditional there would leave
+    as a 0/1 word (slots hold only `isB` terms, `NoCompiler.ISA.RV64.Rel.Gen.Rep`; a conditional there would leave
     the flag unknown). -/
 def asB (t : Tm) : Tm := if t.isB then t else .br .beq (.b2w t) (.lit 1)
 

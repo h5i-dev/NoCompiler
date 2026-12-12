@@ -1,6 +1,7 @@
 import PersonScan.FirstMapCell
 import PersonScan.TypedPackLinux
 import Person.Conv.Candidate
+open NoCompiler.ISA.RV64.Rel
 
 /-! # The disjoint cut's rank-zero heads, from conv's entry (function level)
 
@@ -12,11 +13,11 @@ The candidate map spec's filter fact (below or above the stack window) is `Filte
 typed contract. -/
 
 namespace Person.Program.Linux
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.LinuxProcess
+open NoCompiler NoCompiler.Rel NoCompiler.Deployment.Linux
 open Person.Conv.FinalImage (cLc cRcF)
 open Person.ConvHot (Drc ec)
 
-theorem agz_self (s : State) : ReplaceCongrRV64.AgZ (fun _ => False) s s :=
+theorem agz_self (s : State) : NoCompiler.ISA.RV64.Rel.Replacement.Congr.AgZ (fun _ => False) s s :=
   ⟨fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, rfl, rfl⟩
 
 private theorem within_setup {s : State} {off count : Nat} {x : Word}
@@ -39,13 +40,13 @@ theorem left_head_plain (T : Typed.TokEnv) {ι : Typed.Val} {F : Typed.TokFp} {s
     (layout : ∀ c ∈ Person.Conv.FastPath.CandidatePre.σL.entryCaps, ∀ x, c.fp ι F x →
       ¬ (Spec.stackRegion s 2384).mem x)
     (stackLo : 2384 ≤ (s.reg 2).toNat) (stackHi : (s.reg 2).toNat ≤ 2 ^ 60)
-    (run : Core.Run (ReplaceCtxRV64.stepOf cLc) (inDom Drc) s finish) :
-    ∃ l0, Core.Steps (ReplaceCtxRV64.stepOf cLc) (inDom Drc) s l0 ∧
-      Core.Run (ReplaceCtxRV64.stepOf cLc) (inDom Drc) l0 finish ∧
+    (run : Core.Run (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cLc) (inDom Drc) s finish) :
+    ∃ l0, Core.Steps (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cLc) (inDom Drc) s l0 ∧
+      Core.Run (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cLc) (inDom Drc) l0 finish ∧
       (∀ x, ¬ (Spec.stackRegion s 352).mem x → l0.mem x = s.mem x) ∧
       Person.ConvE2E.KeptL s l0 ∧ aligned (l0.reg 1) 4 ∧
       ∃ N, 0 < N ∧ Person.Fast.DisjointLeftVisit.spec.Inv Person.Conv.FastPath.Reorder.PairCell.mach
-        Lowered.isa (Person.Fast.FirstCellInputs.blockWords s) N 0 l0 := by
+        NoCompiler.ISA.RV64.Rel.Lowered.isa (Person.Fast.FirstCellInputs.blockWords s) N 0 l0 := by
   obtain ⟨_, counted⟩ := run.toN
   obtain ⟨head, _, ⟨⟨pc, rank⟩, frame, kept, saved, params, inputs, shape, remaining⟩,
     prelude, tail, _⟩ := Person.Fast.LeftTypedHead.typed_guarded_rank_zero T entry pre guard counted
@@ -63,12 +64,12 @@ theorem right_head_plain (T : Typed.TokEnv) {ι : Typed.Val} {F : Typed.TokFp} {
     (layout : ∀ c ∈ Person.Conv.FastPath.CandidatePre.σL.entryCaps, ∀ x, c.fp ι F x →
       ¬ (Spec.stackRegion s 2384).mem x)
     (stackLo : 2384 ≤ (s.reg 2).toNat) (stackHi : (s.reg 2).toNat ≤ 2 ^ 60)
-    (run : Core.Run (ReplaceCtxRV64.stepOf cRcF) (inDom Drc) s finish) :
+    (run : Core.Run (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cRcF) (inDom Drc) s finish) :
     ∃ body v, Person.ConvGuard.EndFacts s body ∧
       MemoryFrame [Spec.stackRegion body 2288] body.mem v.mem ∧
-      Core.Steps (ReplaceCtxRV64.stepOf cRcF) (inDom Drc) s v ∧
-      Core.Run (ReplaceCtxRV64.stepOf cRcF) (inDom Drc) v finish ∧ aligned (v.reg 1) 4 ∧
-      ∃ N, 0 < N ∧ rightNestSpec.Inv Person.Conv.FastPath.Reorder.PairCell.mach Lowered.isa
+      Core.Steps (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cRcF) (inDom Drc) s v ∧
+      Core.Run (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cRcF) (inDom Drc) v finish ∧ aligned (v.reg 1) 4 ∧
+      ∃ N, 0 < N ∧ rightNestSpec.Inv Person.Conv.FastPath.Reorder.PairCell.mach NoCompiler.ISA.RV64.Rel.Lowered.isa
         (Person.Fast.FirstCellInputs.blockWords s) N 0 v := by
   obtain ⟨body, toBody, ef⟩ := Person.Conv.Candidate.to_body entry hh guard
   have runB := Person.Conv.Compose.run_suffix

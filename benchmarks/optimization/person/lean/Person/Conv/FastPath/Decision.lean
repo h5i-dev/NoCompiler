@@ -1,4 +1,5 @@
 import NoCompiler.Rel.Symbolic.SkipGoals
+open NoCompiler.ISA.RV64.Rel
 
 /-!
 The person conv reorder's decision: `decArith`, giving up at once (`skipGoals`) on requant's hard

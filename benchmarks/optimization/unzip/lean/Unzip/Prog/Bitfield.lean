@@ -1,5 +1,7 @@
 import Unzip.Prog.Cert
 
+open NoCompiler.Logic
+
 /-!
 # Bitfield moves whose destination may differ
 
@@ -12,7 +14,7 @@ both sides, not BFM, the source agreeing) and the successor's agreeing set, and 
 shows the two steps agree there.
 -/
 namespace NoCompiler.Unzip.Prog
-open NoCompiler NoCompiler.Shared NoCompiler.Core NoCompiler.Rel.Replace
+open NoCompiler NoCompiler.Shared NoCompiler.Core NoCompiler.Rel.Replacement
 open NoCompiler.A64.Lower (Slot view)
 
 theorem evalBitfield_dst {w : Arm64.Width} {op : Arm64.BitfieldOp} (hop : op ≠ .BFM)

@@ -6,8 +6,8 @@ The checked ends with the semantic buffer invariant (`segment_of_frame`), the by
 candidate's requant contract (`values_finish_shared`) and the shift array's frame (`shift_frame`). -/
 
 namespace Person.Fast.PairCellRightSegment
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.Rel.Reorder
-open NoCompiler.Rel.ReplaceCtxRV64 (domSubAll_sub)
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
+open NoCompiler.ISA.RV64.Rel.Replacement.Context (domSubAll_sub)
 open Person.Conv.FastPath.Right.Check (certSpec)
 open Person.Generated.Replay.Right (replayCode)
 set_option maxRecDepth 200000
@@ -45,29 +45,29 @@ theorem endDec_sound : DecSound endDec :=
   Person.Conv.FastPath.LoadDecision.decS_sound h h
 
 set_option maxHeartbeats 6000000 in
-theorem checked_ends : ends.all (spec.endOkWith Lowered.isa endDec (fun _ _ => true)) = true := by
+theorem checked_ends : ends.all (spec.endOkWith NoCompiler.ISA.RV64.Rel.Lowered.isa endDec (fun _ _ => true)) = true := by
   native_decide
 
 /-- Use the checked control-flow and rank facts together with semantic buffer
 preservation. The candidate's symbolic exploration is shared by both. -/
 theorem segment_of_frame
     (w0 : Nat → Word) (N k : Nat) {u sf : State}
-    (inv : spec.Inv (Lowered.machU Person.RqContract.u) Lowered.isa w0 N k u)
+    (inv : spec.Inv (NoCompiler.ISA.RV64.Rel.Lowered.machU Person.RqContract.u) NoCompiler.ISA.RV64.Rel.Lowered.isa w0 N k u)
     (hk : k < N) {n : Nat}
-    (run : Core.Run.N ((Lowered.machU Person.RqContract.u).step replayCode)
-      ((Lowered.machU Person.RqContract.u).inD Person.ConvHot.Drc) n u sf) :
-    ∃ u' m, m < n ∧ Core.Run.N ((Lowered.machU Person.RqContract.u).step replayCode)
-      ((Lowered.machU Person.RqContract.u).inD Person.ConvHot.Drc) m u' sf ∧
-      Core.Steps ((Lowered.machU Person.RqContract.u).step replayCode)
-        ((Lowered.machU Person.RqContract.u).inD Person.ConvHot.Drc) u u' ∧
-      (∀ x, x ∉ spec.addrs (Lowered.machU Person.RqContract.u) u →
-        ¬ spec.WZ Lowered.isa w0 x → u'.mem x = u.mem x) ∧
-      spec.SegEnd (Lowered.machU Person.RqContract.u) Lowered.isa dec replayCode Person.ConvHot.Drc w0 u u' ∧
-      (k + 1 < N → spec.Inv (Lowered.machU Person.RqContract.u) Lowered.isa w0 N (k + 1) u') ∧
-      (k + 1 = N → spec.Exit (Lowered.machU Person.RqContract.u) Lowered.isa w0 u') := by
+    (run : Core.Run.N ((NoCompiler.ISA.RV64.Rel.Lowered.machU Person.RqContract.u).step replayCode)
+      ((NoCompiler.ISA.RV64.Rel.Lowered.machU Person.RqContract.u).inD Person.ConvHot.Drc) n u sf) :
+    ∃ u' m, m < n ∧ Core.Run.N ((NoCompiler.ISA.RV64.Rel.Lowered.machU Person.RqContract.u).step replayCode)
+      ((NoCompiler.ISA.RV64.Rel.Lowered.machU Person.RqContract.u).inD Person.ConvHot.Drc) m u' sf ∧
+      Core.Steps ((NoCompiler.ISA.RV64.Rel.Lowered.machU Person.RqContract.u).step replayCode)
+        ((NoCompiler.ISA.RV64.Rel.Lowered.machU Person.RqContract.u).inD Person.ConvHot.Drc) u u' ∧
+      (∀ x, x ∉ spec.addrs (NoCompiler.ISA.RV64.Rel.Lowered.machU Person.RqContract.u) u →
+        ¬ spec.WZ NoCompiler.ISA.RV64.Rel.Lowered.isa w0 x → u'.mem x = u.mem x) ∧
+      spec.SegEnd (NoCompiler.ISA.RV64.Rel.Lowered.machU Person.RqContract.u) NoCompiler.ISA.RV64.Rel.Lowered.isa dec replayCode Person.ConvHot.Drc w0 u u' ∧
+      (k + 1 < N → spec.Inv (NoCompiler.ISA.RV64.Rel.Lowered.machU Person.RqContract.u) NoCompiler.ISA.RV64.Rel.Lowered.isa w0 N (k + 1) u') ∧
+      (k + 1 = N → spec.Exit (NoCompiler.ISA.RV64.Rel.Lowered.machU Person.RqContract.u) NoCompiler.ISA.RV64.Rel.Lowered.isa w0 u') := by
   have nonempty := (Bool.and_eq_true_iff.mp footprints_checked).1
-  have pre : spec.pre Lowered.isa = true := by native_decide
-  cases hr : spec.runs Lowered.isa dec replayCode Person.ConvHot.Drc with
+  have pre : spec.pre NoCompiler.ISA.RV64.Rel.Lowered.isa = true := by native_decide
+  cases hr : spec.runs NoCompiler.ISA.RV64.Rel.Lowered.isa dec replayCode Person.ConvHot.Drc with
   | none => simp [ends, Spec.endsJ, hr] at nonempty
   | some outs =>
     have accepted := hr
@@ -80,12 +80,12 @@ theorem segment_of_frame
     have buffer := buffer_after_end
     rw [explored] at checks buffer
     obtain ⟨v, m, hm, tail, steps, frame, seg, next⟩ :=
-      spec_seg_at_with (Lowered.symU Person.RqContract.u) endDec_sound w0 N
+      spec_seg_at_with (NoCompiler.ISA.RV64.Rel.Lowered.symU Person.RqContract.u) endDec_sound w0 N
         (fact := fun r => r.1.Fact r.2.1 r.2.2) (fun _ _ _ _ h => h)
         pre static checks
         (fun e he B hB _ _ _ _ _ _ ρ hp hH hm => buffer e he B hB ρ hp hH hm)
         (fun _ s _ _ ρ _ hw hu hret rep path walk =>
-          go_sound (Lowered.symU Person.RqContract.u) dec_sound w0 calls _ _ _ _ _ outs
+          go_sound (NoCompiler.ISA.RV64.Rel.Lowered.symU Person.RqContract.u) dec_sound w0 calls _ _ _ _ _ outs
             accepted ρ s _ hw hu hret rep path (by simp [Spec.start, cutSide]) (by simp) walk)
         k u n sf inv hk run
     exact ⟨v, m, hm, tail, steps, frame, by simpa only [Spec.SegEnd, explored] using seg, next⟩
@@ -208,7 +208,7 @@ open Person.Conv.FastPath.PairCell.Finish in
 theorem shift_operand_eq {ρ : Env} {w0 : Nat → Word} {v : State} {entry : Word → Byte}
     (facts : Person.Fast.PairCellRightFrame.path.Holds ρ)
     (regs : ∀ k, k < 32 → ρ.w k = w0 k)
-    (start : Rep (Lowered.machU Person.RqContract.u) Lowered.isa.ra ρ spec.start v)
+    (start : Rep (NoCompiler.ISA.RV64.Rel.Lowered.machU Person.RqContract.u) NoCompiler.ISA.RV64.Rel.Lowered.isa.ra ρ spec.start v)
     (saved : ∀ i, i < (w0 30).toNat → ∀ j, j < 4 →
       v.mem (w0 12 + BitVec.ofNat 64 (4 * i) + BitVec.ofNat 64 j) =
         entry (w0 12 + BitVec.ofNat 64 (4 * i) + BitVec.ofNat 64 j))
@@ -247,7 +247,7 @@ theorem shift_operand_eq {ρ : Env} {w0 : Nat → Word} {v : State} {entry : Wor
 /-- A candidate visit preserves the whole shift array, including the words
 read by later channel pairs. -/
 theorem shift_frame {w0 : Nat → Word} {N k : Nat} {u v : State}
-    (seg : (spec.toSide (Lowered.machU Person.RqContract.u) Lowered.isa dec replayCode
+    (seg : (spec.toSide (NoCompiler.ISA.RV64.Rel.Lowered.machU Person.RqContract.u) NoCompiler.ISA.RV64.Rel.Lowered.isa dec replayCode
       Person.ConvHot.Drc w0 N).Seg k u v) :
     ∀ i, i < (w0 30).toNat → ∀ j, j < 4 →
       v.mem (w0 12 + BitVec.ofNat 64 (4 * i) + BitVec.ofNat 64 j) =

@@ -22,8 +22,8 @@ addresses without a checked predecessor pair require `OriginHyp`. The original r
 instructions have no data reads at reached PCs.
 -/
 namespace Person.Program.Equiv
-open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64
-open NoCompiler.Rel.ReplaceMixed NoCompiler.Rel.ReplaceMixedElf
+open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context
+open NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf
 open Person.Program.Replacement.OneShot.Elf
 open Person.ConvHot (elfO elfP elfR)
 open Person.Program.Original (imgL)

@@ -1,10 +1,10 @@
 import RelTests.Deployment.Elf
-import NoCompiler.Deployment.ThumbBootPrefix
-import NoCompiler.Deployment.ThumbFlash
+import NoCompiler.Deployment.BareMetal.Thumb.BootPrefix
+import NoCompiler.Deployment.BareMetal.Thumb.Flash
 
 set_option maxRecDepth 32000
 
-namespace NoCompiler.Deployment.ThumbBootPrefix.Fixture
+namespace NoCompiler.Deployment.BareMetal.Thumb.BootPrefix.Fixture
 
 open Armv7em
 
@@ -17,13 +17,13 @@ def imageOf (input : ByteArray) : Image.Image :=
 
 def img : Image.Image := imageOf bytes
 
-def board : ThumbFlash.Board :=
+def board : NoCompiler.Deployment.BareMetal.Thumb.Flash.Board :=
   ⟨⟨0x08000000, 0x20000000, 0x20004000⟩, 0x08000000, 0x08010000, 0x20000000, 0x20004000, 256⟩
 
 def seed : Armv7em.State :=
   ⟨fun _ => 0, 0, false, false, false, false, false, 0, fun _ => 0xa5, false⟩
 
-def boot : Armv7em.State := ThumbFlash.initial board img seed
+def boot : Armv7em.State := NoCompiler.Deployment.BareMetal.Thumb.Flash.initial board img seed
 
 def codeOf (replacement : Halfword) : Armv7em.Code :=
   ⟨0x08000008, #[0x4805, 0x4906, 0x6802, 0x600a, 0x2200, 0x604a, 0xf000, 0xf801,
@@ -56,10 +56,10 @@ theorem protectedCode (replacement : Halfword) : Armv7em.Protected (codeOf repla
   bv_omega
 
 theorem hw_run : Armv7em.HwRun Profile.base bootBody boot out ∧ code.Loaded out.mem := by
-  have checked : ThumbFlash.check board img = true := by decide +kernel
+  have checked : NoCompiler.Deployment.BareMetal.Thumb.Flash.check board img = true := by decide +kernel
   have bound : Image.thumbBind img 0x08000008 code = true := by decide +kernel
   exact (sound replay_ok).2 (protectedCode _)
-    (ThumbFlash.loaded (ThumbFlash.layout_of_check checked) bound rfl)
+    (NoCompiler.Deployment.BareMetal.Thumb.Flash.loaded (NoCompiler.Deployment.BareMetal.Thumb.Flash.layout_of_check checked) bound rfl)
 
 theorem initialized :
     Armv7em.read32 out.mem 0x20000000 = 0x12345678 ∧
@@ -82,7 +82,7 @@ def variant (candidate : Bool) : Image.Image × Armv7em.Code :=
   if candidate then (imageOf candidateBytes, codeOf 0x4600) else (img, code)
 
 def completeBoot (candidate : Bool) : Armv7em.State :=
-  ThumbFlash.initial board (variant candidate).1 seed
+  NoCompiler.Deployment.BareMetal.Thumb.Flash.initial board (variant candidate).1 seed
 
 def completeRun (candidate : Bool) : Option Armv7em.State :=
   run Profile.base (variant candidate).2 perm completeBody 9 (completeBoot candidate)
@@ -102,7 +102,7 @@ theorem complete_hardware (candidate : Bool) :
     Armv7em.HwRun Profile.base completeBody (completeBoot candidate) (completeOut candidate) ∧
     (∀ s, Armv7em.HwRun Profile.base completeBody (completeBoot candidate) s →
       ¬ Armv7em.InD completeBody s → s = completeOut candidate) := by
-  have checked : ThumbFlash.check board (variant candidate).1 = true := by
+  have checked : NoCompiler.Deployment.BareMetal.Thumb.Flash.check board (variant candidate).1 = true := by
     cases candidate <;> decide +kernel
   have bound : Image.thumbBind (variant candidate).1 0x08000008 (variant candidate).2 = true := by
     cases candidate <;> decide +kernel
@@ -110,7 +110,7 @@ theorem complete_hardware (candidate : Bool) :
   have hprot : Armv7em.Protected (variant candidate).2 perm := by
     cases candidate <;> exact protectedCode _
   have loaded : (variant candidate).2.Loaded (completeBoot candidate).mem :=
-    ThumbFlash.loaded (ThumbFlash.layout_of_check checked) bound base
+    NoCompiler.Deployment.BareMetal.Thumb.Flash.loaded (NoCompiler.Deployment.BareMetal.Thumb.Flash.layout_of_check checked) bound base
   have replay := sound (complete_ok candidate)
   exact ⟨(replay.2 hprot loaded).1, (Armv7em.Exec.hw_all replay.1 hprot loaded).2.1⟩
 
@@ -130,4 +130,4 @@ theorem replacement_observations {left right : Armv7em.State}
 #print axioms hw_run
 #print axioms replacement_observations
 
-end NoCompiler.Deployment.ThumbBootPrefix.Fixture
+end NoCompiler.Deployment.BareMetal.Thumb.BootPrefix.Fixture
