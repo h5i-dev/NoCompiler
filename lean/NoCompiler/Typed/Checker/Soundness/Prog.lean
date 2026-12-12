@@ -38,7 +38,7 @@ theorem Prog.check_sound {c : Code} {T : TokEnv} : ∀ (fs : List Fn) (E : Env),
     ∀ e ∈ Prog.env E fs, Meets c e.2.2 e.1 T e.2.1
   | [], _, hE, _ => hE
   | f :: fs, E, hE, h => by
-    simp only [Prog.check, Generic.Typed.checkProgram, Bool.and_eq_true, Bool.not_eq_true'] at h
+    simp only [Prog.check, Typed.checkProgram, Bool.and_eq_true, Bool.not_eq_true'] at h
     obtain ⟨⟨⟨hc, hnp⟩, hcalls⟩, hrest⟩ := h
     refine Prog.check_sound fs _ ?_ hrest
     intro e he
@@ -56,7 +56,7 @@ theorem Prog.check_sound {c : Code} {T : TokEnv} : ∀ (fs : List Fn) (E : Env),
       rw [hl] at hq
       simp only [Bool.and_eq_true, decide_eq_true_eq] at hq
       obtain ⟨⟨rfl, hap⟩, hal⟩ := hq
-      exact ⟨hal, Dg, hE _ (lookup_mem hl), Generic.Typed.callee_sub_program (extent := (f.entry, 4 * f.size)) (lookup := fun pc => E.lookup pc) hp hl,
+      exact ⟨hal, Dg, hE _ (lookup_mem hl), Typed.callee_sub_program (extent := (f.entry, 4 * f.size)) (lookup := fun pc => E.lookup pc) hp hl,
         fun j hj => Fn.apart_sound hap hj⟩
     · exact hE e he
 

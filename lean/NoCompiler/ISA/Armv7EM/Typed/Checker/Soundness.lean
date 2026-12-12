@@ -1,4 +1,4 @@
-import NoCompiler.Generic.Point
+import NoCompiler.Core.Point
 import NoCompiler.ISA.Armv7EM.Typed.Checker.Soundness.Transfer
 import NoCompiler.Core.Driver
 
@@ -563,7 +563,7 @@ theorem Fn.reach_inv {prof : Profile} {f : Fn} {c : Code} {D : Dom32}
     (he : Entry D f.entry s0) (hpre : Sig32.Pre f.sig T ιp F s0)
     (hprot : Protected c ((Sig32.spec f.sig T).perm (ιp, F) s0))
     (steps : Core.Steps (Step prof c Perm32.top) (InD D) s0 u) :
-    Generic.PtInv (InD D) (fun s => ∃ a, At f ⟨T, ιp, F, s0⟩ a s) u := by
+    NoCompiler.Core.PtInv (InD D) (fun s => ∃ a, At f ⟨T, ιp, F, s0⟩ a s) u := by
   unfold Fn.check at h
   simp only [Bool.and_eq_true, List.all_eq_true, List.mem_range] at h
   obtain ⟨⟨hst, hentry⟩, hinstr⟩ := h
@@ -572,7 +572,7 @@ theorem Fn.reach_inv {prof : Profile} {f : Fn} {c : Code} {D : Dom32}
   | none => rw [hty] at hentry; cases hentry
   | some S =>
     rw [hty] at hentry
-    refine Generic.reach_inv (fun _ => at_entry sf he hpre hty hentry) ?_ steps
+    refine NoCompiler.Core.reach_inv (fun _ => at_entry sf he hpre hty hentry) ?_ steps
     intro s t _ hstep ⟨a, hat⟩ ht
     rcases point_step sf hinstr hleaf hD he hpre hprot hat hstep with
       hret | ⟨a', hat', _⟩

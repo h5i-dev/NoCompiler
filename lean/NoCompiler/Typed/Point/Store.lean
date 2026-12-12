@@ -12,7 +12,7 @@ capability all of whose fields pass the check stays valid after the store (`vali
 ISA checkers decide the check with their own entailment and get the capability's validity in
 the new memory from `fieldsStoreOk_valid`.
 -/
-namespace NoCompiler.Generic.Typed
+namespace NoCompiler.Typed
 open NoCompiler.Typed NoCompiler.Machine NoCompiler.Logic
 
 /-- The bytes a field covers when a field word has `k` bytes. -/
@@ -428,4 +428,4 @@ theorem fieldHolds_load {k : Nat} (hk : 0 < k) (hkw : 8 * k = w) {ι : Val} {b :
       rw [hn', BitVec.signExtend_eq]; exact h3
     · exact h3
 
-end NoCompiler.Generic.Typed
+end NoCompiler.Typed

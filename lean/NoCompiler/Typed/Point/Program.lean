@@ -1,6 +1,6 @@
 import NoCompiler.Machine.Memory.Basic
 
-namespace NoCompiler.Generic.Typed
+namespace NoCompiler.Typed
 open Machine
 
 /-- A program point belongs to its function's extent or to a resolved callee's domain. -/
@@ -52,4 +52,4 @@ def checkProgram {Fn Env : Type} (checkBody : Env → Fn → Bool) (extend : Env
   | [] => true
   | f :: fs => checkBody prior f && checkProgram checkBody extend (extend prior f) fs
 
-end NoCompiler.Generic.Typed
+end NoCompiler.Typed

@@ -39,9 +39,9 @@ example : moveFlags (.extend true true Reg4.r0 Reg4.r0 8 4) lowHalf =
 example : moveFlags (.extend true true Reg4.r0 Reg4.r0 8 4) entry =
     some (some (0#32, false, false, false)) := by decide +kernel
 
-example : NoCompiler.Generic.wordBound (.zext 8 (.reg Reg4.r0) : VExp 32 Reg4) = 256 := rfl
+example : NoCompiler.Machine.wordBound (.zext 8 (.reg Reg4.r0) : VExp 32 Reg4) = 256 := rfl
 
-example : NoCompiler.Generic.wordBound (.zext 40 (.reg Reg4.r0) : VExp 32 Reg4) = 2 ^ 32 := rfl
+example : NoCompiler.Machine.wordBound (.zext 40 (.reg Reg4.r0) : VExp 32 Reg4) = 2 ^ 32 := rfl
 
 example : moveFlags (.rev .rev Reg4.r0 Reg4.r0 2) lowHalf =
     some (some (0x7856cdab#32, false, false, true)) := by decide +kernel

@@ -8,7 +8,7 @@ open NoCompiler.Logic hiding Cert
 /-!
 # Out-of-place and hot-patch replacement on non-contiguous domains
 
-Generalizes `Mixed/Generic.lean` (`Seg`, `refineMM`) from in-place replacement (candidate fits in
+Generalizes `Rel/Replacement/MultiRegion.lean` (`Seg`, `refineMM`) from in-place replacement (candidate fits in
 the original's slot) to **out-of-place** and **hot-patch** replacement inside the existing `.text`
 segment (no ELF layout or `PT_LOAD` change):
 
@@ -17,7 +17,7 @@ segment (no ELF layout or `PT_LOAD` change):
      `D = slot ++ placement`;
    - `run_congr_suffix`: identity-suffix simulation for untouched original instructions after a
      hot-patch fallback;
-   - `Seg.ofOutOfPlace`: builds a `Generic.Seg` on non-contiguous `D` from an entry jump `e → T`
+   - `Seg.ofOutOfPlace`: builds a `MultiRegion.Seg` on non-contiguous `D` from an entry jump `e → T`
      and a region match at `(e, T)`;
    - `hotPatch_match` / `Seg.ofHotPatch`: hot-patch composition splitting on an arbitrary
      `Guard : M.L.State → Prop` (fast path on `Guard`, fallback + identity suffix on `¬ Guard`),
@@ -135,7 +135,7 @@ theorem run_congr_suffix (M : MixedMach w) {E : M.Env} {imgL imgR : M.Image}
       ag1
     exact ⟨r', .step hrD stR runR, ag'⟩
 
-/-- **Out-of-place segment certificate**: builds a `Generic.Seg` on a non-contiguous domain `D`
+/-- **Out-of-place segment certificate**: builds a `MultiRegion.Seg` on a non-contiguous domain `D`
     (typically `slot ++ placement`) from a jump sequence `r →* rT` inside `D` and a region match
     from `(l, rT)` at `(e, T)`. -/
 def Seg.ofOutOfPlace (M : MixedMach w) {E : M.Env} {imgL imgR : M.Image} {Z : BitVec w → Prop}
@@ -191,7 +191,7 @@ theorem hotPatch_match (M : MixedMach w) {E : M.Env} {imgL imgR : M.Image}
     exact ⟨r', steps_trans_run stJump (steps_trans_run stFalse runR), hpost_ag l' r' ag'⟩
 
 /-- **Hot-patch segment certificate (zone 0)**: instantiates `hotPatch_match` with
-    `Post := MultiRegion.AgM M.L Z` into a `Generic.Seg` for `refineMM`. -/
+    `Post := MultiRegion.AgM M.L Z` into a `MultiRegion.Seg` for `refineMM`. -/
 def Seg.ofHotPatch (M : MixedMach w) {E : M.Env} {imgL imgR : M.Image} {Z : BitVec w → Prop}
     (D : Machine.Dom w) (e : BitVec w) (Pre Guard : M.L.State → Prop)
     (hmatch : ∀ l r, M.live l → NoCompiler.Rel.Replacement.Ctx.pcOf M.L l = e → Pre l → MultiRegion.AgM M.L Z l r →

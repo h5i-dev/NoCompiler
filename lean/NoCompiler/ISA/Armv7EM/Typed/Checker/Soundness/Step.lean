@@ -1,6 +1,6 @@
 import NoCompiler.ISA.Armv7EM.Typed.Checker.Soundness.Core
 import NoCompiler.ISA.Armv7EM.CallProof
-import NoCompiler.Generic.TypedStore
+import NoCompiler.Typed.Point.Store
 
 /-!
 Single-instruction and call soundness helpers for the ARMv7E-M typed checker (`Check.lean`).
@@ -213,7 +213,7 @@ theorem Holds.setReg_expr {f : Fn} {E : Env32} {S : Ty} {s : State} {ι : Val}
   live := by simp [State.setReg, hrd, h.live]
   it := by simp [State.setReg, Ty.setReg, hrd, h.it]
   prot := h.prot
-  regs := Generic.Typed.RegsHold.set h.regs
+  regs := Typed.RegsHold.set h.regs
     (fun x hx => by
       simp only [State.reg, State.setReg, hrd, ↓reduceIte]
       by_cases hpc : x = Reg4.pc <;> simp [hpc, hx])
@@ -368,7 +368,7 @@ theorem Ty.setReg_noPc {S : Ty} {rd : Reg4} {e : IExpr}
     (h : ∀ p ∈ S.regs, p.1 ≠ Reg4.pc) (hrd : rd ≠ Reg4.pc) :
     ∀ p ∈ (S.setReg rd e).regs, p.1 ≠ Reg4.pc := by
   intro p hp
-  simp only [Ty.setReg, Generic.Typed.setBinding, List.mem_cons, List.mem_filter] at hp
+  simp only [Ty.setReg, Typed.setBinding, List.mem_cons, List.mem_filter] at hp
   rcases hp with rfl | ⟨hm, _⟩
   · exact hrd
   · exact h p hm
@@ -462,9 +462,9 @@ theorem FieldOk.mem_congr {σ : Typed.Sig} {ι : Val} {m m' : Addr32 → Byte} {
     FieldOk σ ι m' g := by
   obtain ⟨b, bc, hb, hk, hgd, ho, hf⟩ := h
   have hoff : ((g.off.toNat : Nat) : Int) = g.off := Int.toNat_of_nonneg ho
-  refine ⟨b, bc, hb, hk, hgd, ho, Generic.Typed.fieldHolds_of_agree hf fun j hj => ?_⟩
+  refine ⟨b, bc, hb, hk, hgd, ho, Typed.fieldHolds_of_agree hf fun j hj => ?_⟩
   have hj' : j < g.width := by
-    cases hgb : g.byte <;> simp_all [Generic.Typed.fieldWidth, FieldFact.width]
+    cases hgb : g.byte <;> simp_all [Typed.fieldWidth, FieldFact.width]
   have := hag b bc hb hk j hj'
   unfold fieldByte at this
   rw [hoff]; exact this.symm
@@ -474,7 +474,7 @@ theorem stack_byte_mem {f : Fn} {E : Env32} {c : Int} {i : Nat}
     (hpre : Sig32.Pre f.sig E.T E.ιp E.F E.s0)
     (hc1 : -(Int.ofNat f.sig.stack) ≤ c) (hci : c + i < 0) :
     (Spec.stackRegion E.s0 f.sig.stack).mem ((E.s0.reg Reg4.sp + BitVec.ofInt 32 c) + BitVec.ofNat 32 i) :=
-  Generic.Typed.frame_byte_mem hpre.2.2.2.2.2 hc1 hci
+  Typed.frame_byte_mem hpre.2.2.2.2.2 hc1 hci
 
 /-- A frame store keeps every field fact. -/
 theorem Holds.fld_stackWrite {f : Fn} {E : Env32} {S : Ty} {s : State} {ι : Val}
@@ -559,7 +559,7 @@ theorem Holds.fld_capWrite {f : Fn} {E : Env32} {S : Ty} {s : State} {ι : Val} 
   rename_i hcond
   simp only [Bool.and_eq_true, beq_iff_eq] at hcond
   obtain ⟨hrw, hacc⟩ := hcond
-  obtain ⟨⟨_, hlo⟩, hhi⟩ := Generic.Typed.byteAccessCheck_spec.mp hacc
+  obtain ⟨⟨_, hlo⟩, hhi⟩ := Typed.byteAccessCheck_spec.mp hacc
   have hlo' := ent_sound hlo ι hH
   have hhi' := ent_sound hhi ι hH
   simp only [Constr.holds, Constr.eval, IExpr.eval_add, IExpr.eval_lit, decide_eq_true_eq,
@@ -595,11 +595,11 @@ theorem Holds.fld_capWrite {f : Fn} {E : Env32} {S : Ty} {s : State} {ι : Val} 
       simp only [Constr.holds, Constr.eval, decide_eq_true_eq] at hal'
       refine ⟨b, bc, hb, hk, hgd, show 0 ≤ c by omega, ?_⟩
       have hoff : ((c.toNat : Nat) : Int) = c := Int.toNat_of_nonneg (by omega)
-      have hw := Generic.Typed.fieldHolds_write (w := 32) (k := 4) (by decide)
+      have hw := Typed.fieldHolds_write (w := 32) (k := 4) (by decide)
         (f := ⟨c.toNat, e, false, false⟩) (m := s.mem) (V := word) hb0 hsum rfl
-        (by simp [Generic.Typed.fieldWidth]; omega) (fun _ => by simp only [hoff]; omega)
+        (by simp [Typed.fieldWidth]; omega) (fun _ => by simp only [hoff]; omega)
         (fun _ => hv e rfl) (by simp)
-      simp only [Generic.Typed.fieldWidth, Bool.false_eq_true, ↓reduceIte, hoff] at hw
+      simp only [Typed.fieldWidth, Bool.false_eq_true, ↓reduceIte, hoff] at hw
       rwa [← haddr] at hw
     · -- byte store of a constant
       rename_i e
@@ -608,11 +608,11 @@ theorem Holds.fld_capWrite {f : Fn} {E : Env32} {S : Ty} {s : State} {ι : Val} 
         simp only [List.mem_singleton] at hnew; subst hnew
         refine ⟨b, bc, hb, hk, hgd, show 0 ≤ c by omega, ?_⟩
         have hoff : ((c.toNat : Nat) : Int) = c := Int.toNat_of_nonneg (by omega)
-        have hw := Generic.Typed.fieldHolds_write (w := 32) (k := 4) (by decide)
+        have hw := Typed.fieldHolds_write (w := 32) (k := 4) (by decide)
           (f := ⟨c.toNat, .lit (bv % 256), true, false⟩) (m := s.mem) (V := word) hb0 hsum rfl
-          (by simp [Generic.Typed.fieldWidth]; omega) (by simp) (by simp) (fun _ => by
-            rw [Generic.Typed.lowByte_of_hasInt (by decide) (hv e rfl), constOf_eval hbv ι]; simp)
-        simp only [Generic.Typed.fieldWidth, ↓reduceIte, hoff] at hw
+          (by simp [Typed.fieldWidth]; omega) (by simp) (by simp) (fun _ => by
+            rw [Typed.lowByte_of_hasInt (by decide) (hv e rfl), constOf_eval hbv ι]; simp)
+        simp only [Typed.fieldWidth, ↓reduceIte, hoff] at hw
         rwa [← haddr] at hw
       · cases hnew
     · cases hnew
@@ -639,7 +639,7 @@ theorem Holds.fld_capWrite {f : Fn} {E : Env32} {S : Ty} {s : State} {ι : Val} 
       · omega
       · omega
     · -- another borrow: separated from the writable one
-      exact Generic.Typed.borrow_sep hpre.2.2.2.1 hb hb' (Ne.symm hci)
+      exact Typed.borrow_sep hpre.2.2.2.1 hb hb' (Ne.symm hci)
         (by simp [Cap.exclusive, hk, hrw]) (hwfp j hj) (heq ▸ (hby k hkw).1)
 
 theorem Holds.writeMem_cap {f : Fn} {E : Env32} {S : Ty} {s : State} {ι : Val}
@@ -764,7 +764,7 @@ theorem storeUpdate_sound {f : Fn} {E : Env32} {S : Ty} {s : State} {ι : Val} {
       exact ⟨h.writeMem_clearSlots hperm, trivial, trivial⟩
     | some c =>
       obtain ⟨rfl, hc1, hc2, _⟩ := stackOffset_sound sf h ha hstack
-      simp only [Option.bind_some, Generic.Typed.Slots.after]
+      simp only [Option.bind_some, Typed.Slots.after]
       by_cases hc4 : c % 4 = 0
       · simp only [hc4, beq_self_eq_true, ↓reduceIte]
         cases hvalue : value with
@@ -1161,7 +1161,7 @@ theorem applyCall_parts {prof : Profile} {c : Code} {f : Fn} {E : Env32} {D : Do
           match bf.cap.kind with
           | .bytes bcf =>
             Fn.guardOk (f.hypsOf S) bf &&
-            Generic.Typed.byteAccessCheck (ent (f.hypsOf S)) (bcg.mode == .ro || bcf.mode == .rw) bcf baseG lenG
+            Typed.byteAccessCheck (ent (f.hypsOf S)) (bcg.mode == .ro || bcf.mode == .rw) bcf baseG lenG
           | .token _ => false)
       | .token _ => false) &&
     (σg.borrow.zipIdx).all (fun (bi, i) =>
@@ -1246,7 +1246,7 @@ theorem applyCall_parts {prof : Profile} {c : Code} {f : Fn} {E : Env32} {D : Do
     simp only [Bool.and_eq_true] at hbfOk
     obtain ⟨hgok, hbfOk⟩ := hbfOk
     have hbfGrd := (guardOk_sound sf he hpre h hbfm hgok).1
-    obtain ⟨⟨hmode, hloB⟩, hhiB⟩ := Generic.Typed.byteAccessCheck_spec.mp hbfOk
+    obtain ⟨⟨hmode, hloB⟩, hhiB⟩ := Typed.byteAccessCheck_spec.mp hbfOk
     simp only [Bool.or_eq_true, beq_iff_eq] at hmode
     have e1 := ent_sound hb0 ι hH
     have e2 := ent_sound hl0 ι hH
@@ -1624,7 +1624,7 @@ theorem applyCall_parts {prof : Profile} {c : Code} {f : Fn} {E : Env32} {D : Do
         rw [hFrameG _ (hnotW j hj), hs1_mem]
       have heq := IExpr.eval_congr_vars p.2 (fun w hw =>
         hlow2 w (Nat.lt_of_lt_of_le (Nat.lt_succ_of_le (S.maxVar_bound.2.2.2.1 p hpm w hw)) hx0S))
-      unfold Generic.Typed.SlotVal at hval ⊢; rw [hreadEq]; rwa [heq]
+      unfold Typed.SlotVal at hval ⊢; rw [hreadEq]; rwa [heq]
     · intro x hnw
       have hnwG : ¬ ((Sig32.spec σg E.T).perm (ιg, E.F) s1).writable x := fun hw => hnw (hPermLe.2 x hw)
       rw [hFrameG x hnwG, hs1_mem]

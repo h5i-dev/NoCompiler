@@ -1,8 +1,8 @@
-import NoCompiler.Generic.Transfer
+import NoCompiler.Machine.MOp.Transfer
 
 namespace TypedTests.MOpTypedHandoff
 
-open NoCompiler NoCompiler.Generic NoCompiler.Machine
+open NoCompiler NoCompiler.Machine
 
 private def domain : Transfer 8 Unit Empty Nat where
   step q
@@ -43,7 +43,7 @@ example : (let (out, es) := MOp.run sem operations init
     (out.handoff.map (fun s => (s.reg (), s.mem 0xff)), es)) =
     (some (7, 0x42), [.wr 0xff 1]) := by decide +kernel
 
-#print axioms NoCompiler.Generic.Transfer.checkWithHandoff_sound
-#print axioms NoCompiler.Generic.Transfer.checkInstructionWithHandoff_sound
+#print axioms NoCompiler.Machine.Transfer.checkWithHandoff_sound
+#print axioms NoCompiler.Machine.Transfer.checkInstructionWithHandoff_sound
 
 end TypedTests.MOpTypedHandoff

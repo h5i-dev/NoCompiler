@@ -1,6 +1,6 @@
 import NoCompiler.Typed.Checker.Soundness.Rank
 import NoCompiler.Typed.CapFacts
-import NoCompiler.Generic.TypedScalar
+import NoCompiler.Typed.Point.Scalar
 
 open NoCompiler.Logic
 
@@ -13,16 +13,16 @@ namespace NoCompiler.Typed
 namespace STy
 
 theorem regsMaxVar_le (S : STy) : S.toTy.regsMaxVar ≤ S.maxVar := by
-  unfold maxVar Generic.Typed.Ty.regsMaxVar; omega
+  unfold maxVar Typed.Ty.regsMaxVar; omega
 
 theorem factsMaxVar_le (S : STy) : S.toTy.factsMaxVar ≤ S.maxVar := by
-  unfold maxVar Generic.Typed.Ty.factsMaxVar; omega
+  unfold maxVar Typed.Ty.factsMaxVar; omega
 
 theorem le_maxVar_reg {S : STy} {p : Reg × IExpr} (hp : p ∈ S.regs) : p.2.maxVar ≤ S.maxVar :=
-  Nat.le_trans (Generic.Typed.Ty.le_regsMaxVar (S := S.toTy) hp) S.regsMaxVar_le
+  Nat.le_trans (Typed.Ty.le_regsMaxVar (S := S.toTy) hp) S.regsMaxVar_le
 
 theorem le_maxVar_fact {S : STy} {p : Constr} (hp : p ∈ S.facts) : p.maxVar ≤ S.maxVar :=
-  Nat.le_trans (Generic.Typed.Ty.le_factsMaxVar (S := S.toTy) hp) S.factsMaxVar_le
+  Nat.le_trans (Typed.Ty.le_factsMaxVar (S := S.toTy) hp) S.factsMaxVar_le
 
 theorem le_maxVar_slot {S : STy} {p : Nat × IExpr} (hp : p ∈ S.slots) : p.2.maxVar ≤ S.maxVar := by
   unfold maxVar; have := foldr_max_le (fun p : Nat × IExpr => p.2.maxVar) _ p hp; omega
@@ -81,13 +81,13 @@ theorem Inv.congr {f : Fn} {T : TokEnv} {P : Perm} {s0 : State} {ι0 : Val} {S :
   have hcap : ∀ c ∈ S.caps, (∀ x, c.cap.fp ι F x ↔ c.cap.fp ι' F x) ∧
       (∀ m, c.cap.valid T ι F m ↔ c.cap.valid T ι' F m) := fun c hc =>
     Cap.congr (fun x hx => (h x (Nat.le_trans hx (STy.le_maxVar_cap hc))).symm)
-  have hr : Generic.Typed.Refines T F ι ι' S.caps S.caps := Generic.Typed.Refines.congr fun c hc =>
+  have hr : Typed.Refines T F ι ι' S.caps S.caps := Typed.Refines.congr fun c hc =>
     ⟨fun x hx => ((hcap c hc).1 x).2 hx, fun m hv => ((hcap c hc).2 m).1 hv⟩
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, hI.ids, hI.sp, hI.live, hI.depth, ?_, hI.stackW, hI.spAl,
     hI.stackLe⟩
-  · exact Generic.Typed.FactsHold.congr (S := S.toTy) hI.facts
+  · exact Typed.FactsHold.congr (S := S.toTy) hI.facts
       (fun x hx => (h x (Nat.le_trans hx S.factsMaxVar_le)).symm)
-  · exact Generic.Typed.RegsHold.congr (S := S.toTy) hI.regs
+  · exact Typed.RegsHold.congr (S := S.toTy) hI.regs
       (fun x hx => (h x (Nat.le_trans hx S.regsMaxVar_le)).symm)
   · intro x hx; rw [hp x hx]; exact hI.prot x hx
   · exact hI.valid.refine hr

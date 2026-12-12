@@ -330,7 +330,7 @@ def framePushNew (k : Nat) (S : STy) (F : Frame) (e : IExpr) : List HCap :=
     the slots written at depth `d` move `size - d` up. -/
 def framePush (k : Nat) (S : STy) (F : Frame) (e : IExpr) (d : Nat := 0) : STy :=
   { S with
-    regs := Generic.Typed.setBinding S.regs 2 (e.add (.lit (-(F.size : Int))))
+    regs := Typed.setBinding S.regs 2 (e.add (.lit (-(F.size : Int))))
     depth := F.size
     slots := if d = 0 then [] else S.slots.map fun p => (p.1 + (F.size - d), p.2)
     caps := S.caps ++ f.framePushNew k S F e }
@@ -346,7 +346,7 @@ def framePopCaps (S : STy) (F : Frame) (e : IExpr) : Option (List HCap) :=
 /-- The epilogue (Lemma 7 b): the frame's capabilities and slots are dropped, `sp` back. -/
 def framePop (S : STy) (F : Frame) (e : IExpr) (cs : List HCap) (d : Nat := 0) : STy :=
   { S with
-    regs := Generic.Typed.setBinding S.regs 2 (e.add (.lit ((F.size - d : Nat) : Int)))
+    regs := Typed.setBinding S.regs 2 (e.add (.lit ((F.size - d : Nat) : Int)))
     depth := d
     slots := if d = 0 then [] else S.slots.filterMap fun p =>
       if F.size - d ≤ p.1 then some (p.1 - (F.size - d), p.2) else none
@@ -356,7 +356,7 @@ def framePop (S : STy) (F : Frame) (e : IExpr) (cs : List HCap) (d : Nat := 0) :
     `pre`; no slots kept, no capabilities placed. -/
 def frameMid (S : STy) (F : Frame) (e : IExpr) (down : Bool) : STy :=
   { S with
-    regs := Generic.Typed.setBinding S.regs 2
+    regs := Typed.setBinding S.regs 2
       (e.add (.lit (if down then -(F.pre : Int) else (F.pre : Int))))
     depth := if down then F.pre else 0
     slots := [] }

@@ -211,3 +211,5 @@ import NoCompiler.Deployment.RV64.Liveness.DeadStackStart
 import NoCompiler.Deployment.RV64.OutOfPlace.Zone
 import NoCompiler.Deployment.Scan
 import NoCompiler.ISA.Armv7EM.Rel.Replacement.MultiRegion
+import NoCompiler.ISA.RV64.Rel
+import NoCompiler.Deployment.Replacement

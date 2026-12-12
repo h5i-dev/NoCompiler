@@ -1,4 +1,4 @@
-import NoCompiler.Generic.Point
+import NoCompiler.Core.Point
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Prog
 
 /-! Checked point soundness for AArch64 functions and linked call stacks. -/
@@ -115,7 +115,7 @@ theorem steps_at {f : Fn} {c : Code} {D : Dom} (hst : f.structOk = true)
     (h0 : ¬ InD D s ∨ ∃ a, At f (f.env T ιp F s0) a s) :
     ¬ InD D u ∨ ∃ a, At f (f.env T ιp F s0) a u := by
   classical
-  have h := Generic.reach_inv (inD := InD D)
+  have h := NoCompiler.Core.reach_inv (inD := InD D)
     (atPoint := fun v => ∃ a, At f (f.env T ιp F s0) a v)
     (s := s) (t := u) (step := A64.Step c Perm.top)
     (fun hd => h0.resolve_left (fun hn => hn hd))
@@ -409,7 +409,7 @@ structure PointFrame.Ready (a : PointFrame) (T : TokEnv) (table : List (Fn × Do
 
 /-- The shared return stack specialized to AArch64 activation evidence. -/
 abbrev PointStack (T : TokEnv) (table : List (Fn × Dom)) (component : Dom) :=
-  Generic.ReturnStack (fun a : PointFrame => a.Ready T table)
+  NoCompiler.Core.ReturnStack (fun a : PointFrame => a.Ready T table)
     (fun a => a.Returned T a.domain) (fun a => a.atPoint T)
     (fun s => s.status = .Running) (InD component)
 
@@ -420,7 +420,7 @@ theorem checkedStackStep {T : TokEnv} {table : List (Fn × Dom)} {D : Dom} {c : 
     (links : ∀ f d, (f, d) ∈ table → f.CalleesWith c d T (linkedTarget table))
     (point : a.atPoint T s) (step : A64.Step c Perm.top s t) (inside : InD D t)
     (ready : a.Ready T table) (stackOk : PointStack T table D a stack) :
-    ∃ b next, Generic.FrameMove (fun _ caller u => caller.atPoint T u) a t stack b next ∧
+    ∃ b next, NoCompiler.Core.FrameMove (fun _ caller u => caller.atPoint T u) a t stack b next ∧
       b.atPoint T t ∧ b.Ready T table ∧ PointStack T table D b next := by
   rcases a.checkedStep (bodies _ _ ready.member) ready.entry ready.pre ready.mapped
       (links _ _ ready.member) bodies point step inside.2 with localPoint | returned | call | tail
@@ -455,11 +455,11 @@ theorem reach_linked_points {f : Fn} {c : Code} {D : Dom} {T : TokEnv}
     (initial : suspended ⟨f, s0, ιp, F, D⟩ [])
     (dispatch : ∀ {a stack s t}, InD D s → A64.Step c Perm.top s t →
       a.atPoint T s → suspended a stack → InD D t →
-      ∃ b next, Generic.FrameMove resume a t stack b next ∧ b.atPoint T t ∧ suspended b next)
+      ∃ b next, NoCompiler.Core.FrameMove resume a t stack b next ∧ b.atPoint T t ∧ suspended b next)
     (steps : Core.Steps (A64.Step c Perm.top) (InD D) s0 u) (inside : InD D u) :
     ∃ frame stack, frame.atPoint T u ∧ suspended frame stack := by
   have start : (PointFrame.mk f s0 ιp F D).atPoint T s0 := at_entry checked entry pre
-  exact Generic.reach_frames start initial dispatch steps inside
+  exact NoCompiler.Core.reach_frames start initial dispatch steps inside
 
 theorem pcOf_sub {f : Fn} (hst : f.structOk = true) {k : Nat} (hk : k < f.size) :
     (f.pcOf k - f.entry).toNat = 4 * k := by

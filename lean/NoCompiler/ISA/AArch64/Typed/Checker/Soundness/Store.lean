@@ -94,7 +94,7 @@ theorem capForW_bounds {f : Fn} {E : Env} {P : Perm} {S : Ty} {s : Arm64.State} 
   obtain ⟨-, hc⟩ := hc
   split at hc
   · rename_i b hk
-    obtain ⟨⟨hg, hlo⟩, hhi⟩ := Generic.Typed.byteAccessCheck_spec.mp hc
+    obtain ⟨⟨hg, hlo⟩, hhi⟩ := Typed.byteAccessCheck_spec.mp hc
     have hg' := h.ent C.sigOk C.caps hg
     have hlo' := h.ent C.sigOk C.caps hlo
     have hhi' := h.ent C.sigOk C.caps hhi
@@ -116,7 +116,7 @@ theorem capForW_bounds {f : Fn} {E : Env} {P : Perm} {S : Ty} {s : Arm64.State} 
   · cases hc
 
 /-- 3c (M6): a store the static capabilities' fields keep (`Fn.storeKeeps`) keeps the memory
-    invariant; the fields are the shared rule's (`Generic.Typed.fieldsStoreOk_valid`). -/
+    invariant; the fields are the shared rule's (`Typed.fieldsStoreOk_valid`). -/
 theorem MemOk.storeKeeps {f : Fn} {E : Env} {S : Ty} {s : Arm64.State} {ι : Val}
     (hs : f.sigOk = true) (hE : E.CapsOk f) (h : Holds f E S s ι)
     {sz : MemWidth} {a v : Word} {e : IExpr} {val : Option IExpr}
@@ -136,7 +136,7 @@ theorem MemOk.storeKeeps {f : Fn} {E : Env} {S : Ty} {s : Arm64.State} {ι : Val
   · rename_i b hkind
     have hnew : Typed.CapW.valid 8 E.T ι E.F
         (Machine.writeLE (A64.mem s) a v.toNat sz.bytes) c.cap :=
-      Generic.Typed.fieldsStoreOk_valid (w := 64) (k := 8) (by decide) (by decide)
+      Typed.fieldsStoreOk_valid (w := 64) (k := 8) (by decide) (by decide)
         (fun p hp => h.ent hs hE hp) hkind ha hAn hV hk' hv
     have hview : (fun x => (s.mem.writeSized sz a v).read8 x) =
         Machine.writeLE (A64.mem s) a v.toNat sz.bytes :=
@@ -165,7 +165,7 @@ theorem capForW_sound {f : Fn} {E : Env} {P : Perm} {S : Ty} {s : Arm64.State} {
   obtain ⟨hex, hc⟩ := hc
   split at hc
   · rename_i b hk
-    obtain ⟨⟨hg, hlo⟩, hhi⟩ := Generic.Typed.byteAccessCheck_spec.mp hc
+    obtain ⟨⟨hg, hlo⟩, hhi⟩ := Typed.byteAccessCheck_spec.mp hc
     obtain ⟨-, hbyte, hst, -⟩ := held_range C h hcm hk hn hw hg hlo hhi
     exact ⟨hbyte hex, canWrite_of_bytes _ n w (fun i hi => C.mappedW _ (hbyte hex i hi)), hst⟩
   · cases hc
@@ -183,7 +183,7 @@ theorem capForW_caps {f : Fn} {E : Env} {P : Perm} {S : Ty} {s : Arm64.State} {�
   obtain ⟨hex, hc⟩ := hc
   split at hc
   · rename_i b hk
-    obtain ⟨⟨hg, hlo⟩, hhi⟩ := Generic.Typed.byteAccessCheck_spec.mp hc
+    obtain ⟨⟨hg, hlo⟩, hhi⟩ := Typed.byteAccessCheck_spec.mp hc
     obtain ⟨-, -, -, hloc⟩ := held_range C h hcm hk hn hw hg hlo hhi
     intro i hi
     rcases hloc i hi with ⟨hcm, hx⟩ | ⟨hcm, hx⟩
@@ -251,19 +251,19 @@ theorem Holds.setMemSlots {f : Fn} {E : Env} {S : Ty} {s : Arm64.State} {ι : Va
   ⟨fun p hp => h.regs p hp, h.facts, h.flags.of_pstate rfl, h.prot, hm, h.vregs, hsl, hsl4, h.run, hown⟩
 
 /-- M6: a store of `sz` bytes at `w` in the frame, as `Slots.after` says (the shared
-    `Generic.Typed.SlotsHold.after`, through `view_writeSized`). -/
+    `Typed.SlotsHold.after`, through `view_writeSized`). -/
 theorem slots_store {f : Fn} {E : Env} {P : Perm} {s : Arm64.State} {ι : Val}
     (C : RuleCtx f E P s ι) {m : Memory} {sl : List (Int × IExpr)} {k : Nat} (hk : 8 * k ≤ 64)
-    (h : Generic.Typed.SlotsHold 64 k 1 f.sig.stack (reg E.s0 Reg.sp) (fun a => m.read8 a) sl ι)
+    (h : Typed.SlotsHold 64 k 1 f.sig.stack (reg E.s0 Reg.sp) (fun a => m.read8 a) sl ι)
     {sz : MemWidth} {w : Word} {e : IExpr} (hw : (w.toNat : Int) = e.eval ι)
     (hlo : (reg E.s0 Reg.sp).toNat - f.sig.stack ≤ w.toNat)
     (hhi : w.toNat + sz.bytes ≤ (reg E.s0 Reg.sp).toNat)
     {vopt : Option IExpr} {val : Word} (hv : ∀ v, vopt = some v → HasInt ι val v) :
-    Generic.Typed.SlotsHold 64 k 1 f.sig.stack (reg E.s0 Reg.sp)
+    Typed.SlotsHold 64 k 1 f.sig.stack (reg E.s0 Reg.sp)
       (fun a => (m.writeSized sz w val).read8 a)
-      (Generic.Typed.Slots.after sl k (f.offOf e) sz.bytes vopt) ι := by
+      (Typed.Slots.after sl k (f.offOf e) sz.bytes vopt) ι := by
   cases hoff : f.offOf e with
-  | none => intro p hp; simp [Generic.Typed.Slots.after] at hp
+  | none => intro p hp; simp [Typed.Slots.after] at hp
   | some c =>
     obtain ⟨x, hx, hev⟩ := offOf_sound hoff ι
     have haddr := slot_addr C hx (w := w) (c := c) (by rw [hw, hev])
@@ -284,13 +284,13 @@ theorem slots_store {f : Fn} {E : Env} {P : Perm} {s : Arm64.State} {ι : Val}
       rwa [Int.natCast_pow, Int.natCast_pow] at hd0
     rw [← Int.emod_emod_of_dvd _ hd, h64, Int.emod_emod_of_dvd _ hd]
 
-/-- M6: a store outside the frame keeps every slot (`Generic.Typed.SlotsHold.write_far`). -/
+/-- M6: a store outside the frame keeps every slot (`Typed.SlotsHold.write_far`). -/
 theorem slots_store_far {f : Fn} {E : Env} {ι : Val} {m : Memory} {sl : List (Int × IExpr)}
     {k : Nat} (hb : f.sig.stack ≤ (reg E.s0 Reg.sp).toNat)
-    (h : Generic.Typed.SlotsHold 64 k 1 f.sig.stack (reg E.s0 Reg.sp) (fun a => m.read8 a) sl ι)
+    (h : Typed.SlotsHold 64 k 1 f.sig.stack (reg E.s0 Reg.sp) (fun a => m.read8 a) sl ι)
     {sz : MemWidth} {w val : Word}
     (hfar : ∀ j < sz.bytes, ¬ (Spec.stackRegion E.s0 f.sig.stack).mem (w + BitVec.ofNat 64 j)) :
-    Generic.Typed.SlotsHold 64 k 1 f.sig.stack (reg E.s0 Reg.sp)
+    Typed.SlotsHold 64 k 1 f.sig.stack (reg E.s0 Reg.sp)
       (fun a => (m.writeSized sz w val).read8 a) sl ι := by
   rw [show (fun a => (m.writeSized sz w val).read8 a) =
     Machine.writeLE (fun a => m.read8 a) w val.toNat sz.bytes from Rel.view_writeSized m sz w val]
