@@ -18,7 +18,7 @@ use std::time::Instant;
 use crate::prove::*;
 
 // ---------------------------------------------------------------------------------------------
-// The shared-graph checker (`Rel.Dag`)
+// The shared-graph checker (`ISA.RV64.Rel.Dag`)
 
 pub(crate) fn prove_dag(
     o: &Opts,
@@ -60,13 +60,13 @@ pub(crate) fn prove_dag(
         vec![false]
     } {
         let import = if safe {
-            "NoCompiler.Rel.Symbolic.DagSig"
+            "NoCompiler.ISA.RV64.Rel.Dag.Signature"
         } else {
-            "NoCompiler.Rel.Symbolic.DagSound"
+            "NoCompiler.ISA.RV64.Rel.Dag.Sound"
         };
         let mut body = header(l, r, safe, import)
             + &format!(
-                "open NoCompiler.Rel.Dag
+                "open NoCompiler.ISA.RV64.Rel.Dag
 
 def C : DagCert := {{ outs := {outs}, zone := {zone}, regions := [{}] }}
 
@@ -360,7 +360,7 @@ pub(crate) fn load_lemma_file(f: &str) -> Result<Vec<rules::Lemma>, String> {
     Ok(lemmas)
 }
 
-/// The normalizing shared-graph checker (`Rel.DagN`) with the rules of `--lemmas`: "proved" (a
+/// The normalizing shared-graph checker (`ISA.RV64.Rel.DagN`) with the rules of `--lemmas`: "proved" (a
 /// theorem through `dagN_sound`), "accepted" (the checker accepts; some lemma has no Lean proof),
 /// or None.
 #[allow(clippy::too_many_arguments)]
@@ -448,7 +448,7 @@ pub(crate) fn check_dagn(
     };
     let terms: Vec<&str> = rs.iter().map(|r| r.term.as_str()).collect();
     let core = format!(
-            "open NoCompiler.Rel.DagN
+            "open NoCompiler.ISA.RV64.Rel.DagN
 
 def rules : List Rule := [{}]
 def C : DagCertN := {{ outs := {outs}, zone := {zone}, regions := [{}], inputs := [{}], rules := rules }}
@@ -474,7 +474,7 @@ theorem partial_equiv : PartialEquiv codeL DL eL codeR DR eR (PreN C) ⟨C.outs,
         && sig_regions(l).is_some()
         && safe_size_ok(l, r, res)
     {
-        let body = mk_head(true, "NoCompiler.Rel.Symbolic.DagSig")
+        let body = mk_head(true, "NoCompiler.ISA.RV64.Rel.Dag.Signature")
             + &core
             + &rules_valid(&rs)
             + partial
@@ -510,7 +510,7 @@ theorem partial_equiv : PartialEquiv codeL DL eL codeR DR eR (PreN C) ⟨C.outs,
             res.insert("safe_error".into(), json!(e));
         }
     }
-    let mut body = mk_head(false, "NoCompiler.Rel.Symbolic.DagNRun") + &core;
+    let mut body = mk_head(false, "NoCompiler.ISA.RV64.Rel.Dag.NRun") + &core;
     if theorem {
         body += &rules_valid(&rs);
         body += partial;

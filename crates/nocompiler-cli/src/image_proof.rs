@@ -172,15 +172,15 @@ fn executable_words(bytes: &[u8], target: Target, start: u64) -> Result<Vec<u32>
 fn render(target: Target, elf: &Elf<'_>, start: u64, words: &[u32], namespace: &str) -> String {
     let imports = match target {
         Target::Riscv64 => {
-            "import NoCompiler.Rel.Composition.LinkedBranch\nimport NoCompiler.Rel.Composition.LinkedRegion\nimport NoCompiler.Rel.Composition.LinkedData\nimport NoCompiler.ISA.RV64.Rel.Runtime.Memcpy"
+            "import NoCompiler.Deployment.Link.Branch\nimport NoCompiler.Deployment.Link.Region\nimport NoCompiler.Deployment.Link.Data\nimport NoCompiler.ISA.RV64.Rel.Runtime.Memcpy"
         }
         Target::Aarch64 => {
-            "import NoCompiler.Rel.Composition.LinkedBranch\nimport NoCompiler.Rel.Composition.LinkedRegion"
+            "import NoCompiler.Deployment.Link.Branch\nimport NoCompiler.Deployment.Link.Region"
         }
         Target::Thumb => unreachable!("Thumb ELF32 is handled by thumb::generate"),
     };
     let mut module = format!(
-        "import NoCompiler.Rel.Composition.RegionSlice\n{imports}\n\nnamespace «{namespace}»\nopen NoCompiler\n"
+        "import NoCompiler.Deployment.Link.RegionSlice\n{imports}\n\nnamespace «{namespace}»\nopen NoCompiler\n"
     );
     let (ty, decoder) = match target {
         Target::Riscv64 => ("Instr", "NoCompiler.decode"),
@@ -228,7 +228,11 @@ theorem slice {{c : Code}} {{D : Dom}} (h : binds c) (inside : dom.sub D) : Slic
         size = 4 * words.len()
     );
     let (state, execution, reuse) = match target {
-        Target::Riscv64 => ("State", "Exec", "NoCompiler.Rel.reuseLinkedEntries"),
+        Target::Riscv64 => (
+            "State",
+            "Exec",
+            "NoCompiler.Deployment.Link.reuseLinkedEntries",
+        ),
         Target::Aarch64 => (
             "Arm64.State",
             "A64.Exec",
@@ -271,8 +275,8 @@ theorem step_{i} {{c : Code}} {{P : Perm}} {{D : Dom}} {{s t : State}}
     (fetch : c.fetch {pc:#x}#64 = some word_{i}) (pc : s.pc = {pc:#x}#64)
     (inside : D.mem {pc:#x}#64) (live : s.exit = none)
     (allowed : InstrOk P instruction_{i} s) (run : exec instruction_{i} s = some t) :
-    Reach c P D (· = t) s ∧ Rel.ImageStep.Preserves instruction_{i} s t :=
-  Rel.ImageStep.rv64 fetch decode_{i} pc inside live allowed run
+    Reach c P D (· = t) s ∧ NoCompiler.Deployment.Link.ImageStep.Preserves instruction_{i} s t :=
+  NoCompiler.Deployment.Link.ImageStep.rv64 fetch decode_{i} pc inside live allowed run
 "#
                 );
                 if let Some(Instr::Branch(op, rs1, rs2, offset)) = decode(word) {
@@ -294,8 +298,8 @@ theorem linked_branch_{i} {{maps : Word → Word → Prop}} {{L R : Code}}
       (rightPc + rightOffset.signExtend 64))
     (alignLeft : aligned ({pc:#x}#64 + ({offset}).signExtend 64) 4)
     (alignRight : aligned (rightPc + rightOffset.signExtend 64) 4) :
-    Rel.LinkedBranch.Corresponds maps L R {pc:#x}#64 rightPc .{op} {rs1} {rs2} {offset} rightOffset :=
-  Rel.LinkedBranch.Corresponds.ofWords left right (by decide +kernel) decodeRight
+    NoCompiler.Deployment.Link.Branch.Corresponds maps L R {pc:#x}#64 rightPc .{op} {rs1} {rs2} {offset} rightOffset :=
+  NoCompiler.Deployment.Link.Branch.Corresponds.ofWords left right (by decide +kernel) decodeRight
     fallthrough taken alignLeft alignRight
 "#
                     );
@@ -396,7 +400,7 @@ fn render_rv64_load_references(module: &mut String, elf: &Elf<'_>, start: u64, w
 def linked_data_{i} : Array Byte := #[{bytes}]
 
 abbrev linked_data_loaded_{i} (s : State) : Prop :=
-  Rel.LinkedData.LoadedBytes s.mem {address:#x}#64 linked_data_{i}
+  NoCompiler.Deployment.Link.Data.LoadedBytes s.mem {address:#x}#64 linked_data_{i}
 
 theorem linked_data_load_decode_{i} :
     decode word_{next} = some (.load .{op} {dest} {base} {low}) := by decide +kernel
@@ -411,7 +415,7 @@ theorem linked_data_address_{i} {{c : Code}} {{P : Perm}} {{s : State}}
     simp only [fetch]
     decide +kernel
   obtain ⟨t, step, next, memory, address⟩ :=
-    Rel.LinkedData.auipcAddress {low} decoded live (by decide)
+    NoCompiler.Deployment.Link.Data.auipcAddress {low} decoded live (by decide)
   rw [pc] at next address
   have literal : {pc:#x}#64 + (((({high}).setWidth 32) <<< 12).signExtend 64) +
       ({low}).signExtend 64 = {address:#x}#64 := by decide +kernel
@@ -441,7 +445,7 @@ theorem linked_addi_{i} {{c : Code}} {{P : Perm}} {{D : Dom}} {{s : State}}
     (inside : D.mem {pc:#x}#64) (live : s.exit = none) :
     Reach c P D
       (· = (s.setReg {dest} (s.reg {source} + ({offset}).signExtend 64)).setPc {next:#x}#64) s :=
-  (Rel.ImageStep.rv64 (i := .iop .addi {dest} {source} {offset}) fetch
+  (NoCompiler.Deployment.Link.ImageStep.rv64 (i := .iop .addi {dest} {source} {offset}) fetch
     (by decide +kernel) pc inside live trivial
     (by simp only [exec, evalI, pc] <;> rfl)).1
 "#
@@ -461,7 +465,7 @@ theorem linked_jal_{i} {{c : Code}} {{P : Perm}} {{D : Dom}} {{s : State}}
     (fetch : c.fetch {pc:#x}#64 = some word_{i}) (pc : s.pc = {pc:#x}#64)
     (inside : D.mem {pc:#x}#64) (live : s.exit = none) :
     Reach c P D (· = (s.setReg 1 {next:#x}#64).setPc {dest:#x}#64) s :=
-  (Rel.ImageStep.rv64 (i := .jal 1 {offset}) fetch (by decide +kernel) pc inside live trivial (by
+  (NoCompiler.Deployment.Link.ImageStep.rv64 (i := .jal 1 {offset}) fetch (by decide +kernel) pc inside live trivial (by
     have alignedTarget : aligned {dest:#x}#64 4 := by decide
     simp only [exec, jumpTo, pc]
     change (if aligned {dest:#x}#64 4 then some ((s.setReg 1 {next:#x}#64).setPc {dest:#x}#64) else none) = _
@@ -503,7 +507,7 @@ theorem linked_auipc_jalr_{i} {{c : Code}} {{P : Perm}} {{D : Dom}} {{s : State}
       (· = ((s.setReg {base} {target_base:#x}#64).setReg 1 {link:#x}#64).setPc {target:#x}#64) s := by
   let mid := (s.setReg {base} {target_base:#x}#64).setPc {transfer:#x}#64
   have first : Reach c P D (· = mid) s :=
-    (Rel.ImageStep.rv64 (i := .auipc {base} {high}) fetch (by decide +kernel) pc inside live trivial
+    (NoCompiler.Deployment.Link.ImageStep.rv64 (i := .auipc {base} {high}) fetch (by decide +kernel) pc inside live trivial
       (by simp only [exec, pc]; rfl)).1
   have midLive : mid.exit = none := by simp [mid, live]
   have atMid : mid.reg {base} = {target_base:#x}#64 := by
@@ -513,7 +517,7 @@ theorem linked_auipc_jalr_{i} {{c : Code}} {{P : Perm}} {{D : Dom}} {{s : State}
     decide +kernel
   have second : Reach c P D
       (· = ((s.setReg {base} {target_base:#x}#64).setReg 1 {link:#x}#64).setPc {target:#x}#64) mid :=
-    (Rel.ImageStep.rv64 (i := .jalr 1 {base} {low})
+    (NoCompiler.Deployment.Link.ImageStep.rv64 (i := .jalr 1 {base} {low})
       fetchNext (by decide +kernel) (show mid.pc = {transfer:#x}#64 from rfl) insideNext midLive trivial
       (by
         have alignedTarget : aligned {target:#x}#64 4 := by decide
@@ -538,8 +542,8 @@ fn render_rv64_runtime_bindings(module: &mut String, start: u64, words: &[u32]) 
             module,
             r#"
 theorem linked_memcpy_word_{i} {{c : Code}} (h : binds c) :
-    Rel.Runtime.Memcpy.WordLeaf c {pc:#x}#64 :=
-  Rel.Runtime.Memcpy.WordLeaf.ofWords (bound_{i} h) (bound_{store} h) (bound_{ret} h)
+    NoCompiler.ISA.RV64.Rel.Runtime.Memcpy.WordLeaf c {pc:#x}#64 :=
+  NoCompiler.ISA.RV64.Rel.Runtime.Memcpy.WordLeaf.ofWords (bound_{i} h) (bound_{store} h) (bound_{ret} h)
     (by decide +kernel) (by decide +kernel) (by decide +kernel)
 "#
         );
@@ -548,7 +552,7 @@ theorem linked_memcpy_word_{i} {{c : Code}} (h : binds c) :
 
 fn render_mixed(start: u64, bytes: &[u8], namespace: &str) -> Result<String, String> {
     let mut module = format!(
-        "import NoCompiler.ISA.RV64.Mixed\n\nnamespace «{namespace}»\nopen NoCompiler NoCompiler.Rel NoCompiler.Rel.RV64Mixed\n"
+        "import NoCompiler.ISA.RV64.Mixed\n\nnamespace «{namespace}»\nopen NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel NoCompiler.Rel.RV64Mixed\n"
     );
     let array = bytes
         .iter()

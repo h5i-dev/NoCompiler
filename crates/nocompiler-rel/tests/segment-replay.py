@@ -31,9 +31,9 @@ def main():
 
         witness = tmp / "ReplayWitness.lean"
         witness.write_text(r"""
-import NoCompiler.Rel.Composition.Segment.Replay
+import NoCompiler.ISA.RV64.Rel.Composition.Segment.Replay
 namespace ReplayWitness
-open NoCompiler NoCompiler.Rel
+open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel
 
 def inputs : List Tm := [.br .beq (.var 11) (.var 10), .br .beq (.var 10) (.lit 0)]
 def query : Tm := nf (.br .beq (.var 11) (.lit 0))
@@ -154,12 +154,12 @@ end ReplayWitness
 
         check = tmp / "ReplayRegression.lean"
         check.write_text(
-            "import NoCompiler.Rel.Composition.Replay.Elf\n"
-            "import NoCompiler.Rel.Composition.Replay.Summary\n"
+            "import NoCompiler.ISA.RV64.Rel.Composition.Replay.Elf\n"
+            "import NoCompiler.ISA.RV64.Rel.Composition.Replay.Summary\n"
             "import NoCompiler.Tactic.SegmentVC\nimport ReplayWitness\n"
             "import Examples.SumCorrect\nimport Examples.AsyncLoop\nimport Examples.PackCorrect\n"
             + "".join(artifacts) + r"""
-open NoCompiler NoCompiler.Rel
+open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel
 
 example : Straight.code = Examples.SumCorrect.code := rfl
 example : Branches.code = Examples.AsyncLoop.right := rfl
@@ -167,8 +167,8 @@ example : Scratch.code = Examples.PackCorrect.code := rfl
 
 example : Branches.outcomes.length = 2 := rfl
 example : Seeded.outcomes.length = 1 := rfl
-example : Branches.outcomes.map (SegmentObservation.project [1, 10, 11]) =
-    List.map (SegmentObservation.project [1, 10, 11])
+example : Branches.outcomes.map (NoCompiler.ISA.RV64.Rel.SegmentObservation.project [1, 10, 11]) =
+    List.map (NoCompiler.ISA.RV64.Rel.SegmentObservation.project [1, 10, 11])
       ((exploreSegment Branches.code Branches.domain Branches.cuts Branches.fuel Branches.entry).getD []) := rfl
 example : Arithmetic.outcomes.length = 1 := by decide +kernel
 example : Witnessed.outcomes.length = 1 := by decide +kernel
@@ -214,7 +214,7 @@ theorem seeded_replay {s sf : State} {n : Nat}
   exact pc
 
 noncomputable def linkedImage : RV64Mixed.Image :=
-  ReplaceMixedElf.textImage (ReplaceMixedElf.treeBytes 7 Linked.imageSize Linked.imageTree)
+  NoCompiler.Deployment.RV64.Elf.textImage (NoCompiler.Deployment.RV64.Elf.treeBytes 7 Linked.imageSize Linked.imageTree)
     0x100078 0x78 8
 
 theorem linked_mixed_replay {s sf : State} {n : Nat} (initial : RV64Mixed.State)

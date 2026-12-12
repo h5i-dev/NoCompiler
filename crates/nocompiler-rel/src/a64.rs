@@ -147,7 +147,7 @@ fn header(l: &Side, r: &Side) -> String {
         }
     }
     h + &format!(
-        "namespace RelCheck\nopen NoCompiler NoCompiler.Rel\n\n{}\n{}\n",
+        "namespace RelCheck\nopen NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel\n\n{}\n{}\n",
         code_def("L", l),
         code_def("R", r)
     )

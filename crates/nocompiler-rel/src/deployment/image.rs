@@ -710,7 +710,7 @@ pub(crate) fn verify_thumb_l4(
             module,
             &[
                 "NoCompiler.Deployment.L2",
-                "NoCompiler.Deployment.ThumbReplacement",
+                "NoCompiler.Deployment.BareMetal.Thumb.Replacement",
             ],
         )
     {

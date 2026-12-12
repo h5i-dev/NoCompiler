@@ -322,7 +322,7 @@ pub(crate) trait L4Isa: Sync {
         hcall: &str,
         hcallsp: &str,
     ) -> String;
-    /// Lean predicate for live state (`live` on RV64, `ReplaceMixedA64.live` on AArch64).
+    /// Lean predicate for live state (`live` on RV64, `NoCompiler.ISA.AArch64.Rel.Replacement.MultiRegion.live` on AArch64).
     fn live_pred(&self) -> &'static str;
     /// Lean projection for PC of state variable `l` (`l.integer.pc` vs `l.pc`).
     fn pc_of(&self) -> &'static str;
