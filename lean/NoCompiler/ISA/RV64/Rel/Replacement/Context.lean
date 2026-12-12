@@ -1,8 +1,8 @@
 import NoCompiler.Rel.Replacement.Context
 import NoCompiler.ISA.RV64.Lower
 import NoCompiler.ISA.RV64.Rel.Replacement.Adapter
-import NoCompiler.Typed.Checker.Soundness.PointStep
-import NoCompiler.Typed.Checker.Soundness.Prog
+import NoCompiler.ISA.RV64.Typed.Checker.Soundness.PointStep
+import NoCompiler.ISA.RV64.Typed.Checker.Soundness.Prog
 import NoCompiler.Core.RelCall
 open NoCompiler.ISA.RV64.Rel
 

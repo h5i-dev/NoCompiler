@@ -675,7 +675,7 @@ mod memory_tests {
     #[test]
     fn the_record_imports_the_tactic_after_its_import() {
         for import in [
-            "import NoCompiler.Typed.Checker.Prog",
+            "import NoCompiler.ISA.RV64.Typed.Checker.Prog",
             "import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Prog",
         ] {
             let body = format!("-- Generated\n{import}\n\nnamespace R\nend R\n");

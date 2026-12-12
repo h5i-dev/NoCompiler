@@ -1,6 +1,6 @@
 import NoCompiler.ISA.RV64.Rel.Checker.SigPre
 import NoCompiler.Rel.Checker.Smt
-import NoCompiler.Typed.Checker.Base
+import NoCompiler.ISA.RV64.Typed.Checker.Base
 import NoCompiler.ISA.RV64.Rel.Lowered
 import NoCompiler.Rel.Checker.Gen.Check
 import NoCompiler.Rel.Certificate.InferBase

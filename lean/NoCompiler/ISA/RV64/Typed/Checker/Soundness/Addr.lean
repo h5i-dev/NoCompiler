@@ -1,0 +1,20 @@
+import NoCompiler.Typed.Soundness.Address
+import NoCompiler.Typed.Semantics.Capability
+import NoCompiler.Typed.Semantics.Signature
+import NoCompiler.ISA.RV64.Typed.Sem
+import NoCompiler.ISA.RV64.Mem
+import NoCompiler.ISA.RV64.Lemmas
+
+open NoCompiler.Logic
+
+/-! RV64 address facts: the stack region below the entry `sp`. -/
+
+namespace NoCompiler.Typed
+
+/-- The stack region below the entry `sp`, by numbers. -/
+theorem stack_mem_iff (s0 : State) (K : Nat) (hK : K ≤ (s0.reg Reg.sp).toNat) (x : Word) :
+    (Spec.stackRegion s0 K).mem x ↔
+      (s0.reg Reg.sp).toNat - K ≤ x.toNat ∧ x.toNat < (s0.reg Reg.sp).toNat :=
+  Machine.Region.below_mem_iff (s0.reg Reg.sp) K hK x
+
+end NoCompiler.Typed

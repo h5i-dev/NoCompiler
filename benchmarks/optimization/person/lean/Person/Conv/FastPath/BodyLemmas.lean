@@ -1,6 +1,6 @@
-import NoCompiler.Typed.Checker.Assuming
-import NoCompiler.Typed.Checker.QueryOmega
-import NoCompiler.Typed.Checker.Soundness.Inv
+import NoCompiler.ISA.RV64.Typed.Checker.Assuming
+import NoCompiler.ISA.RV64.Typed.Checker.QueryOmega
+import NoCompiler.ISA.RV64.Typed.Checker.Soundness.Inv
 
 /-! # Residual obligations of the candidate body's typing (`Fn.assuming`)
 

@@ -1,6 +1,6 @@
 import NoCompiler.Rel.Checker.Smt
 import NoCompiler.Rel.Checker.Gen.Check
-import NoCompiler.Typed.Checker.Base
+import NoCompiler.ISA.RV64.Typed.Checker.Base
 
 /-! ISA-independent pieces of certificate inference (untrusted: they only propose, the checker
 decides): loop-cut choices, symbolic samples, affine solving modulo 2^64, refutation tables

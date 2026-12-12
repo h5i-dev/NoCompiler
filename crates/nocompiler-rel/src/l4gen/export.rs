@@ -20,7 +20,7 @@ use super::{ElfFile, Seg, find_symbol, hex, parse_elf, parse_hex, rd, sha256_hex
 /// The library modules an export imports.
 pub(crate) const IMPORTS: [&str; 4] = [
     "NoCompiler.Rel.Certificate.InferTyped",
-    "NoCompiler.Typed.Checker.Soundness",
+    "NoCompiler.ISA.RV64.Typed.Checker.Soundness",
     "NoCompiler.Rel.Replacement.Mixed.Elf.Basic",
     "NoCompiler.Rel.Replacement.Mixed.Liveness.Dead",
 ];
