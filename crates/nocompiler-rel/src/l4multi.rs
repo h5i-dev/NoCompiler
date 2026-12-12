@@ -889,7 +889,10 @@ mod tests {
     fn spec(regions: &[&str], name: &str) -> MultiSpec {
         let r = root();
         MultiSpec {
-            elf: r.join("examples/l4gen/caller2.elf").display().to_string(),
+            elf: r
+                .join("tests/fixtures/l4gen/caller2.elf")
+                .display()
+                .to_string(),
             regions: regions.iter().map(|s| (*s).to_owned()).collect(),
             name: name.into(),
             lean: r.join("lean"),
@@ -902,16 +905,16 @@ mod tests {
         }
     }
 
-    /// Overlapping regions are rejected before any generation (needs `examples/l4gen/build.sh`).
+    /// Overlapping regions are rejected before any generation (needs `tests/fixtures/l4gen/build.sh`).
     #[test]
     fn overlapping_regions_rejected() {
-        if !root().join("examples/l4gen/caller2.elf").exists() {
+        if !root().join("tests/fixtures/l4gen/caller2.elf").exists() {
             return;
         }
         let e = spec(
             &[
-                "0x10009c:0x1000ac:examples/l4gen/inc3_fast.s",
-                "mul5:examples/l4gen/mul5_fast.s",
+                "0x10009c:0x1000ac:tests/fixtures/l4gen/inc3_fast.s",
+                "mul5:tests/fixtures/l4gen/mul5_fast.s",
             ],
             "Bad",
         )
@@ -923,10 +926,10 @@ mod tests {
     /// A hand-written region equivalence must be named by its fully qualified theorem.
     #[test]
     fn region_proof_needs_qualified_name() {
-        if !root().join("examples/l4gen/caller2.elf").exists() {
+        if !root().join("tests/fixtures/l4gen/caller2.elf").exists() {
             return;
         }
-        let e = spec(&["inc3:examples/l4gen/inc3_fast.s@eq"], "Bad")
+        let e = spec(&["inc3:tests/fixtures/l4gen/inc3_fast.s@eq"], "Bad")
             .generate()
             .unwrap_err();
         assert!(e.contains("fully qualified"), "{e}");
@@ -936,15 +939,15 @@ mod tests {
     #[test]
     fn overlapping_a64_regions_rejected() {
         let r = root();
-        let elf = r.join("examples/l4gen/caller2_a64.elf");
+        let elf = r.join("tests/fixtures/l4gen/caller2_a64.elf");
         if !elf.exists() {
             return;
         }
         let e = MultiSpec {
             elf: elf.display().to_string(),
             regions: vec![
-                "0x100090:0x1000a0:examples/l4gen/inc3_fast_a64.s".into(),
-                "mul5:examples/l4gen/mul5_fast_a64.s".into(),
+                "0x100090:0x1000a0:tests/fixtures/l4gen/inc3_fast_a64.s".into(),
+                "mul5:tests/fixtures/l4gen/mul5_fast_a64.s".into(),
             ],
             name: "BadA64".into(),
             lean: r.join("lean"),
