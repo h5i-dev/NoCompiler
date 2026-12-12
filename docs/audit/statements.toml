@@ -463,7 +463,7 @@ type = "(RelTests.ReplaceMain.Left.fn_main.sig.spec T).pre a (NoCompiler.Deploym
 
 
 # ---------------------------------------------------------------------------------------------
-# L4, person: benchmarks/optimization/person/statements.toml (library PersonProof, not built by CI;
+# L4, person: benchmarks/optimization/person/statements.toml (library Person, not built by CI;
 # `nocompiler-audit statements --file benchmarks/optimization/person/statements.toml`).
 
 [[theorem]]

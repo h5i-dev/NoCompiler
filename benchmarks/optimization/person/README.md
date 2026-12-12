@@ -38,7 +38,7 @@ benchmarks/optimization/unzip. They are closed Boolean checks over finite ranges
 - no pc of `K` is an `ecall`;
 - `K`'s scans of the original outside the region and of the candidate's region.
 
-The opt-in library `PersonProgram` checks them all in the kernel for person's `K` (1,025 pcs), `J`
+The target `Person.Targets.Scans` checks them all in the kernel for person's `K` (1,025 pcs), `J`
 (22) and `C` (18): `Person.Requant.FullKernel.person_l4_fast_full_kernel` is the theorem without them.
 It is built from `Generated.Scan.{Cfi,Hyps,Dead,Checks}` and `Requant.FullKernel`. `Generated.Scan.Addr`
 (the address-taken scan behind H-call) is not used by the theorem.
@@ -52,23 +52,25 @@ It is built from `Generated.Scan.{Cfi,Hyps,Dead,Checks}` and `Requant.FullKernel
 | H-sysmiss: no system call reads requant's code | original-program obligation |
 | H-deadjump: at 22 indirect jumps and returns the target keeps the registers dead | original-program obligation |
 | H-pre: at every entry of requant, `x`, `m` ∈ int32, `s` ∈ [−31, 31] | input precondition |
-| the image scans (9, above) | checked by the tool; by the kernel in `PersonProgram` |
+| the image scans (9, above) | checked by the tool; by the kernel in `Person.Targets.Scans` |
 | `EnvLocal E linuxFoot`: the kernel's answer depends only on the call's registers, trace and footprint | environment |
 
 The hypotheses' exact Lean statements are audited in `statements.toml` here (below).
 
 ## Building
 
-Files in `lean/` (libraries `PersonProof` and `PersonProgram`, not default targets):
+Files in `lean/` (library `Person`, not a default target; one aggregate module per target):
 
 ```
-cd lean && lake build PersonProof     # the theorem; under a minute
-cd lean && lake build PersonProgram   # optional: the image scans by the kernel and the program, ~13 min
+cd lean && lake build Person.Targets.Function   # conv, requant in place, the hot patch, the guard; minutes
+cd lean && lake build Person.Targets.Scans      # the image scans by the kernel, ~13 min
+cd lean && lake build Person.Targets.Program    # the whole ELF: one-shot image, Linux derivations (includes Scans)
+cd lean && lake build Person.Targets.All
 ```
 
 Build one module at a time if memory is short: a `lake build` of a module rebuilds its outdated
-dependencies in parallel. Every `PersonProof` module takes seconds (the region's path check
-`Requant.Relation` ~1 s by `native_decide`; ~25 min in the kernel). `PersonProgram`, on one core, each
+dependencies in parallel. Every `Person.Targets.Function` module takes seconds (the region's path check
+`Requant.Relation` ~1 s by `native_decide`; ~25 min in the kernel). `Person.Targets.Scans`, on one core, each
 module under 8 GB: `Generated.Scan.Addr` ~7 min, `Cfi` ~3 min, `Dead` ~2 min.
 
 `examples/rel/goals/requant_fast.lean` (the hand goals for `--lemmas … --lean-check`) imports the
@@ -96,7 +98,7 @@ finds none of 6,618). It also checks a negative.
 CI builds neither this library nor its audit (the default targets and `lake build RelTests` do not
 include it). Run locally:
 - `cargo run --release -p nocompiler-audit -- statements --file benchmarks/optimization/person/statements.toml`
-  after `lake build PersonProof` (the audit runs Lean on the built module);
+  after `lake build Person.Targets.Function` (the audit runs Lean on the built module);
 - the kernel negatives are `example`s in `Person.Program.Original` and `Person.Requant.Image` (a patch one byte off, the images'
   words swapped, a fetch inside the region), and in `Person.Generated.Scan.Hyps` and `Person.Generated.Scan.Addr`
   (a call site off by one word).
